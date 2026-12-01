@@ -18,7 +18,7 @@ use eh3d_parser_excellon as excellon;
 use eh3d_parser_gerber as gerber;
 
 use crate::import::num;
-use crate::motioncfg::{ImportCfg, PcbCfg};
+use crate::motioncfg::{DrillFormat, ImportCfg, PcbCfg};
 use crate::notes::{Fail, Note};
 
 type Pt = (f64, f64);
@@ -684,7 +684,7 @@ pub fn import_bytes(
             if ask.kind.is_some_and(|k| k != Kind::Drill) {
                 return Err(Fail::NotACutLayer);
             }
-            let file = excellon::parse_bytes(bytes).map_err(|_| Fail::TooBig)?;
+            let (file, chosen_format) = read_drill(bytes, pcb)?;
             if file.drills.len() + file.slots.len() > import.max_points {
                 return Err(Fail::TooManyPoints);
             }
@@ -706,6 +706,9 @@ pub fn import_bytes(
             }
             if assumed {
                 notes.push(Note::PcbAssumedDrill);
+            }
+            if chosen_format {
+                notes.push(Note::PcbChosenDrillFormat);
             }
             if from_excellon(&file).is_lossy() {
                 notes.push(Note::PcbNotDrawn);
@@ -730,6 +733,41 @@ pub fn import_bytes(
                 notes,
             })
         }
+    }
+}
+
+/// The drill file read, and whether the format of the motion file was needed for it. A file that says how its numbers are written is
+/// read as it says and the setting is not looked at; a setting in other units than the ones the file declares is refused.
+fn read_drill(bytes: &[u8], pcb: &PcbCfg) -> Result<(excellon::ExcellonFile, bool), Fail> {
+    let plain = excellon::parse_bytes(bytes).map_err(|_| Fail::TooBig)?;
+    let Some(chosen) = pcb.drill_format else {
+        return Ok((plain, false));
+    };
+    if plain.assumptions().next().is_none() {
+        return Ok((plain, false));
+    }
+    let defaults = drill_defaults(chosen);
+    if plain.units.is_some() && plain.units != defaults.default_units {
+        return Err(Fail::DrillAssumed);
+    }
+    let file = excellon::parse_bytes_with_format(bytes, &defaults).map_err(|_| Fail::TooBig)?;
+    Ok((file, true))
+}
+
+/// What a name of `pcb_drill_format` tells the reader. `tz` keeps the zeros at the end, so the ones in front are left out; `lz` is the other way round.
+fn drill_defaults(format: DrillFormat) -> excellon::ExcellonDefaults {
+    use excellon::{Units, ZeroSuppression};
+    let (units, digits, zeros) = match format {
+        DrillFormat::Mils => (Units::Inches, (3, 3), ZeroSuppression::Leading),
+        DrillFormat::Inch24Tz => (Units::Inches, (2, 4), ZeroSuppression::Leading),
+        DrillFormat::Inch24Lz => (Units::Inches, (2, 4), ZeroSuppression::Trailing),
+        DrillFormat::Metric33Tz => (Units::Millimetres, (3, 3), ZeroSuppression::Leading),
+        DrillFormat::Metric33Lz => (Units::Millimetres, (3, 3), ZeroSuppression::Trailing),
+    };
+    excellon::ExcellonDefaults {
+        default_format: Some(digits),
+        default_zeros: Some(zeros),
+        default_units: Some(units),
     }
 }
 
@@ -1009,6 +1047,44 @@ mod tests {
         // a file that says them has nothing supposed
         let said = run("a.drl", DRILL, Ask::default()).unwrap();
         assert!(!said.notes.contains(&Note::PcbAssumedDrill));
+    }
+
+    #[test]
+    fn a_drill_file_in_inches_with_no_format_is_read_with_the_format_a_person_chooses() {
+        let bare = "M48\nINCH\nT1C0.0315\n%\nT1\nX1000Y2000\nM30\n";
+        let (i, mut p) = cfgs();
+        assert_eq!(
+            import_bytes("a.drl", bare.as_bytes(), &i, &p, &Ask::default()),
+            Err(Fail::DrillAssumed)
+        );
+        for (format, first) in [
+            (DrillFormat::Mils, "G0 X25.4 Y50.8"),
+            (DrillFormat::Inch24Tz, "G0 X2.54 Y5.08"),
+        ] {
+            p.drill_format = Some(format);
+            let job = import_bytes("a.drl", bare.as_bytes(), &i, &p, &Ask::default()).unwrap();
+            let at = job.lines.iter().find(|l| l.starts_with("G0 X")).unwrap();
+            assert_eq!(at, first, "{format:?}");
+            assert!(job.notes.contains(&Note::PcbChosenDrillFormat));
+            assert!(!job.notes.contains(&Note::PcbAssumedDrill));
+        }
+    }
+
+    #[test]
+    fn what_a_drill_file_declares_wins_and_a_format_in_other_units_is_refused() {
+        let (i, mut p) = cfgs();
+        p.drill_format = Some(DrillFormat::Inch24Tz);
+        // the file says everything: the setting is not looked at
+        let job = import_bytes("a.drl", DRILL.as_bytes(), &i, &p, &Ask::default()).unwrap();
+        assert!(!job.notes.contains(&Note::PcbChosenDrillFormat));
+        assert!(job.lines.iter().any(|l| l == "G0 X5 Y5"));
+        // the file says millimetres and no digits: an inch format cannot be it, not even when supposed files are allowed
+        let metric = "M48\nMETRIC\nT1C0.800\n%\nT1\nX5000Y5000\nM30\n";
+        p.allow_assumed_drill = true;
+        assert_eq!(
+            import_bytes("a.drl", metric.as_bytes(), &i, &p, &Ask::default()),
+            Err(Fail::DrillAssumed)
+        );
     }
 
     #[test]

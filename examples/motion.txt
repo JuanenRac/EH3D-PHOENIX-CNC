@@ -57,6 +57,7 @@ pcb_mirror_bottom = on
 pcb_zero_origin = off
 pcb_tool_change_m6 = off
 pcb_allow_assumed_drill = off
+pcb_drill_format = ask
 pcb_max_cells = 16000000
 wire_seed = 1
 wire_chunk_max = 0

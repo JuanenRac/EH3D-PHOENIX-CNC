@@ -33,10 +33,12 @@ pub enum Note {
     PcbHoleSkipped,
     /// The drill file did not say its format, zeros or units and what was supposed was used (the setting allows it).
     PcbAssumedDrill,
+    /// A drill file left part of its number format out and the format of the motion file was used.
+    PcbChosenDrillFormat,
 }
 
 impl Note {
-    pub const ALL: [Note; 11] = [
+    pub const ALL: [Note; 12] = [
         Note::UnsupportedCommand,
         Note::UnitsAssumedMm,
         Note::UnitsAssumedPixels,
@@ -48,6 +50,7 @@ impl Note {
         Note::PcbMirrored,
         Note::PcbHoleSkipped,
         Note::PcbAssumedDrill,
+        Note::PcbChosenDrillFormat,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
@@ -151,6 +154,16 @@ impl Note {
                 "工具がファイルにない、または径のない穴は除外されました。",
                 "刀具不在文件中或没有直径的孔已被略去。",
                 "Um furo cuja ferramenta não está no ficheiro, ou que não tem diâmetro, foi omitido.",
+            ],
+            Note::PcbChosenDrillFormat => [
+                "The drill file does not declare all of its number format: what it leaves out was read as pcb_drill_format says. Check the scale before drilling.",
+                "El archivo de taladrado no declara todo su formato numérico: lo que falta se ha leído como dice pcb_drill_format. Comprueba la escala antes de taladrar.",
+                "Die Bohrdatei nennt ihr Zahlenformat nicht vollständig: Das Fehlende wurde nach pcb_drill_format gelesen. Vor dem Bohren den Maßstab prüfen.",
+                "Le fichier de perçage ne déclare pas tout son format numérique : ce qui manque a été lu selon pcb_drill_format. Vérifiez l'échelle avant de percer.",
+                "Il file di foratura non dichiara tutto il suo formato numerico: ciò che manca è stato letto come dice pcb_drill_format. Controlla la scala prima di forare.",
+                "ドリルファイルは数値形式をすべて指定していないため、不足分は pcb_drill_format に従って読み取りました。穴あけ前に縮尺を確認してください。",
+                "钻孔文件未完整声明数值格式：缺少的部分按 pcb_drill_format 读取。钻孔前请检查比例。",
+                "O ficheiro de furação não declara todo o seu formato numérico: o que falta foi lido como indica pcb_drill_format. Verifique a escala antes de furar.",
             ],
             Note::PcbAssumedDrill => [
                 "The drill file does not say its format, zeros or units: they were supposed. Check the positions before drilling.",
@@ -312,14 +325,14 @@ impl Fail {
                 "Uma definição pcb_ do ficheiro de movimento está fora do que o CAM pode usar (a célula deve ser no máximo metade da ferramenta).",
             ],
             Fail::DrillAssumed => [
-                "The drill file does not say its format, zeros or units, so a hole could be in another place. Export it with them, or set pcb_allow_assumed_drill in the motion file.",
-                "El archivo de taladrado no dice su formato, ceros o unidades, así que un agujero podría quedar en otro sitio. Expórtalo con ellos o activa pcb_allow_assumed_drill en el archivo de movimiento.",
-                "Die Bohrdatei nennt Format, Nullen oder Einheiten nicht, ein Loch könnte woanders liegen. Mit diesen Angaben exportieren oder pcb_allow_assumed_drill in der Bewegungsdatei setzen.",
-                "Le fichier de perçage ne dit pas son format, ses zéros ou ses unités : un trou pourrait être ailleurs. Exportez-le avec eux ou activez pcb_allow_assumed_drill dans le fichier de mouvement.",
-                "Il file di foratura non dice formato, zeri o unità, quindi un foro potrebbe finire altrove. Esportalo con questi dati o attiva pcb_allow_assumed_drill nel file di movimento.",
-                "ドリルファイルに書式、ゼロ省略、単位の指定がないため、穴の位置がずれるおそれがあります。指定を付けて出力するか、動作ファイルで pcb_allow_assumed_drill を設定してください。",
-                "钻孔文件未说明格式、零省略方式或单位，孔可能位于别处。请带上这些信息重新导出，或在运动文件中设置 pcb_allow_assumed_drill。",
-                "O ficheiro de furação não diz o formato, os zeros ou as unidades, pelo que um furo poderia ficar noutro sítio. Exporte-o com eles ou ative pcb_allow_assumed_drill no ficheiro de movimento.",
+                "The drill file does not say its format, zeros or units, so a hole could be in another place. Export it with them, state them with pcb_drill_format in the motion file (in the units of the file), or set pcb_allow_assumed_drill.",
+                "El archivo de taladrado no dice su formato, ceros o unidades, así que un agujero podría quedar en otro sitio. Expórtalo con ellos, indícalos con pcb_drill_format en el archivo de movimiento (en las unidades del archivo) o activa pcb_allow_assumed_drill.",
+                "Die Bohrdatei nennt Format, Nullen oder Einheiten nicht, ein Loch könnte woanders liegen. Mit diesen Angaben exportieren, sie mit pcb_drill_format in der Bewegungsdatei nennen (in den Einheiten der Datei) oder pcb_allow_assumed_drill setzen.",
+                "Le fichier de perçage ne dit pas son format, ses zéros ou ses unités : un trou pourrait être ailleurs. Exportez-le avec eux, indiquez-les avec pcb_drill_format dans le fichier de mouvement (dans les unités du fichier) ou activez pcb_allow_assumed_drill.",
+                "Il file di foratura non dice formato, zeri o unità, quindi un foro potrebbe finire altrove. Esportalo con questi dati, indicali con pcb_drill_format nel file di movimento (nelle unità del file) o attiva pcb_allow_assumed_drill.",
+                "ドリルファイルに書式、ゼロ省略、単位の指定がないため、穴の位置がずれるおそれがあります。指定を付けて出力するか、動作ファイルの pcb_drill_format で（ファイルの単位に合わせて）指定するか、pcb_allow_assumed_drill を設定してください。",
+                "钻孔文件未说明格式、零省略方式或单位，孔可能位于别处。请带上这些信息重新导出，或在运动文件中用 pcb_drill_format 指明（单位须与文件一致），或设置 pcb_allow_assumed_drill。",
+                "O ficheiro de furação não diz o formato, os zeros ou as unidades, pelo que um furo poderia ficar noutro sítio. Exporte-o com eles, indique-os com pcb_drill_format no ficheiro de movimento (nas unidades do ficheiro) ou ative pcb_allow_assumed_drill.",
             ],
         };
         row[column(lang)]
