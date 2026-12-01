@@ -85,10 +85,13 @@ pub enum Lg {
     GuardSays,
     MapTooBig,
     SpindleNotStopped,
+    ProbeZMarlin,
+    ShiftUntracked,
+    SetterUntracked,
 }
 
 impl Lg {
-    pub const ALL: [Lg; 77] = [
+    pub const ALL: [Lg; 80] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -166,6 +169,9 @@ impl Lg {
         Lg::GuardSays,
         Lg::MapTooBig,
         Lg::SpindleNotStopped,
+        Lg::ProbeZMarlin,
+        Lg::ShiftUntracked,
+        Lg::SetterUntracked,
     ];
 
     fn row(self) -> [&'static str; 8] {
@@ -940,6 +946,36 @@ impl Lg {
                 "暂停：进给已保持，但控制器未确认主轴已停止：主轴可能仍在旋转",
                 "pausa: o avanço está retido, mas o controlador não confirmou que parou o fuso: pode continuar a rodar",
             ],
+            Lg::ProbeZMarlin => [
+                "probe: this cycle sets the Z zero with G10, which on Marlin retracts filament or is unknown and does not set the zero of the work, so nothing was moved. Set the zero at the surface with the zero button",
+                "palpador: este ciclo fija el cero de Z con G10, que en Marlin retrae filamento o no existe y no fija el cero de la pieza, así que no se ha movido nada. Fija el cero sobre la superficie con el botón de cero",
+                "Taster: dieser Zyklus setzt den Z-Nullpunkt mit G10, was bei Marlin Filament zurückzieht oder unbekannt ist und den Werkstücknullpunkt nicht setzt; nichts wurde bewegt. Nullpunkt auf der Oberfläche mit der Nulltaste setzen",
+                "palpeur : ce cycle définit le zéro Z avec G10, qui sous Marlin rétracte le filament ou est inconnu et ne définit pas le zéro pièce ; rien n'a bougé. Définissez le zéro sur la surface avec le bouton de zéro",
+                "tastatore: questo ciclo imposta lo zero Z con G10, che in Marlin ritrae il filamento o è sconosciuto e non imposta lo zero pezzo, quindi nulla si è mosso. Imposta lo zero sulla superficie con il pulsante di zero",
+                "プローブ：このサイクルは G10 で Z のゼロ点を設定しますが、Marlin の G10 はフィラメントの引き戻しか未知のコマンドで、ワークのゼロ点は設定されません。何も動かしていません。ゼロボタンで表面にゼロ点を設定してください",
+                "探针：本循环用 G10 设置 Z 零点，而 Marlin 的 G10 是回抽耗材或未知指令，不会设置工件零点，因此没有任何移动。请在表面上用置零按钮设置零点",
+                "apalpador: este ciclo define o zero de Z com G10, que no Marlin retrai o filamento ou é desconhecido e não define o zero da peça, pelo que nada se moveu. Defina o zero na superfície com o botão de zero",
+            ],
+            Lg::ShiftUntracked => [
+                "G92 on Marlin: the controller does not report this shift, so the machine position shown and the limits of the jog cannot be trusted any more and the tool setter is refused. Reset the controller, start the program again and home",
+                "G92 en Marlin: el controlador no informa de este desplazamiento, así que ya no se puede confiar en la posición de máquina mostrada ni en los límites del desplazamiento manual, y el sensor de herramienta se rechaza. Reinicia el controlador, abre de nuevo el programa y haz la referencia",
+                "G92 bei Marlin: die Steuerung meldet diese Verschiebung nicht; der angezeigten Maschinenposition und den Grenzen des Handfahrens ist nicht mehr zu trauen, und der Werkzeugsensor wird abgelehnt. Steuerung zurücksetzen, Programm neu starten und referenzieren",
+                "G92 sous Marlin : le contrôleur ne signale pas ce décalage ; la position machine affichée et les limites du déplacement manuel ne sont plus fiables et le capteur d'outil est refusé. Réinitialisez le contrôleur, relancez le programme et refaites la prise d'origine",
+                "G92 in Marlin: il controllore non segnala questo spostamento, quindi la posizione macchina mostrata e i limiti del movimento manuale non sono più affidabili e il sensore utensile è rifiutato. Resettare il controllore, riavviare il programma ed eseguire l'azzeramento degli assi",
+                "Marlin の G92：コントローラーはこのシフトを報告しないため、表示される機械位置と手動送りの制限は信頼できなくなり、工具長センサーは拒否されます。コントローラーをリセットし、プログラムを再起動して原点復帰してください",
+                "Marlin 上的 G92：控制器不报告该偏移，因此所显示的机械位置和手动移动限位不再可信，对刀仪将被拒绝。请复位控制器、重新启动程序并回原点",
+                "G92 no Marlin: o controlador não comunica este desvio, pelo que a posição de máquina mostrada e os limites do movimento manual deixam de ser fiáveis e o sensor de ferramenta é recusado. Reinicie o controlador, volte a abrir o programa e faça a referenciação",
+            ],
+            Lg::SetterUntracked => [
+                "tool setter: the zero was shifted with G92 and Marlin does not report that shift, so the machine position is not known and the tool is not measured. Reset the controller, start the program again and home",
+                "sensor de herramienta: el cero se desplazó con G92 y Marlin no informa de ese desplazamiento, así que la posición de máquina no se conoce y la herramienta no se mide. Reinicia el controlador, abre de nuevo el programa y haz la referencia",
+                "Werkzeugsensor: der Nullpunkt wurde mit G92 verschoben und Marlin meldet diese Verschiebung nicht; die Maschinenposition ist unbekannt und das Werkzeug wird nicht vermessen. Steuerung zurücksetzen, Programm neu starten und referenzieren",
+                "capteur d'outil : le zéro a été décalé avec G92 et Marlin ne signale pas ce décalage ; la position machine est inconnue et l'outil n'est pas mesuré. Réinitialisez le contrôleur, relancez le programme et refaites la prise d'origine",
+                "sensore utensile: lo zero è stato spostato con G92 e Marlin non segnala lo spostamento, quindi la posizione macchina non è nota e l'utensile non viene misurato. Resettare il controllore, riavviare il programma ed eseguire l'azzeramento degli assi",
+                "工具長センサー：G92 でゼロ点がシフトされましたが、Marlin はそのシフトを報告しないため機械位置が分からず、工具は測定しません。コントローラーをリセットし、プログラムを再起動して原点復帰してください",
+                "对刀仪：零点已用 G92 偏移，而 Marlin 不报告该偏移，因此机械位置未知，不测量刀具。请复位控制器、重新启动程序并回原点",
+                "sensor de ferramenta: o zero foi deslocado com G92 e o Marlin não comunica esse desvio, pelo que a posição de máquina é desconhecida e a ferramenta não é medida. Reinicie o controlador, volte a abrir o programa e faça a referenciação",
+            ],
         }
     }
 }
@@ -964,6 +1000,261 @@ pub fn say<S: AsRef<str>>(lang: &str, m: Lg, args: &[S]) -> String {
 /// A message with no holes.
 pub fn text(lang: &str, m: Lg) -> &'static str {
     m.row()[column(lang)]
+}
+
+/// The reasons a probe, a tool setter or a height map is refused with, as the code that finds them writes them (English, with holes for
+/// the numbers) and in the other languages of the suite.
+const REASONS: [[&str; 8]; 21] = [
+    [
+        "the probe feed must be between 1 and 1000 mm/min",
+        "el avance del palpador debe estar entre 1 y 1000 mm/min",
+        "der Vorschub des Tasters muss zwischen 1 und 1000 mm/min liegen",
+        "l'avance du palpeur doit être comprise entre 1 et 1000 mm/min",
+        "l'avanzamento del tastatore deve essere tra 1 e 1000 mm/min",
+        "プローブの送り速度は 1～1000 mm/min にしてください",
+        "探针进给必须在 1 到 1000 mm/min 之间",
+        "o avanço do apalpador deve estar entre 1 e 1000 mm/min",
+    ],
+    [
+        "the probe depth must be between 0.1 and 200 mm",
+        "la profundidad del palpador debe estar entre 0.1 y 200 mm",
+        "die Tasttiefe muss zwischen 0.1 und 200 mm liegen",
+        "la profondeur du palpage doit être comprise entre 0.1 et 200 mm",
+        "la profondità del tastatore deve essere tra 0.1 e 200 mm",
+        "プローブの深さは 0.1～200 mm にしてください",
+        "探测深度必须在 0.1 到 200 mm 之间",
+        "a profundidade do apalpador deve estar entre 0.1 e 200 mm",
+    ],
+    [
+        "the retract must be between 0 and 100 mm",
+        "la retirada debe estar entre 0 y 100 mm",
+        "der Rückzug muss zwischen 0 und 100 mm liegen",
+        "le dégagement doit être compris entre 0 et 100 mm",
+        "il ritorno deve essere tra 0 e 100 mm",
+        "戻り量は 0～100 mm にしてください",
+        "回退量必须在 0 到 100 mm 之间",
+        "o recuo deve estar entre 0 e 100 mm",
+    ],
+    [
+        "the thickness of the plate must be between 0 and 100 mm",
+        "el grosor de la placa de contacto debe estar entre 0 y 100 mm",
+        "die Dicke der Tastplatte muss zwischen 0 und 100 mm liegen",
+        "l'épaisseur de la plaque doit être comprise entre 0 et 100 mm",
+        "lo spessore della piastra deve essere tra 0 e 100 mm",
+        "タッチプレートの厚さは 0～100 mm にしてください",
+        "对刀块厚度必须在 0 到 100 mm 之间",
+        "a espessura da placa deve estar entre 0 e 100 mm",
+    ],
+    [
+        "the clearance must be between 0.5 and 200 mm",
+        "la altura de seguridad debe estar entre 0.5 y 200 mm",
+        "die Sicherheitshöhe muss zwischen 0.5 und 200 mm liegen",
+        "la hauteur de dégagement doit être comprise entre 0.5 et 200 mm",
+        "l'altezza di sicurezza deve essere tra 0.5 e 200 mm",
+        "退避高さは 0.5～200 mm にしてください",
+        "安全高度必须在 0.5 到 200 mm 之间",
+        "a altura de segurança deve estar entre 0.5 e 200 mm",
+    ],
+    [
+        "a number of the setter is not a number",
+        "un valor del sensor de herramienta no es un número",
+        "ein Wert des Werkzeugsensors ist keine Zahl",
+        "une valeur du capteur d'outil n'est pas un nombre",
+        "un valore del sensore utensile non è un numero",
+        "工具長センサーの値が数値ではありません",
+        "对刀仪的某个值不是数字",
+        "um valor do sensor de ferramenta não é um número",
+    ],
+    [
+        "the travel, the feed and the lift of the setter must be above zero",
+        "el recorrido, el avance y la subida del sensor deben ser mayores que cero",
+        "Weg, Vorschub und Abheben des Sensors müssen größer als null sein",
+        "la course, l'avance et la remontée du capteur doivent être supérieures à zéro",
+        "la corsa, l'avanzamento e la risalita del sensore devono essere maggiori di zero",
+        "センサーの移動量、送り速度、上昇量は 0 より大きくしてください",
+        "对刀仪的行程、进给和抬起量必须大于零",
+        "o curso, o avanço e a subida do sensor têm de ser superiores a zero",
+    ],
+    [
+        "no reading",
+        "sin lectura",
+        "kein Messwert",
+        "aucune mesure",
+        "nessuna lettura",
+        "読み取り値がありません",
+        "没有读数",
+        "sem leitura",
+    ],
+    [
+        "the touch at Z{0} is outside the travel of the cycle",
+        "el contacto en Z{0} está fuera del recorrido del ciclo",
+        "der Kontakt bei Z{0} liegt außerhalb des Wegs des Zyklus",
+        "le contact à Z{0} est hors de la course du cycle",
+        "il contatto a Z{0} è fuori dalla corsa del ciclo",
+        "Z{0} での接触はサイクルの移動範囲外です",
+        "Z{0} 处的接触超出了循环行程",
+        "o contacto em Z{0} está fora do curso do ciclo",
+    ],
+    [
+        "the area has a number that is not finite",
+        "el área tiene un número que no es finito",
+        "der Bereich enthält eine nicht endliche Zahl",
+        "la zone contient un nombre non fini",
+        "l'area ha un numero non finito",
+        "範囲に有限でない数値があります",
+        "区域中有非有限数值",
+        "a área tem um número que não é finito",
+    ],
+    [
+        "the area is empty (the second corner must be past the first)",
+        "el área está vacía (la segunda esquina debe quedar más allá de la primera)",
+        "der Bereich ist leer (die zweite Ecke muss hinter der ersten liegen)",
+        "la zone est vide (le second coin doit être au-delà du premier)",
+        "l'area è vuota (il secondo angolo deve essere oltre il primo)",
+        "範囲が空です（2 つ目の角は 1 つ目より先にしてください）",
+        "区域为空（第二个角必须在第一个角之后）",
+        "a área está vazia (o segundo canto tem de estar para além do primeiro)",
+    ],
+    [
+        "the grid needs at least 2 points along each side",
+        "la rejilla necesita al menos 2 puntos en cada lado",
+        "das Raster braucht mindestens 2 Punkte je Seite",
+        "la grille nécessite au moins 2 points par côté",
+        "la griglia richiede almeno 2 punti per lato",
+        "グリッドは各辺に 2 点以上必要です",
+        "网格每条边至少需要 2 个点",
+        "a grelha precisa de pelo menos 2 pontos em cada lado",
+    ],
+    [
+        "the grid has more than {0} points",
+        "la rejilla tiene más de {0} puntos",
+        "das Raster hat mehr als {0} Punkte",
+        "la grille compte plus de {0} points",
+        "la griglia ha più di {0} punti",
+        "グリッドの点数が {0} を超えています",
+        "网格超过 {0} 个点",
+        "a grelha tem mais de {0} pontos",
+    ],
+    [
+        "{0} readings were given and the grid has {1} points",
+        "hay {0} lecturas y la rejilla tiene {1} puntos",
+        "{0} Messwerte liegen vor, das Raster hat {1} Punkte",
+        "{0} mesures fournies pour une grille de {1} points",
+        "fornite {0} letture per una griglia di {1} punti",
+        "読み取り値は {0} 個ですが、グリッドは {1} 点です",
+        "给出了 {0} 个读数，而网格有 {1} 个点",
+        "foram dadas {0} leituras e a grelha tem {1} pontos",
+    ],
+    [
+        "a reading is not a finite number",
+        "una lectura no es un número finito",
+        "ein Messwert ist keine endliche Zahl",
+        "une mesure n'est pas un nombre fini",
+        "una lettura non è un numero finito",
+        "読み取り値が有限の数値ではありません",
+        "某个读数不是有限数值",
+        "uma leitura não é um número finito",
+    ],
+    [
+        "the map is empty",
+        "el mapa está vacío",
+        "die Karte ist leer",
+        "la carte est vide",
+        "la mappa è vuota",
+        "マップが空です",
+        "高度图为空",
+        "o mapa está vazio",
+    ],
+    [
+        "the first line is not a height map",
+        "la primera línea no es un mapa de alturas",
+        "die erste Zeile ist keine Höhenkarte",
+        "la première ligne n'est pas une carte des hauteurs",
+        "la prima riga non è una mappa delle altezze",
+        "最初の行が高さマップではありません",
+        "第一行不是高度图",
+        "a primeira linha não é um mapa de alturas",
+    ],
+    [
+        "'{0}' is not a number",
+        "'{0}' no es un número",
+        "'{0}' ist keine Zahl",
+        "'{0}' n'est pas un nombre",
+        "'{0}' non è un numero",
+        "'{0}' は数値ではありません",
+        "'{0}' 不是数字",
+        "'{0}' não é um número",
+    ],
+    [
+        "'{0}' is not a size",
+        "'{0}' no es un tamaño",
+        "'{0}' ist keine Größe",
+        "'{0}' n'est pas une taille",
+        "'{0}' non è una dimensione",
+        "'{0}' はサイズではありません",
+        "'{0}' 不是尺寸",
+        "'{0}' não é um tamanho",
+    ],
+    [
+        "a height is not a finite number",
+        "una altura no es un número finito",
+        "eine Höhe ist keine endliche Zahl",
+        "une hauteur n'est pas un nombre fini",
+        "un'altezza non è un numero finito",
+        "高さが有限の数値ではありません",
+        "某个高度不是有限数值",
+        "uma altura não é um número finito",
+    ],
+    [
+        "the map has {0} heights and its grid {1}",
+        "el mapa tiene {0} alturas y su rejilla {1}",
+        "die Karte hat {0} Höhen, ihr Raster {1}",
+        "la carte a {0} hauteurs et sa grille {1}",
+        "la mappa ha {0} altezze e la sua griglia {1}",
+        "マップの高さは {0} 個、グリッドは {1} 点です",
+        "高度图有 {0} 个高度，而网格为 {1}",
+        "o mapa tem {0} alturas e a sua grelha {1}",
+    ],
+];
+
+/// What fills the holes of `template` in `said`, when `said` is that sentence.
+fn filled<'a>(template: &str, said: &'a str) -> Option<Vec<&'a str>> {
+    let first = template.find('{').unwrap_or(template.len());
+    let mut rest = said.strip_prefix(&template[..first])?;
+    let mut tail = &template[first..];
+    let mut found = Vec::new();
+    while !tail.is_empty() {
+        // a hole is "{n}": three bytes, then the words up to the next one
+        tail = &tail[3..];
+        let end = tail.find('{').unwrap_or(tail.len());
+        let (words, next) = tail.split_at(end);
+        let at = if next.is_empty() {
+            if !rest.ends_with(words) {
+                return None;
+            }
+            rest.len() - words.len()
+        } else {
+            rest.find(words)?
+        };
+        found.push(&rest[..at]);
+        rest = &rest[at + words.len()..];
+        tail = next;
+    }
+    rest.is_empty().then_some(found)
+}
+
+/// A reason of a probe, a tool setter or a height map in the language of the window; one the table does not have stays as it was written.
+pub fn reason(lang: &str, why: &str) -> String {
+    for row in &REASONS {
+        if let Some(values) = filled(row[0], why) {
+            let mut out = row[column(lang)].to_string();
+            for (i, value) in values.iter().enumerate() {
+                out = out.replace(&format!("{{{i}}}"), value);
+            }
+            return out;
+        }
+    }
+    why.to_string()
 }
 
 /// The name of what was asked of the controller, as the log calls it. `what` is the English name the program uses; a code (`G28`) stays as it is.
@@ -1323,6 +1614,94 @@ mod tests {
                 assert_ne!(row[6], row[0], "{m:?}");
             }
         }
+    }
+
+    #[test]
+    fn every_reason_of_the_probe_the_setter_and_the_map_is_told_in_the_eight_languages() {
+        use crate::heightmap::{probe_points, HeightMap};
+        use crate::motioncfg::SetterCfg;
+        use crate::probe::ProbeCfg;
+        use crate::toolsetter;
+
+        let mut said = Vec::new();
+        for bad in [
+            ProbeCfg {
+                feed_mm_min: 0.0,
+                ..ProbeCfg::default()
+            },
+            ProbeCfg {
+                depth_mm: 0.0,
+                ..ProbeCfg::default()
+            },
+            ProbeCfg {
+                retract_mm: -1.0,
+                ..ProbeCfg::default()
+            },
+            ProbeCfg {
+                plate_mm: -1.0,
+                ..ProbeCfg::default()
+            },
+            ProbeCfg {
+                clearance_mm: 0.0,
+                ..ProbeCfg::default()
+            },
+        ] {
+            said.push(bad.check().unwrap_err());
+        }
+        let setter = SetterCfg::default();
+        said.push(
+            toolsetter::check(&SetterCfg {
+                x_mm: f64::NAN,
+                ..setter
+            })
+            .unwrap_err(),
+        );
+        said.push(
+            toolsetter::check(&SetterCfg {
+                feed_mm_min: 0.0,
+                ..setter
+            })
+            .unwrap_err(),
+        );
+        said.push(toolsetter::length_from_touch(1e9, &setter).unwrap_err());
+        said.push("no reading".to_string());
+        for (area, nx, ny) in [
+            ([0.0, 0.0, f64::NAN, 1.0], 2, 2),
+            ([0.0, 0.0, 0.0, 1.0], 2, 2),
+            ([0.0, 0.0, 1.0, 1.0], 1, 2),
+            ([0.0, 0.0, 1.0, 1.0], 1000, 1000),
+        ] {
+            said.push(probe_points(area, nx, ny).unwrap_err());
+        }
+        let area = [0.0, 0.0, 1.0, 1.0];
+        said.push(HeightMap::from_readings(area, 2, 2, &[0.0]).unwrap_err());
+        said.push(HeightMap::from_readings(area, 2, 2, &[f64::NAN; 4]).unwrap_err());
+        for text in [
+            "",
+            "grid",
+            "heightmap a 0 1 1 2 2",
+            "heightmap 0 0 1 1 a 2",
+            "heightmap 0 0 1 1 2 2\n0 0 0 inf",
+            "heightmap 0 0 1 1 2 2\n0",
+        ] {
+            said.push(HeightMap::parse(text).unwrap_err());
+        }
+        for why in &said {
+            assert_eq!(&reason("en", why), why);
+            for lang in ["es", "de", "fr", "it", "ja", "zh", "pt"] {
+                let told = reason(lang, why);
+                assert_ne!(&told, why, "{lang}");
+                assert!(!told.contains('{'), "{lang}: {told}");
+            }
+        }
+        assert_eq!(
+            reason("es", "3 readings were given and the grid has 4 points"),
+            "hay 3 lecturas y la rejilla tiene 4 puntos"
+        );
+        assert_eq!(
+            reason("es", "something the table has not"),
+            "something the table has not"
+        );
     }
 
     #[test]

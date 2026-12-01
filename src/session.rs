@@ -170,6 +170,8 @@ pub struct Session {
     pub setter_length: Option<f64>,
     /// The work zero was shifted by hand (`G92`, typed or by the zero button): a reset of the controller would take the shift away.
     pub hand_shift: bool,
+    /// Marlin took a `G92`, which it does not report: the machine position the controller gives is wrong until the program starts again.
+    untracked_shift: bool,
 }
 
 /// The travel the summary and the refusal use: where the settings put it, shortened to the longest travel the controller reports when that is
@@ -302,6 +304,7 @@ impl Session {
             cancel_crossing_jog: true,
             setter_length: None,
             hand_shift: false,
+            untracked_shift: false,
         };
         s.refresh();
         s
@@ -332,6 +335,7 @@ impl Session {
 
     /// The reason of a probe, a tool setter or a height map that failed, after the name of what was asked.
     fn trouble(&mut self, what: &str, why: &str) {
+        let why = logwords::reason(&self.lang, why);
         let what = logwords::what(&self.lang, what);
         self.say(format!("{what}: {why}"));
     }
@@ -582,6 +586,7 @@ impl Session {
     /// Keeps in mind a shift of the zero (`G92`) given by hand: a reset of the controller takes it away, and no line of the program
     /// gives it back.
     fn note_shift(&mut self, line: &str) {
+        self.note_untracked(line);
         for (letter, v) in words(line) {
             if letter != 'G' {
                 continue;
@@ -591,6 +596,21 @@ impl Session {
                 921 | 922 => self.hand_shift = false,
                 _ => {}
             }
+        }
+    }
+
+    /// Keeps in mind a `G92` that Marlin took from a line: the driver cannot follow it, so the machine position is not known any more. It
+    /// is said once. The zero button is not concerned: the driver follows the shift it makes itself.
+    fn note_untracked(&mut self, line: &str) {
+        if self.family != Family::Marlin || self.untracked_shift {
+            return;
+        }
+        let shifts = words(line)
+            .into_iter()
+            .any(|(letter, v)| letter == 'G' && (v * 10.0).round() as i32 / 10 == 92);
+        if shifts {
+            self.untracked_shift = true;
+            self.note(Lg::ShiftUntracked);
         }
     }
 
@@ -1052,6 +1072,7 @@ impl Session {
         while f.applied < done {
             if let Step::Line(line) = &f.steps[f.applied] {
                 self.modal.apply(line);
+                self.note_untracked(line);
             }
             if f.advances {
                 self.next += 1;
@@ -1179,6 +1200,11 @@ impl Session {
         if self.probe_refused("probe", confirmed) {
             return false;
         }
+        // the cycle ends in `G10 L20`, which Marlin does not take as the zero of the work: it is refused before anything moves
+        if self.family == Family::Marlin {
+            self.note(Lg::ProbeZMarlin);
+            return false;
+        }
         match z_touch_off_lines(cfg) {
             Ok(lines) => {
                 self.tell(
@@ -1234,6 +1260,10 @@ impl Session {
     /// on in the motion file the caller must have asked the operator whether the setter is there and clear.
     pub fn measure_tool(&mut self, cfg: &SetterCfg, confirmed: bool) -> bool {
         if self.probe_refused("tool setter", confirmed) {
+            return false;
+        }
+        if self.untracked_shift {
+            self.note(Lg::SetterUntracked);
             return false;
         }
         self.setter_length = None;
@@ -2448,6 +2478,62 @@ G0 X2",
             }
             Ok(())
         }
+    }
+
+    fn marlin_session() -> Session {
+        use eh3d_controller::marlin::{MarlinController, MarlinDevice};
+        use eh3d_controller::wire::{Impair, WireLink};
+        Session::new(Box::new(MarlinController::new(WireLink::new(
+            MarlinDevice::new(),
+            Impair::clean(),
+        ))))
+    }
+
+    fn said(s: &Session, message: Lg) -> usize {
+        let text = logwords::text("en", message);
+        s.log.iter().filter(|l| *l == text).count()
+    }
+
+    #[test]
+    fn the_z_probe_is_refused_on_marlin_before_anything_is_sent() {
+        let mut s = marlin_session();
+        assert!(!s.probe_z(&ProbeCfg::default(), true));
+        assert_eq!(said(&s, Lg::ProbeZMarlin), 1, "{:?}", s.log);
+        assert!(s.inflight.is_none());
+    }
+
+    #[test]
+    fn a_typed_g92_on_marlin_refuses_the_tool_setter_and_the_zero_button_does_not() {
+        let mut s = marlin_session();
+        s.zero();
+        assert_eq!(said(&s, Lg::ShiftUntracked), 0, "{:?}", s.log);
+        s.mdi("G92 Z0");
+        s.mdi("G92 X0");
+        assert_eq!(said(&s, Lg::ShiftUntracked), 1, "said once: {:?}", s.log);
+        assert!(!s.measure_tool(&SetterCfg::default(), true));
+        assert_eq!(said(&s, Lg::SetterUntracked), 1, "{:?}", s.log);
+        assert!(s.inflight.is_none());
+    }
+
+    #[test]
+    fn a_g92_of_a_program_on_marlin_is_kept_in_mind_too() {
+        let mut s = marlin_session();
+        s.load("G92 X0\n");
+        s.start();
+        s.pump(5);
+        assert_eq!(said(&s, Lg::ShiftUntracked), 1, "{:?}", s.log);
+        assert!(!s.measure_tool(&SetterCfg::default(), true));
+        assert_eq!(said(&s, Lg::SetterUntracked), 1, "{:?}", s.log);
+    }
+
+    #[test]
+    fn a_typed_g92_on_grbl_leaves_the_tool_setter_as_it_was() {
+        let (mut s, _) = touchy_session(|_, _| 0.0);
+        s.mdi("G92 Z0");
+        assert_eq!(said(&s, Lg::ShiftUntracked), 0);
+        assert_eq!(said(&s, Lg::SetterUntracked), 0);
+        s.measure_tool(&SetterCfg::default(), true);
+        assert_eq!(said(&s, Lg::SetterUntracked), 0, "{:?}", s.log);
     }
 
     fn touchy_session(surface: fn(f64, f64) -> f64) -> (Session, Arc<Mutex<Vec<String>>>) {

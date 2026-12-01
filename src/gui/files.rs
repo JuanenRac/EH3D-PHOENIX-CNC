@@ -130,10 +130,9 @@ impl App {
             Ok(_) => std::fs::read_to_string(path),
             Err(e) => Err(e),
         };
-        match text
-            .map_err(|e| e.to_string())
-            .and_then(|t| HeightMap::parse(&t))
-        {
+        match text.map_err(|e| e.to_string()).and_then(|t| {
+            HeightMap::parse(&t).map_err(|e| crate::logwords::reason(self.lang.code(), &e))
+        }) {
             Ok(map) => {
                 let said = self.ws(
                     Msg::MapLoaded,

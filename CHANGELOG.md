@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Safety, the Z probe is refused on Marlin:** the cycle sets the zero with `G10 L20`, which Marlin does not take as the zero of the work (its `G10` retracts filament or is unknown), so the next program could have cut at the wrong height. Nothing moves now and the log says to set the zero with the zero button. The grid of the height map is as before. Not tried on a machine.
+- **Safety, a `G92` on Marlin that cannot be followed:** a `G92` typed, in a macro or in a program shifts a zero that Marlin does not report, so the machine position shown and the limits of the jog are no longer right. The log says so once and the tool setter is refused until the program starts again. The zero button is not concerned. Tried against the simulated Marlin only.
+- **The reasons of the probe, the tool setter and the height map are in the eight languages**, not only in English. The translations have not been reviewed by a native speaker.
 - **The number format of a drill file can be stated (safety, off until a format is chosen):** a drill file that does not declare its coordinate format, zeros or units was refused and the only way on was `pcb_allow_assumed_drill`, which drills what is supposed. New setting `pcb_drill_format` of the motion file (`ask` by default, which keeps the refusal; `mils`, `inch-2.4-tz`, `inch-2.4-lz`, `metric-3.3-tz`, `metric-3.3-lz`, the names the other programs of the suite use): what the file leaves out is read as chosen and the job says so, what the file declares wins, and a format in other units than the file declares is refused. 3 new tests. Not tried on a machine.
 
 ## [0.2.7] - The position follows the machine and an option stops the spindle on pause (not tried on a machine)

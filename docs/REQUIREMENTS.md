@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real machine: the controller is a simulator, a simulated GRBL, grblHAL or Marlin on a simulated cable, or a server in memory.
 
-The register has 192 requirements: 183 implemented, 2 prototype, 7 planned and 0 validated. By progress: 183 done, 2 partial, 1 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 195 requirements: 186 implemented, 2 prototype, 7 planned and 0 validated. By progress: 186 done, 2 partial, 1 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -256,3 +256,6 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PCNC-190 | Plotter arcs and circles are drawn, and a scaled, rotated or encoded plotter file is refused. | implemented | done | host-test | `src/import::plotter_arcs_and_circles_are_drawn_and_the_pen_ends_where_they_end` | Rectangles, wedges and labels of a plotter file are not drawn and are said. |
 | PCNC-191 | A post-processor that numbers the lines replaces the old numbers and leaves the marks of a program alone. | implemented | done | host-test | `src/post::new_line_numbers_replace_the_old_ones_and_the_marks_of_a_program_stay_alone` | - |
 | PCNC-192 | A drill file that leaves its number format out is read with the format a person states, what it declares wins and a format in other units is refused. | implemented | done | host-test | `src/pcb::a_drill_file_in_inches_with_no_format_is_read_with_the_format_a_person_chooses` | Not tried on a machine. |
+| PCNC-193 | The Z probe is refused on Marlin before anything is sent, because Marlin does not take `G10 L20` as the zero of the work. | implemented | done | host-test | `src/session::the_z_probe_is_refused_on_marlin_before_anything_is_sent` | Tried against the simulated Marlin only. |
+| PCNC-194 | A `G92` that Marlin takes from a typed line or a program is said, and the tool setter is refused from then on. | implemented | done | host-test | `src/session::a_typed_g92_on_marlin_refuses_the_tool_setter_and_the_zero_button_does_not` | The jog limits are only warned about; tried against the simulated Marlin only. |
+| PCNC-195 | The reasons a probe, the tool setter and the height map are refused with are told in the eight languages. | implemented | done | host-test | `src/logwords::every_reason_of_the_probe_the_setter_and_the_map_is_told_in_the_eight_languages` | Translations not reviewed by a native speaker. |
