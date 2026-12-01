@@ -116,6 +116,50 @@ impl Default for ImportCfg {
     }
 }
 
+/// How the numbers of a drill file that does not declare them are written, as a person states it (`pcb_drill_format`). The names are
+/// the ones the other programs of the suite use; `tz` and `lz` are the header words of a drill file. What a file declares wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrillFormat {
+    /// Whole mils (0.001 inch), as the Bungard programs write them.
+    Mils,
+    Inch24Tz,
+    Inch24Lz,
+    Metric33Tz,
+    Metric33Lz,
+}
+
+impl DrillFormat {
+    pub const ALL: [DrillFormat; 5] = [
+        DrillFormat::Mils,
+        DrillFormat::Inch24Tz,
+        DrillFormat::Inch24Lz,
+        DrillFormat::Metric33Tz,
+        DrillFormat::Metric33Lz,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            DrillFormat::Mils => "mils",
+            DrillFormat::Inch24Tz => "inch-2.4-tz",
+            DrillFormat::Inch24Lz => "inch-2.4-lz",
+            DrillFormat::Metric33Tz => "metric-3.3-tz",
+            DrillFormat::Metric33Lz => "metric-3.3-lz",
+        }
+    }
+
+    /// The value of the setting: `ask` (or nothing) is no choice; `None` for a text that is none of the names.
+    pub fn from_setting(text: &str) -> Option<Option<DrillFormat>> {
+        let t = text.trim().to_ascii_lowercase();
+        if t.is_empty() || t == "ask" {
+            return Some(None);
+        }
+        DrillFormat::ALL
+            .into_iter()
+            .find(|f| f.name() == t)
+            .map(Some)
+    }
+}
+
 /// How a board is cut from its Gerber and Excellon files.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PcbCfg {
@@ -150,6 +194,8 @@ pub struct PcbCfg {
     pub tool_change_m6: bool,
     /// A drill file that does not say its coordinate format, its zeros or its units is drilled with what is supposed (off: it is refused).
     pub allow_assumed_drill: bool,
+    /// The number format of a drill file that does not declare it (`None`, written `ask`: none is chosen and such a file is refused).
+    pub drill_format: Option<DrillFormat>,
     /// The most cells of the grid of the isolation.
     pub max_cells: u64,
 }
@@ -178,6 +224,7 @@ impl Default for PcbCfg {
             zero_origin: false,
             tool_change_m6: false,
             allow_assumed_drill: false,
+            drill_format: None,
             max_cells: 16_000_000,
         }
     }
@@ -550,6 +597,12 @@ impl MotionCfg {
             "pcb_zero_origin" => b.zero_origin = flag(v)?,
             "pcb_tool_change_m6" => b.tool_change_m6 = flag(v)?,
             "pcb_allow_assumed_drill" => b.allow_assumed_drill = flag(v)?,
+            "pcb_drill_format" => {
+                b.drill_format = DrillFormat::from_setting(v).ok_or_else(|| {
+                    let names = DrillFormat::ALL.map(DrillFormat::name).join(", ");
+                    (Why::OutOfRange, format!("ask, {names}"))
+                })?
+            }
             "pcb_max_cells" => b.max_cells = ranged(v, 1000.0, 1_000_000_000.0)? as u64,
             "wire_seed" => w.seed = ranged(v, 0.0, 9_007_199_254_740_991.0)? as u64,
             "wire_chunk_max" => w.chunk_max = ranged(v, 0.0, 512.0)? as usize,
@@ -656,6 +709,10 @@ impl MotionCfg {
         t.push_str(&format!(
             "pcb_allow_assumed_drill = {}\n",
             f(b.allow_assumed_drill)
+        ));
+        t.push_str(&format!(
+            "pcb_drill_format = {}\n",
+            b.drill_format.map_or("ask", DrillFormat::name)
         ));
         t.push_str(&format!("pcb_max_cells = {}\n", b.max_cells));
         t.push_str(&format!("wire_seed = {}\n", w.seed));
@@ -905,5 +962,21 @@ mod tests {
         let (_c, p) = MotionCfg::read(&odd);
         assert_eq!(p.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_drill_format_is_ask_until_a_name_of_the_list_is_written() {
+        assert_eq!(MotionCfg::default().pcb.drill_format, None);
+        for f in DrillFormat::ALL {
+            let (c, problems) = MotionCfg::parse(&format!("pcb_drill_format = {}\n", f.name()));
+            assert!(problems.is_empty());
+            assert_eq!(c.pcb.drill_format, Some(f));
+            assert_eq!(MotionCfg::parse(&c.to_text()).0, c);
+        }
+        let (c, problems) = MotionCfg::parse("pcb_drill_format = ask\n");
+        assert!(problems.is_empty() && c.pcb.drill_format.is_none());
+        let (c, problems) = MotionCfg::parse("pcb_drill_format = inch\n");
+        assert_eq!(problems.len(), 1);
+        assert_eq!(c.pcb.drill_format, None);
     }
 }

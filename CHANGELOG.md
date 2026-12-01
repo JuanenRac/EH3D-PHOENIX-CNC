@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The number format of a drill file can be stated (safety, off until a format is chosen):** a drill file that does not declare its coordinate format, zeros or units was refused and the only way on was `pcb_allow_assumed_drill`, which drills what is supposed. New setting `pcb_drill_format` of the motion file (`ask` by default, which keeps the refusal; `mils`, `inch-2.4-tz`, `inch-2.4-lz`, `metric-3.3-tz`, `metric-3.3-lz`, the names the other programs of the suite use): what the file leaves out is read as chosen and the job says so, what the file declares wins, and a format in other units than the file declares is refused. 3 new tests. Not tried on a machine.
+
 ## [0.2.7] - The position follows the machine and an option stops the spindle on pause (not tried on a machine)
 
 - **Third-party notices in every package (`docs/THIRD_PARTY_NOTICES`):** the packages of the releases now carry the copyright notices and licence texts of the Rust crates and of the data the program is built with, and the CI fails when a new dependency or licence is not in the file.
