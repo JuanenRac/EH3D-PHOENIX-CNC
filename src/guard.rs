@@ -48,6 +48,7 @@ pub fn event_text(event: &str, lang: &str) -> Option<&'static str> {
         "trip Implausible" => Guard::Implausible.text(lang),
         "trip TwoMoves" => Guard::TwoMoves.text(lang),
         "stale jog" => Guard::StaleJog.text(lang),
+        "refused position_untrusted" => Guard::PositionUntrusted.text(lang),
         _ => return None,
     })
 }
@@ -144,6 +145,37 @@ pub fn line_motion(line: &str) -> bool {
     scan(line).0
 }
 
+/// The axes a line moves in the coordinates of the machine (`G53`), or `None` when the line does not use them. The line is read as the
+/// controller reads it: comments and blanks count for nothing.
+pub fn machine_axes(line: &str) -> Option<[bool; AXES]> {
+    let code: String = crate::gcode::code_of(line)
+        .to_ascii_uppercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let mut machine = false;
+    let mut named = [false; AXES];
+    for (i, c) in code.char_indices() {
+        match c {
+            'G' => {
+                let tail: String = code[i + 1..]
+                    .chars()
+                    .take_while(|d| d.is_ascii_digit() || *d == '.')
+                    .collect();
+                machine |= tail.parse::<f64>().is_ok_and(|n| n == 53.0);
+            }
+            'X' => named[0] = true,
+            'Y' => named[1] = true,
+            'Z' => named[2] = true,
+            'A' => named[3] = true,
+            'B' => named[4] = true,
+            'C' => named[5] = true,
+            _ => {}
+        }
+    }
+    machine.then_some(named)
+}
+
 impl<C: Controller> Guarded<C> {
     pub fn new(inner: C, cfg: GuardCfg) -> Self {
         Guarded {
@@ -230,6 +262,29 @@ impl<C: Controller> Guarded<C> {
         Error::Alarm(Guard::Tripped.text("en").to_string())
     }
 
+    /// The axes of the machine whose position the controller cannot vouch for (see [`Controller::machine_trusted`]); only the axes the
+    /// controller has are looked at. A controller whose machine reports its own position has none.
+    pub fn untrusted_axes(&self) -> [bool; AXES] {
+        let trusted = self.inner.machine_trusted();
+        let have = self.inner.capabilities().axes.min(AXES);
+        let mut out = [false; AXES];
+        for (i, o) in out.iter_mut().enumerate().take(have) {
+            *o = !trusted[i];
+        }
+        out
+    }
+
+    /// The refusal of a move in machine coordinates over an axis whose position is not believed. It stops nothing and it is not a trip:
+    /// the axes are homed and the same line goes.
+    fn refuse_position(&mut self) -> Error {
+        self.events.push("refused position_untrusted".into());
+        Error::Refused(format!(
+            "{}: {}",
+            Guard::PositionUntrusted.code(),
+            Guard::PositionUntrusted.text("en")
+        ))
+    }
+
     /// The renewal of time for the jog: call it often (every poll). A jog whose target was not renewed within `jog_stale_ms` is stopped.
     /// Returns whether it stopped one.
     pub fn tick(&mut self) -> bool {
@@ -271,6 +326,10 @@ impl<C: Controller> Controller for Guarded<C> {
 
     fn capabilities(&self) -> Capabilities {
         self.inner.capabilities()
+    }
+
+    fn machine_trusted(&self) -> [bool; AXES] {
+        self.inner.machine_trusted()
     }
 
     fn status(&mut self) -> Result<Status, Error> {
@@ -352,6 +411,14 @@ impl<C: Controller> Controller for Guarded<C> {
         if self.tripped.is_some() && moving {
             return Err(self.refuse());
         }
+        if self.cfg.refuse_untrusted_position {
+            if let Some(named) = machine_axes(line) {
+                let doubtful = self.untrusted_axes();
+                if named.iter().zip(doubtful.iter()).any(|(n, d)| *n && *d) {
+                    return Err(self.refuse_position());
+                }
+            }
+        }
         if line_motion(line) && self.jog.is_some() && self.cfg.jog_one_order {
             self.trip(Trip::TwoMoves);
             return Err(Error::Alarm(Guard::TwoMoves.text("en").to_string()));
@@ -391,6 +458,10 @@ impl Controller for Boxed {
 
     fn capabilities(&self) -> Capabilities {
         self.0.capabilities()
+    }
+
+    fn machine_trusted(&self) -> [bool; AXES] {
+        self.0.machine_trusted()
     }
 
     fn status(&mut self) -> Result<Status, Error> {
@@ -500,6 +571,10 @@ impl Controller for GuardHandle {
         self.lock().capabilities()
     }
 
+    fn machine_trusted(&self) -> [bool; AXES] {
+        self.lock().machine_trusted()
+    }
+
     fn status(&mut self) -> Result<Status, Error> {
         self.lock().status()
     }
@@ -529,7 +604,9 @@ impl Controller for GuardHandle {
 mod tests {
     use super::*;
     use eh3d_controller::faulty::{Fault, FaultyController};
+    use eh3d_controller::marlin::{MarlinController, MarlinDevice};
     use eh3d_controller::sim::SimController;
+    use eh3d_controller::wire::{Impair, WireLink};
 
     fn guarded(faults: Vec<Fault>) -> Guarded<FaultyController<SimController>> {
         Guarded::new(
@@ -923,5 +1000,156 @@ mod tests {
         let _ = s.send_line("G1 X1 F100");
         assert_eq!(h.message("de"), Some(trip_text(Trip::Silent, "de")));
         assert_eq!(h.try_tripped(), Some(Some(Trip::Silent)));
+    }
+
+    type Marlin = MarlinController<WireLink<MarlinDevice>>;
+
+    fn marlin() -> Marlin {
+        MarlinController::new(WireLink::new(MarlinDevice::new(), Impair::clean()))
+    }
+
+    fn marlin_guarded() -> Guarded<Marlin> {
+        Guarded::new(marlin(), GuardCfg::default())
+    }
+
+    /// Whether the answer is the refusal of the guard for a position that cannot be believed.
+    fn refused_for_position(r: &Result<(), Error>) -> bool {
+        matches!(r, Err(Error::Refused(t)) if t.starts_with(Guard::PositionUntrusted.code()))
+    }
+
+    #[test]
+    fn a_line_in_machine_coordinates_is_read_however_it_is_written() {
+        let only = |axes: &[usize]| {
+            let mut a = [false; AXES];
+            for i in axes {
+                a[*i] = true;
+            }
+            Some(a)
+        };
+        assert_eq!(machine_axes("G53 G0 Z0"), only(&[2]));
+        assert_eq!(machine_axes("g53g0x1y2"), only(&[0, 1]));
+        assert_eq!(machine_axes("N10 G90 G53 G1 X5 Z-2 F100"), only(&[0, 2]));
+        assert_eq!(machine_axes("G53 G0 X1 ; Z5"), only(&[0]));
+        assert_eq!(machine_axes("G53 (Y3) G0 A10"), only(&[3]));
+        assert_eq!(machine_axes("G53"), only(&[]));
+        for l in [
+            "G0 X1",
+            "G54 G0 X1 Y2",
+            "G53.1 X1",
+            "(G53 G0 Z0)",
+            "; G53 G0 Z0",
+            "G530 X1",
+            "M3 S1000",
+            "",
+        ] {
+            assert_eq!(machine_axes(l), None, "{l}");
+        }
+    }
+
+    #[test]
+    fn the_guard_refuses_a_move_in_machine_coordinates_on_a_marlin_that_was_not_homed_and_it_trips_nothing(
+    ) {
+        let mut g = marlin_guarded();
+        assert_eq!(g.untrusted_axes()[..3], [true; 3]);
+        let r = g.send_line("G53 G0 Z0");
+        assert!(refused_for_position(&r), "{r:?}");
+        assert_eq!(g.events, vec!["refused position_untrusted".to_string()]);
+        assert!(g.tripped().is_none(), "a refusal is not a stop");
+        // what does not depend on the position goes
+        assert!(!refused_for_position(&g.send_line("G90")));
+        assert!(!refused_for_position(&g.send_line("G54 G0 X1")));
+        assert_eq!(g.take_events().len(), 1);
+    }
+
+    #[test]
+    fn the_refusal_has_a_stable_code_and_a_text_in_every_language() {
+        let mut g = marlin_guarded();
+        let Err(Error::Refused(text)) = g.send_line("G53 G0 Z0") else {
+            panic!("it was not refused");
+        };
+        assert!(text.starts_with("guard.position_untrusted: "), "{text}");
+        let mut seen = Vec::new();
+        for lang in crate::ctltext::LANGS {
+            let words = event_text("refused position_untrusted", lang).expect(lang);
+            assert_eq!(words, Guard::PositionUntrusted.text(lang));
+            seen.push(words);
+        }
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), 8, "the eight languages say it differently");
+    }
+
+    #[test]
+    fn homing_gives_the_belief_back_and_the_same_line_goes() {
+        let mut g = marlin_guarded();
+        assert!(refused_for_position(&g.send_line("G53 G0 Z0")));
+        g.command(Command::Home(vec![])).unwrap();
+        assert_eq!(g.untrusted_axes(), [false; AXES]);
+        let r = g.send_line("G53 G0 Z0");
+        assert!(!refused_for_position(&r), "{r:?}");
+        g.take_events();
+        // a stop of the machine loses the place again, and the refusal comes back until the next homing
+        let _ = g.command(Command::Stop);
+        assert_eq!(g.untrusted_axes()[..3], [true; 3]);
+        assert!(refused_for_position(&g.send_line("G53 G0 Z0")));
+    }
+
+    #[test]
+    fn a_g92_after_the_homing_is_followed_and_before_it_leaves_that_axis_refused() {
+        let mut g = marlin_guarded();
+        g.command(Command::Home(vec![])).unwrap();
+        g.send_line("G92 X5").unwrap();
+        assert_eq!(
+            g.untrusted_axes(),
+            [false; AXES],
+            "followed after the homing"
+        );
+        assert!(!refused_for_position(&g.send_line("G53 G0 X1")));
+        // before the first homing the shift cannot be told from the position of the home
+        let mut g = marlin_guarded();
+        g.send_line("G92 X0").unwrap();
+        g.command(Command::Home(vec![])).unwrap();
+        assert_eq!(g.untrusted_axes()[..3], [true, false, false]);
+        assert!(refused_for_position(&g.send_line("G53 G0 X1")));
+        assert!(!refused_for_position(&g.send_line("G53 G0 Y1 Z1")));
+    }
+
+    #[test]
+    fn the_guard_passes_on_what_the_controller_says_about_its_position() {
+        let mut g = marlin_guarded();
+        assert_eq!(g.machine_trusted()[..3], [false; 3]);
+        g.command(Command::Home(vec![])).unwrap();
+        assert_eq!(g.machine_trusted()[..3], [true; 3]);
+        // the guard that the session and the window share passes it on too
+        let mut h = GuardHandle::new(Box::new(marlin()), GuardCfg::default());
+        assert_eq!(h.machine_trusted()[..3], [false; 3]);
+        assert!(refused_for_position(&h.send_line("G53 G0 Z0")));
+        h.command(Command::Home(vec![])).unwrap();
+        assert_eq!(h.machine_trusted()[..3], [true; 3]);
+        assert!(!refused_for_position(&h.send_line("G53 G0 Z0")));
+    }
+
+    #[test]
+    fn a_controller_that_reports_its_own_position_is_always_believed() {
+        let mut g = guarded(vec![]);
+        assert_eq!(g.untrusted_axes(), [false; AXES]);
+        assert_eq!(g.machine_trusted(), [true; AXES]);
+        assert!(!refused_for_position(&g.send_line("G53 G0 Z0")));
+        assert!(g.events.is_empty());
+    }
+
+    #[test]
+    fn the_switch_lets_a_move_in_machine_coordinates_go_as_it_did_before() {
+        let cfg = GuardCfg {
+            refuse_untrusted_position: false,
+            ..GuardCfg::default()
+        };
+        assert!(GuardCfg::default().refuse_untrusted_position);
+        let mut g = Guarded::new(marlin(), cfg);
+        let r = g.send_line("G53 G0 Z0");
+        assert!(!refused_for_position(&r), "{r:?}");
+        assert!(g.events.is_empty());
+        // the controller still says what it says
+        assert_eq!(g.machine_trusted()[..3], [false; 3]);
     }
 }

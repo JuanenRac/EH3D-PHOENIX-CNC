@@ -333,6 +333,7 @@ impl App {
         session.step_mm = settings.step_mm;
         session.feed_mm_min = settings.feed_mm_min;
         session.cancel_crossing_jog = motion.guard.jog_cancel_crossing;
+        session.refuse_untrusted = motion.guard.refuse_untrusted_position;
         session.resume_plunge_feed_mm_min = settings.resume_plunge_feed_mm_min;
         session.set_travel(settings.travel);
         if settings.read_controller_travel {

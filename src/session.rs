@@ -170,8 +170,8 @@ pub struct Session {
     pub setter_length: Option<f64>,
     /// The work zero was shifted by hand (`G92`, typed or by the zero button): a reset of the controller would take the shift away.
     pub hand_shift: bool,
-    /// Marlin took a `G92`, which it does not report: the machine position the controller gives is wrong until the program starts again.
-    untracked_shift: bool,
+    /// What depends on the machine position is refused while the controller cannot vouch for it (`guard_refuse_untrusted_position`).
+    pub refuse_untrusted: bool,
 }
 
 /// The travel the summary and the refusal use: where the settings put it, shortened to the longest travel the controller reports when that is
@@ -304,7 +304,7 @@ impl Session {
             cancel_crossing_jog: true,
             setter_length: None,
             hand_shift: false,
-            untracked_shift: false,
+            refuse_untrusted: true,
         };
         s.refresh();
         s
@@ -465,6 +465,11 @@ impl Session {
         let mut distance_mm = dir * self.step_mm;
         let holds = !self.limits_need_homing || self.homed;
         if let (Some(limits), true, true) = (self.soft_limits, axis < 3, holds) {
+            // the limits are in the coordinates of the machine: where the controller cannot say where the axis is, they say nothing
+            if !self.position_trusted()[axis] {
+                self.note(Lg::JogUntrusted);
+                return;
+            }
             match limit_step(self.status.machine_mm[axis], distance_mm, limits[axis]) {
                 JogStep::Go(d) => distance_mm = d,
                 JogStep::Shorten(d) => {
@@ -586,7 +591,6 @@ impl Session {
     /// Keeps in mind a shift of the zero (`G92`) given by hand: a reset of the controller takes it away, and no line of the program
     /// gives it back.
     fn note_shift(&mut self, line: &str) {
-        self.note_untracked(line);
         for (letter, v) in words(line) {
             if letter != 'G' {
                 continue;
@@ -599,19 +603,35 @@ impl Session {
         }
     }
 
-    /// Keeps in mind a `G92` that Marlin took from a line: the driver cannot follow it, so the machine position is not known any more. It
-    /// is said once. The zero button is not concerned: the driver follows the shift it makes itself.
-    fn note_untracked(&mut self, line: &str) {
-        if self.family != Family::Marlin || self.untracked_shift {
-            return;
+    /// Which of X, Y and Z the controller vouches for the machine position of (`Controller::machine_trusted`, which the guard passes on).
+    /// All of them when the switch `guard_refuse_untrusted_position` is off, and while the controller is busy sending (it is not asked
+    /// then: what looks here refuses a busy controller first).
+    fn position_trusted(&self) -> [bool; 3] {
+        if !self.refuse_untrusted || self.inflight.is_some() {
+            return [true; 3];
         }
-        let shifts = words(line)
-            .into_iter()
-            .any(|(letter, v)| letter == 'G' && (v * 10.0).round() as i32 / 10 == 92);
-        if shifts {
-            self.untracked_shift = true;
-            self.note(Lg::ShiftUntracked);
+        let t = self.ctl().machine_trusted();
+        [t[0], t[1], t[2]]
+    }
+
+    /// The number (from 1) of the first line of the program that moves, in the coordinates of the machine, an axis whose position the
+    /// controller does not vouch for.
+    fn first_untrusted_machine_move(&self) -> Option<usize> {
+        let trusted = self.position_trusted();
+        if trusted.iter().all(|t| *t) {
+            return None;
         }
+        self.program
+            .iter()
+            .position(|line| {
+                crate::guard::machine_axes(line).is_some_and(|named| {
+                    named
+                        .iter()
+                        .zip(trusted.iter())
+                        .any(|(named, trusted)| *named && !*trusted)
+                })
+            })
+            .map(|i| i + 1)
     }
 
     /// Makes the operator's position here zero on these axes.
@@ -1072,7 +1092,6 @@ impl Session {
         while f.applied < done {
             if let Step::Line(line) = &f.steps[f.applied] {
                 self.modal.apply(line);
-                self.note_untracked(line);
             }
             if f.advances {
                 self.next += 1;
@@ -1262,7 +1281,8 @@ impl Session {
         if self.probe_refused("tool setter", confirmed) {
             return false;
         }
-        if self.untracked_shift {
+        // the setter goes to its place in the coordinates of the machine
+        if !self.position_trusted().iter().all(|t| *t) {
             self.note(Lg::SetterUntracked);
             return false;
         }
@@ -1449,6 +1469,10 @@ impl Session {
             return;
         }
         if self.program.is_empty() {
+            return;
+        }
+        if let Some(line) = self.first_untrusted_machine_move() {
+            self.tell(Lg::StartUntrusted, &[line.to_string()]);
             return;
         }
         self.next = 0;
@@ -2502,38 +2526,124 @@ G0 X2",
         assert!(s.inflight.is_none());
     }
 
+    /// Whether a line of the log says (in English) what the text of `needle` says.
+    fn told(s: &Session, needle: &str) -> usize {
+        s.log.iter().filter(|l| l.contains(needle)).count()
+    }
+
     #[test]
-    fn a_typed_g92_on_marlin_refuses_the_tool_setter_and_the_zero_button_does_not() {
+    fn a_marlin_that_was_not_homed_is_not_believed_and_homing_gives_the_belief_back() {
         let mut s = marlin_session();
-        s.zero();
-        assert_eq!(said(&s, Lg::ShiftUntracked), 0, "{:?}", s.log);
+        assert_eq!(s.position_trusted(), [false; 3]);
+        s.home();
+        assert_eq!(s.position_trusted(), [true; 3], "{:?}", s.log);
+    }
+
+    #[test]
+    fn a_g92_that_marlin_follows_after_the_homing_leaves_the_position_believed() {
+        let mut s = marlin_session();
+        s.home();
         s.mdi("G92 Z0");
+        s.mdi("G92 X5");
+        assert_eq!(s.position_trusted(), [true; 3], "{:?}", s.log);
+        s.zero();
+        assert_eq!(s.position_trusted(), [true; 3], "{:?}", s.log);
+    }
+
+    #[test]
+    fn a_g92_before_the_first_homing_leaves_that_axis_not_believed_and_the_tool_setter_refused() {
+        let mut s = marlin_session();
         s.mdi("G92 X0");
-        assert_eq!(said(&s, Lg::ShiftUntracked), 1, "said once: {:?}", s.log);
+        s.home();
+        assert_eq!(s.position_trusted(), [false, true, true], "{:?}", s.log);
         assert!(!s.measure_tool(&SetterCfg::default(), true));
         assert_eq!(said(&s, Lg::SetterUntracked), 1, "{:?}", s.log);
         assert!(s.inflight.is_none());
     }
 
     #[test]
-    fn a_g92_of_a_program_on_marlin_is_kept_in_mind_too() {
+    fn the_tool_setter_is_refused_on_a_marlin_that_was_not_homed() {
         let mut s = marlin_session();
-        s.load("G92 X0\n");
-        s.start();
-        s.pump(5);
-        assert_eq!(said(&s, Lg::ShiftUntracked), 1, "{:?}", s.log);
         assert!(!s.measure_tool(&SetterCfg::default(), true));
         assert_eq!(said(&s, Lg::SetterUntracked), 1, "{:?}", s.log);
+        assert!(s.inflight.is_none());
     }
 
     #[test]
-    fn a_typed_g92_on_grbl_leaves_the_tool_setter_as_it_was() {
+    fn grbl_is_always_believed_whatever_a_line_did_to_the_zero() {
         let (mut s, _) = touchy_session(|_, _| 0.0);
         s.mdi("G92 Z0");
-        assert_eq!(said(&s, Lg::ShiftUntracked), 0);
-        assert_eq!(said(&s, Lg::SetterUntracked), 0);
+        assert_eq!(s.position_trusted(), [true; 3]);
         s.measure_tool(&SetterCfg::default(), true);
         assert_eq!(said(&s, Lg::SetterUntracked), 0, "{:?}", s.log);
+    }
+
+    #[test]
+    fn a_jog_held_by_the_soft_limits_is_refused_where_the_position_is_not_believed_and_goes_after_the_homing(
+    ) {
+        let mut s = marlin_session();
+        s.soft_limits = Some([(0.0, 100.0), (0.0, 100.0), (0.0, 50.0)]);
+        s.limits_need_homing = false;
+        s.jog(0, 1.0);
+        assert_eq!(said(&s, Lg::JogUntrusted), 1, "{:?}", s.log);
+        assert!(s.last_jog.is_none(), "nothing was sent");
+        s.home();
+        s.jog(0, 1.0);
+        assert_eq!(said(&s, Lg::JogUntrusted), 1, "not again: {:?}", s.log);
+        assert!(s.last_jog.is_some(), "{:?}", s.log);
+    }
+
+    #[test]
+    fn a_jog_with_no_limits_or_with_limits_that_wait_for_the_homing_goes_before_the_homing() {
+        let mut s = marlin_session();
+        s.jog(0, 1.0);
+        assert!(s.last_jog.is_some(), "no limits: {:?}", s.log);
+        let mut s = marlin_session();
+        s.soft_limits = Some([(0.0, 100.0), (0.0, 100.0), (0.0, 50.0)]);
+        s.limits_need_homing = true;
+        s.jog(0, 1.0);
+        assert!(s.last_jog.is_some(), "limits that wait: {:?}", s.log);
+        assert_eq!(said(&s, Lg::JogUntrusted), 0, "{:?}", s.log);
+    }
+
+    #[test]
+    fn a_program_that_moves_in_machine_coordinates_does_not_start_where_the_position_is_not_believed(
+    ) {
+        let mut s = marlin_session();
+        s.load("G21 G90\nG0 X1\nG53 G0 Z0\n");
+        s.start();
+        assert!(!s.running, "{:?}", s.log);
+        assert_eq!(
+            told(&s, "line 3 moves in machine coordinates"),
+            1,
+            "{:?}",
+            s.log
+        );
+        s.home();
+        s.start();
+        assert!(s.running, "after the homing it starts: {:?}", s.log);
+    }
+
+    #[test]
+    fn a_program_in_work_coordinates_starts_on_a_marlin_that_was_not_homed() {
+        let mut s = marlin_session();
+        s.load("G21 G90\nG0 X1\n");
+        s.start();
+        assert!(s.running, "{:?}", s.log);
+        assert_eq!(told(&s, "machine coordinates"), 0, "{:?}", s.log);
+    }
+
+    #[test]
+    fn the_switch_of_the_motion_file_lifts_every_refusal_of_the_position() {
+        let mut s = marlin_session();
+        s.refuse_untrusted = false;
+        assert_eq!(s.position_trusted(), [true; 3]);
+        s.soft_limits = Some([(0.0, 100.0), (0.0, 100.0), (0.0, 50.0)]);
+        s.jog(0, 1.0);
+        assert_eq!(said(&s, Lg::JogUntrusted), 0, "{:?}", s.log);
+        s.load("G53 G0 Z0\n");
+        s.start();
+        assert!(s.running, "{:?}", s.log);
     }
 
     fn touchy_session(surface: fn(f64, f64) -> f64) -> (Session, Arc<Mutex<Vec<String>>>) {
