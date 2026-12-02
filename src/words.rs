@@ -480,10 +480,13 @@ pub enum Msg {
     SharedUnknownFamily,
     SpindleStopPause,
     SpindleStopPauseHelp,
+    ArrayOff,
+    ArrayNumbers,
+    ArrayTooMany,
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 472] = [
+pub const ALL: [Msg; 475] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -956,6 +959,9 @@ pub const ALL: [Msg; 472] = [
     Msg::SharedUnknownFamily,
     Msg::SpindleStopPause,
     Msg::SpindleStopPauseHelp,
+    Msg::ArrayOff,
+    Msg::ArrayNumbers,
+    Msg::ArrayTooMany,
 ];
 
 /// The eight texts of a message, in the order of `LANGS`.
@@ -5681,6 +5687,36 @@ fn table(m: Msg) -> [&'static str; 8] {
             "暂停时还发送安全门字节（0x84）：GRBL 和 grblHAL 会停止主轴和冷却液，按开始后重新启动（如果机床仍处于 Door 状态，请再按一次）。默认关闭；下次打开程序时生效。未在实机上试过：请在刀具离开工件时试用。",
             "A pausa envia também o byte da porta de segurança (0x84): o GRBL e o grblHAL param o fuso e o refrigerante e voltam a ligá-los ao premir Iniciar (prima de novo se a máquina continuar em Door). Desligada de origem; aplica-se na próxima abertura do programa. Não testada numa máquina real: experimente com a ferramenta afastada da peça.",
         ],
+        Msg::ArrayOff => [
+            "The drill array is off: set drill_array = on in the motion file to make the program",
+            "La matriz de taladros está apagada: pon drill_array = on en el fichero de movimiento para hacer el programa",
+            "Das Bohrraster ist aus: drill_array = on in der Bewegungsdatei setzen, um das Programm zu erzeugen",
+            "La matrice de perçage est désactivée : mettez drill_array = on dans le fichier de mouvement pour créer le programme",
+            "La matrice di foratura è disattivata: imposta drill_array = on nel file di movimento per creare il programma",
+            "穴あけアレイはオフです。プログラムを作るには、モーションファイルで drill_array = on にしてください",
+            "钻孔阵列已关闭：请在运动文件中设置 drill_array = on 以生成程序",
+            "A matriz de furação está desligada: ponha drill_array = on no ficheiro de movimento para criar o programa",
+        ],
+        Msg::ArrayNumbers => [
+            "The drill array has a number that cannot be used (the columns, the rows, the pitch, the depth, the safe height, the feed or the speed): nothing was made",
+            "La matriz de taladros tiene un número que no sirve (las columnas, las filas, el paso, la profundidad, la altura segura, el avance o la velocidad): no se ha hecho nada",
+            "Das Bohrraster hat eine unbrauchbare Zahl (Spalten, Zeilen, Abstand, Tiefe, sichere Höhe, Vorschub oder Drehzahl): es wurde nichts erzeugt",
+            "La matrice de perçage a un nombre inutilisable (les colonnes, les lignes, le pas, la profondeur, la hauteur de sécurité, l'avance ou la vitesse) : rien n'a été fait",
+            "La matrice di foratura ha un numero inutilizzabile (le colonne, le righe, il passo, la profondità, l'altezza di sicurezza, l'avanzamento o la velocità): non è stato fatto nulla",
+            "穴あけアレイに使えない数値があります（列、行、ピッチ、深さ、安全高さ、送り、回転数）。何も作られませんでした",
+            "钻孔阵列中有无法使用的数字（列数、行数、间距、深度、安全高度、进给或转速）：未生成任何内容",
+            "A matriz de furação tem um número que não serve (as colunas, as linhas, o passo, a profundidade, a altura segura, o avanço ou a velocidade): não se fez nada",
+        ],
+        Msg::ArrayTooMany => [
+            "The drill array would make {0} holes and the limit is {1} (array_max_holes in the motion file): nothing was made",
+            "La matriz de taladros haría {0} agujeros y el límite es {1} (array_max_holes en el fichero de movimiento): no se ha hecho nada",
+            "Das Bohrraster würde {0} Löcher erzeugen, die Grenze ist {1} (array_max_holes in der Bewegungsdatei): es wurde nichts erzeugt",
+            "La matrice de perçage ferait {0} trous et la limite est {1} (array_max_holes dans le fichier de mouvement) : rien n'a été fait",
+            "La matrice di foratura farebbe {0} fori e il limite è {1} (array_max_holes nel file di movimento): non è stato fatto nulla",
+            "穴あけアレイでは {0} 個の穴になり、上限は {1} です（モーションファイルの array_max_holes）。何も作られませんでした",
+            "钻孔阵列将生成 {0} 个孔，上限为 {1}（运动文件中的 array_max_holes）：未生成任何内容",
+            "A matriz de furação faria {0} furos e o limite é {1} (array_max_holes no ficheiro de movimento): não se fez nada",
+        ],
     }
 }
 
@@ -5744,7 +5780,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 472);
+        assert_eq!(seen.len(), 475);
     }
 
     #[test]

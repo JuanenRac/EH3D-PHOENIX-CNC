@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A program with letters of another alphabet no longer stops the guard with a panic:** the guard reads a line character by character to know whether it moves; it cut the line at a byte that could fall inside a letter of more than one byte, and a program read from a file in another code page (an accented letter outside a comment) made that a panic on the line that carried it. It now reads by characters, and a line with such letters has the same verdict as without them. 2 new tests, one a fuzz from a fixed seed.
+- **The wizard of the drill array, off by default:** `phoenix-cnc --drill-array` prints the program of a grid of holes (columns and rows, the distance between holes, the first hole, the depth, the safe height, the feed and, when wanted, the speed of the spindle) taken row by row so the tool does not cross the grid, and goes up to the safe height between two holes. Every number is a key `array_*` of the motion file and nothing is made until it says `drill_array = on`; a number that cannot be used, or a grid with more holes than `array_max_holes` (2500), makes nothing and says why, in the eight languages. It only makes text: it moves nothing and the program goes through the same checks as any other. Not cut on a machine. 10 new tests, one a fuzz from a fixed seed.
+
 ## [0.2.8] - Moves that depend on the machine position are refused where the controller cannot vouch for it
 
 - **Safety, the Z probe is refused on Marlin:** the cycle sets the zero with `G10 L20`, which Marlin does not take as the zero of the work (its `G10` retracts filament or is unknown), so the next program could have cut at the wrong height. Nothing moves now and the log says to set the zero with the zero button. The grid of the height map is as before. Not tried on a machine.
