@@ -998,7 +998,7 @@ mod tests {
         // a line that moves and another axis are let in as well
         let mut g = guarded(vec![Fault::Busy { from: 0, calls: 1 }]);
         assert!(g.command(jog(0, 1.0)).is_err());
-        assert!(g.command(jog(1, -1.0)).is_ok());
+        assert!(g.command(jog(1, 1.0)).is_ok());
         assert!(g.tripped().is_none());
     }
 
