@@ -86,12 +86,13 @@ pub enum Lg {
     MapTooBig,
     SpindleNotStopped,
     ProbeZMarlin,
-    ShiftUntracked,
     SetterUntracked,
+    JogUntrusted,
+    StartUntrusted,
 }
 
 impl Lg {
-    pub const ALL: [Lg; 80] = [
+    pub const ALL: [Lg; 81] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -170,8 +171,9 @@ impl Lg {
         Lg::MapTooBig,
         Lg::SpindleNotStopped,
         Lg::ProbeZMarlin,
-        Lg::ShiftUntracked,
         Lg::SetterUntracked,
+        Lg::JogUntrusted,
+        Lg::StartUntrusted,
     ];
 
     fn row(self) -> [&'static str; 8] {
@@ -956,25 +958,35 @@ impl Lg {
                 "探针：本循环用 G10 设置 Z 零点，而 Marlin 的 G10 是回抽耗材或未知指令，不会设置工件零点，因此没有任何移动。请在表面上用置零按钮设置零点",
                 "apalpador: este ciclo define o zero de Z com G10, que no Marlin retrai o filamento ou é desconhecido e não define o zero da peça, pelo que nada se moveu. Defina o zero na superfície com o botão de zero",
             ],
-            Lg::ShiftUntracked => [
-                "G92 on Marlin: the controller does not report this shift, so the machine position shown and the limits of the jog cannot be trusted any more and the tool setter is refused. Reset the controller, start the program again and home",
-                "G92 en Marlin: el controlador no informa de este desplazamiento, así que ya no se puede confiar en la posición de máquina mostrada ni en los límites del desplazamiento manual, y el sensor de herramienta se rechaza. Reinicia el controlador, abre de nuevo el programa y haz la referencia",
-                "G92 bei Marlin: die Steuerung meldet diese Verschiebung nicht; der angezeigten Maschinenposition und den Grenzen des Handfahrens ist nicht mehr zu trauen, und der Werkzeugsensor wird abgelehnt. Steuerung zurücksetzen, Programm neu starten und referenzieren",
-                "G92 sous Marlin : le contrôleur ne signale pas ce décalage ; la position machine affichée et les limites du déplacement manuel ne sont plus fiables et le capteur d'outil est refusé. Réinitialisez le contrôleur, relancez le programme et refaites la prise d'origine",
-                "G92 in Marlin: il controllore non segnala questo spostamento, quindi la posizione macchina mostrata e i limiti del movimento manuale non sono più affidabili e il sensore utensile è rifiutato. Resettare il controllore, riavviare il programma ed eseguire l'azzeramento degli assi",
-                "Marlin の G92：コントローラーはこのシフトを報告しないため、表示される機械位置と手動送りの制限は信頼できなくなり、工具長センサーは拒否されます。コントローラーをリセットし、プログラムを再起動して原点復帰してください",
-                "Marlin 上的 G92：控制器不报告该偏移，因此所显示的机械位置和手动移动限位不再可信，对刀仪将被拒绝。请复位控制器、重新启动程序并回原点",
-                "G92 no Marlin: o controlador não comunica este desvio, pelo que a posição de máquina mostrada e os limites do movimento manual deixam de ser fiáveis e o sensor de ferramenta é recusado. Reinicie o controlador, volte a abrir o programa e faça a referenciação",
-            ],
             Lg::SetterUntracked => [
-                "tool setter: the zero was shifted with G92 and Marlin does not report that shift, so the machine position is not known and the tool is not measured. Reset the controller, start the program again and home",
-                "sensor de herramienta: el cero se desplazó con G92 y Marlin no informa de ese desplazamiento, así que la posición de máquina no se conoce y la herramienta no se mide. Reinicia el controlador, abre de nuevo el programa y haz la referencia",
-                "Werkzeugsensor: der Nullpunkt wurde mit G92 verschoben und Marlin meldet diese Verschiebung nicht; die Maschinenposition ist unbekannt und das Werkzeug wird nicht vermessen. Steuerung zurücksetzen, Programm neu starten und referenzieren",
-                "capteur d'outil : le zéro a été décalé avec G92 et Marlin ne signale pas ce décalage ; la position machine est inconnue et l'outil n'est pas mesuré. Réinitialisez le contrôleur, relancez le programme et refaites la prise d'origine",
-                "sensore utensile: lo zero è stato spostato con G92 e Marlin non segnala lo spostamento, quindi la posizione macchina non è nota e l'utensile non viene misurato. Resettare il controllore, riavviare il programma ed eseguire l'azzeramento degli assi",
-                "工具長センサー：G92 でゼロ点がシフトされましたが、Marlin はそのシフトを報告しないため機械位置が分からず、工具は測定しません。コントローラーをリセットし、プログラムを再起動して原点復帰してください",
-                "对刀仪：零点已用 G92 偏移，而 Marlin 不报告该偏移，因此机械位置未知，不测量刀具。请复位控制器、重新启动程序并回原点",
-                "sensor de ferramenta: o zero foi deslocado com G92 e o Marlin não comunica esse desvio, pelo que a posição de máquina é desconhecida e a ferramenta não é medida. Reinicie o controlador, volte a abrir o programa e faça a referenciação",
+                "tool setter: the controller cannot say where the machine is on every axis (it was not homed, or something since lost the place), and the setter is reached in machine coordinates, so the tool is not measured. Home the axes and try again",
+                "sensor de herramienta: el controlador no puede decir dónde está la máquina en todos los ejes (no se hizo la referencia, o algo hizo perder el lugar) y el sensor se alcanza en coordenadas de máquina, así que la herramienta no se mide. Haz la referencia de los ejes e inténtalo de nuevo",
+                "Werkzeugsensor: die Steuerung kann nicht auf jeder Achse sagen, wo die Maschine steht (nicht referenziert, oder etwas hat die Position seither verloren), und der Sensor wird in Maschinenkoordinaten angefahren; das Werkzeug wird nicht vermessen. Achsen referenzieren und erneut versuchen",
+                "capteur d'outil : le contrôleur ne peut pas dire où est la machine sur chaque axe (pas de prise d'origine, ou quelque chose a fait perdre la position depuis) et le capteur s'atteint en coordonnées machine ; l'outil n'est donc pas mesuré. Faites la prise d'origine des axes puis réessayez",
+                "sensore utensile: il controllore non sa dire dove sia la macchina su ogni asse (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione) e il sensore si raggiunge in coordinate macchina, quindi l'utensile non viene misurato. Eseguire l'azzeramento degli assi e riprovare",
+                "工具長センサー：コントローラーは全ての軸で機械の位置を示せず（原点復帰をしていないか、その後に位置が失われました）、センサーへは機械座標で移動するため、工具は測定しません。軸を原点復帰してからやり直してください",
+                "对刀仪：控制器无法给出各轴上机床的位置（未回原点，或之后丢失了位置），而对刀仪是按机床坐标到达的，因此不测量刀具。请先让各轴回原点再试",
+                "sensor de ferramenta: o controlador não consegue dizer onde está a máquina em cada eixo (não foi feita a referenciação, ou algo fez perder a posição) e o sensor é alcançado em coordenadas de máquina, por isso a ferramenta não é medida. Faça a referenciação dos eixos e tente de novo",
+            ],
+            Lg::JogUntrusted => [
+                "jog: the limits of the travel are in machine coordinates and the controller cannot say where this axis is (it was not homed, or something since lost the place), so the axis does not move. Home the axes first (guard_refuse_untrusted_position in the settings file)",
+                "desplazamiento manual: los límites del recorrido están en coordenadas de máquina y el controlador no puede decir dónde está este eje (no se hizo la referencia, o algo hizo perder el lugar), así que el eje no se mueve. Haz antes la referencia de los ejes (guard_refuse_untrusted_position en el archivo de ajustes)",
+                "Handfahren: die Grenzen des Verfahrwegs sind in Maschinenkoordinaten und die Steuerung kann nicht sagen, wo diese Achse steht (nicht referenziert, oder etwas hat die Position seither verloren); die Achse fährt nicht. Zuerst die Achsen referenzieren (guard_refuse_untrusted_position in der Einstellungsdatei)",
+                "déplacement manuel : les limites de la course sont en coordonnées machine et le contrôleur ne peut pas dire où est cet axe (pas de prise d'origine, ou quelque chose a fait perdre la position depuis) ; l'axe ne bouge pas. Faites d'abord la prise d'origine des axes (guard_refuse_untrusted_position dans le fichier de réglages)",
+                "movimento manuale: i limiti della corsa sono in coordinate macchina e il controllore non sa dire dove sia questo asse (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione), quindi l'asse non si muove. Eseguire prima l'azzeramento degli assi (guard_refuse_untrusted_position nel file delle impostazioni)",
+                "手動送り：移動範囲の制限は機械座標で定義されていますが、コントローラーはこの軸の位置を示せない（原点復帰をしていないか、その後に位置が失われた）ため、軸は動きません。先に軸を原点復帰してください（設定ファイルの guard_refuse_untrusted_position）",
+                "手动移动：行程限位以机床坐标表示，而控制器无法给出该轴的位置（未回原点，或之后丢失了位置），因此该轴不移动。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
+                "movimento manual: os limites do curso estão em coordenadas de máquina e o controlador não consegue dizer onde está este eixo (não foi feita a referenciação, ou algo fez perder a posição), por isso o eixo não se move. Faça primeiro a referenciação dos eixos (guard_refuse_untrusted_position no ficheiro de definições)",
+            ],
+            Lg::StartUntrusted => [
+                "program not started: line {0} moves in machine coordinates (G53) over an axis whose position the controller cannot say (it was not homed, or something since lost the place). Home the axes first (guard_refuse_untrusted_position in the settings file)",
+                "programa no iniciado: la línea {0} se mueve en coordenadas de máquina (G53) sobre un eje cuya posición el controlador no puede decir (no se hizo la referencia, o algo hizo perder el lugar). Haz antes la referencia de los ejes (guard_refuse_untrusted_position en el archivo de ajustes)",
+                "Programm nicht gestartet: Zeile {0} fährt in Maschinenkoordinaten (G53) über eine Achse, deren Position die Steuerung nicht angeben kann (nicht referenziert, oder etwas hat die Position seither verloren). Zuerst die Achsen referenzieren (guard_refuse_untrusted_position in der Einstellungsdatei)",
+                "programme non lancé : la ligne {0} se déplace en coordonnées machine (G53) sur un axe dont le contrôleur ne peut pas dire la position (pas de prise d'origine, ou quelque chose a fait perdre la position depuis). Faites d'abord la prise d'origine des axes (guard_refuse_untrusted_position dans le fichier de réglages)",
+                "programma non avviato: la riga {0} si muove in coordinate macchina (G53) su un asse di cui il controllore non sa dire la posizione (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione). Eseguire prima l'azzeramento degli assi (guard_refuse_untrusted_position nel file delle impostazioni)",
+                "プログラムを開始しませんでした：{0} 行目は機械座標（G53）で、コントローラーが位置を示せない軸を移動します（原点復帰をしていないか、その後に位置が失われました）。先に軸を原点復帰してください（設定ファイルの guard_refuse_untrusted_position）",
+                "未启动程序：第 {0} 行以机床坐标（G53）移动控制器无法给出位置的轴（未回原点，或之后丢失了位置）。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
+                "programa não iniciado: a linha {0} move-se em coordenadas de máquina (G53) sobre um eixo cuja posição o controlador não consegue dizer (não foi feita a referenciação, ou algo fez perder a posição). Faça primeiro a referenciação dos eixos (guard_refuse_untrusted_position no ficheiro de definições)",
             ],
         }
     }

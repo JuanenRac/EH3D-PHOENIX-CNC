@@ -66,6 +66,10 @@ pub struct GuardCfg {
     /// A jog in another axis or the other way while the last one still moves cancels the move in progress first (off: the order goes as it is,
     /// and with `jog_one_order` on the guard takes it for a second move order and stops the machine).
     pub jog_cancel_crossing: bool,
+    /// A controller that cannot say where its machine is (Marlin before the homing of an axis, or after something that loses the place)
+    /// is refused what depends on the machine position: a move in machine coordinates, a jog held by the soft limits, a program that
+    /// moves in machine coordinates and the tool setter. Homing the axes lifts it. Off: those go as they did before.
+    pub refuse_untrusted_position: bool,
 }
 
 impl Default for GuardCfg {
@@ -79,6 +83,7 @@ impl Default for GuardCfg {
             jog_one_order: true,
             jog_stale_ms: 300,
             jog_cancel_crossing: true,
+            refuse_untrusted_position: true,
         }
     }
 }
@@ -567,6 +572,7 @@ impl MotionCfg {
             "jog_one_order" => g.jog_one_order = flag(v)?,
             "jog_stale_ms" => g.jog_stale_ms = ranged(v, 20.0, 60_000.0)? as u64,
             "jog_cancel_crossing" => g.jog_cancel_crossing = flag(v)?,
+            "guard_refuse_untrusted_position" => g.refuse_untrusted_position = flag(v)?,
             "import_max_bytes" => i.max_bytes = ranged(v, 1024.0, 268_435_456.0)? as u64,
             "import_max_points" => i.max_points = ranged(v, 16.0, 10_000_000.0)? as usize,
             "import_depth" => i.depth_mm = ranged(v, 0.001, 1000.0)?,
@@ -660,6 +666,10 @@ impl MotionCfg {
             "jog_cancel_crossing = {}\n",
             f(g.jog_cancel_crossing)
         ));
+        t.push_str(&format!(
+            "guard_refuse_untrusted_position = {}\n",
+            f(g.refuse_untrusted_position)
+        ));
         t.push_str(&format!("import_max_bytes = {}\n", i.max_bytes));
         t.push_str(&format!("import_max_points = {}\n", i.max_points));
         t.push_str(&format!("post_scripts = {}\n", f(i.post_scripts)));
@@ -730,6 +740,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_refusal_of_a_position_that_cannot_be_believed_is_a_switch_that_starts_on() {
+        let (c, p) = MotionCfg::parse("guard_refuse_untrusted_position = off\n");
+        assert!(p.is_empty() && !c.guard.refuse_untrusted_position);
+        assert!(
+            c.guard.enabled && c.guard.stop_on_silence,
+            "the rest stays strict"
+        );
+        assert!(c
+            .to_text()
+            .contains("guard_refuse_untrusted_position = off\n"));
+        let (c, p) = MotionCfg::parse("guard_refuse_untrusted_position = maybe\n");
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            c.guard.refuse_untrusted_position,
+            "a value that cannot be used keeps the default"
+        );
+    }
+
+    #[test]
     fn with_no_text_every_value_is_its_default_and_the_model_file_is_the_defaults() {
         let (c, p) = MotionCfg::parse("");
         assert!(p.is_empty());
@@ -740,6 +769,10 @@ mod tests {
         assert!(
             c.guard.jog_cancel_crossing,
             "crossing jogs are cancelled by default"
+        );
+        assert!(
+            c.guard.refuse_untrusted_position,
+            "a position that cannot be believed is refused by default"
         );
         assert!(!c.planner.arcs && c.setter.confirm);
         let (back, problems) = MotionCfg::parse(&c.to_text());

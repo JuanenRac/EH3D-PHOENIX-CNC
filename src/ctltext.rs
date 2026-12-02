@@ -37,17 +37,34 @@ pub enum Guard {
     LineRefused,
     /// The controller said something that cannot be believed (a position that jumped).
     Implausible,
+    /// A move in the coordinates of the machine was refused because the controller cannot say where the machine is (Marlin before the
+    /// homing of an axis, or after something that loses the place): the axes are homed first and then it goes.
+    PositionUntrusted,
 }
 
 impl Guard {
-    pub const ALL: [Guard; 6] = [
+    pub const ALL: [Guard; 7] = [
         Guard::Silent,
         Guard::Tripped,
         Guard::TwoMoves,
         Guard::StaleJog,
         Guard::LineRefused,
         Guard::Implausible,
+        Guard::PositionUntrusted,
     ];
+
+    /// The stable code of the message: it never changes with the language or the words, so a log, a server or a test can rely on it.
+    pub fn code(self) -> &'static str {
+        match self {
+            Guard::Silent => "guard.silent",
+            Guard::Tripped => "guard.tripped",
+            Guard::TwoMoves => "guard.two_moves",
+            Guard::StaleJog => "guard.stale_jog",
+            Guard::LineRefused => "guard.line_refused",
+            Guard::Implausible => "guard.implausible",
+            Guard::PositionUntrusted => "guard.position_untrusted",
+        }
+    }
 
     /// The words of the message in the language.
     pub fn text(self, lang: &str) -> &'static str {
@@ -112,6 +129,16 @@ impl Guard {
                 "控制器给出的位置不可信：机床已停止。",
                 "A posição dada pelo controlador não é credível: a máquina foi parada.",
             ],
+            Guard::PositionUntrusted => [
+                "Refused: the controller cannot say where the machine is on that axis, so a move in machine coordinates is not given. Home the axes first.",
+                "Rechazado: el controlador no puede decir dónde está la máquina en ese eje, así que no se da un movimiento en coordenadas de máquina. Haz antes la referencia de los ejes.",
+                "Abgelehnt: Die Steuerung kann auf dieser Achse nicht sagen, wo die Maschine steht, deshalb wird keine Bewegung in Maschinenkoordinaten ausgeführt. Zuerst die Achsen referenzieren.",
+                "Refusé : le contrôleur ne peut pas dire où est la machine sur cet axe, donc aucun déplacement en coordonnées machine n'est donné. Faites d'abord la prise d'origine des axes.",
+                "Rifiutato: il controllore non sa dire dove sia la macchina su quell'asse, quindi non viene dato nessun movimento in coordinate macchina. Eseguire prima l'azzeramento degli assi.",
+                "拒否しました：コントローラーはこの軸で機械の位置を示せないため、機械座標での移動は行いません。先に軸を原点復帰してください。",
+                "已拒绝：控制器无法给出该轴上机床的位置，因此不执行机床坐标下的移动。请先让各轴回原点。",
+                "Recusado: o controlador não consegue dizer onde está a máquina nesse eixo, por isso não é dado nenhum movimento em coordenadas de máquina. Faça primeiro a referenciação dos eixos.",
+            ],
         };
         row[column(lang)]
     }
@@ -161,6 +188,19 @@ mod tests {
             assert_eq!(all.len(), 8, "{g:?}");
             assert_eq!(g.text("xx"), g.text("en"));
         }
+    }
+
+    #[test]
+    fn every_message_of_the_guard_has_a_stable_code_of_its_own() {
+        let mut codes: Vec<&str> = Guard::ALL.iter().map(|g| g.code()).collect();
+        assert!(codes.iter().all(|c| c.starts_with("guard.") && c.len() > 8));
+        assert!(codes.iter().all(|c| c
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch == '.' || ch == '_')));
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), Guard::ALL.len(), "two messages share a code");
+        assert_eq!(Guard::PositionUntrusted.code(), "guard.position_untrusted");
     }
 
     #[test]

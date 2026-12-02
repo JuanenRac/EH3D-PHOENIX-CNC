@@ -19,6 +19,7 @@ guard_max_jump = 250
 jog_one_order = on
 jog_stale_ms = 300
 jog_cancel_crossing = on
+guard_refuse_untrusted_position = on
 import_max_bytes = 8388608
 import_max_points = 500000
 post_scripts = off
