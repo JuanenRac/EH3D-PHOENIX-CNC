@@ -1107,6 +1107,7 @@ mod tests {
         assert!(!refused_for_position(&g.send_line("G53 G0 X1")));
         // before the first homing the shift cannot be told from the position of the home
         let mut g = marlin_guarded();
+        g.send_line("G1 X50 F600").unwrap();
         g.send_line("G92 X0").unwrap();
         g.command(Command::Home(vec![])).unwrap();
         assert_eq!(g.untrusted_axes()[..3], [true, false, false]);

@@ -2553,6 +2553,8 @@ G0 X2",
     #[test]
     fn a_g92_before_the_first_homing_leaves_that_axis_not_believed_and_the_tool_setter_refused() {
         let mut s = marlin_session();
+        // a shift made away from the home cannot be told from the place of the home: it is not believed after the homing
+        s.mdi("G1 X50 F600");
         s.mdi("G92 X0");
         s.home();
         assert_eq!(s.position_trusted(), [false, true, true], "{:?}", s.log);
@@ -2584,25 +2586,42 @@ G0 X2",
         let mut s = marlin_session();
         s.soft_limits = Some([(0.0, 100.0), (0.0, 100.0), (0.0, 50.0)]);
         s.limits_need_homing = false;
+        s.step_mm = 1.0;
+        let before = s.status.machine_mm[0];
         s.jog(0, 1.0);
         assert_eq!(said(&s, Lg::JogUntrusted), 1, "{:?}", s.log);
-        assert!(s.last_jog.is_none(), "nothing was sent");
+        assert_eq!(s.status.machine_mm[0], before, "nothing was sent");
         s.home();
+        let homed = s.status.machine_mm[0];
         s.jog(0, 1.0);
         assert_eq!(said(&s, Lg::JogUntrusted), 1, "not again: {:?}", s.log);
-        assert!(s.last_jog.is_some(), "{:?}", s.log);
+        assert_eq!(s.status.machine_mm[0], homed + 1.0, "{:?}", s.log);
     }
 
     #[test]
     fn a_jog_with_no_limits_or_with_limits_that_wait_for_the_homing_goes_before_the_homing() {
         let mut s = marlin_session();
+        s.step_mm = 1.0;
+        let before = s.status.machine_mm[0];
         s.jog(0, 1.0);
-        assert!(s.last_jog.is_some(), "no limits: {:?}", s.log);
+        assert_eq!(
+            s.status.machine_mm[0],
+            before + 1.0,
+            "no limits: {:?}",
+            s.log
+        );
         let mut s = marlin_session();
+        s.step_mm = 1.0;
         s.soft_limits = Some([(0.0, 100.0), (0.0, 100.0), (0.0, 50.0)]);
         s.limits_need_homing = true;
+        let before = s.status.machine_mm[0];
         s.jog(0, 1.0);
-        assert!(s.last_jog.is_some(), "limits that wait: {:?}", s.log);
+        assert_eq!(
+            s.status.machine_mm[0],
+            before + 1.0,
+            "limits that wait: {:?}",
+            s.log
+        );
         assert_eq!(said(&s, Lg::JogUntrusted), 0, "{:?}", s.log);
     }
 
