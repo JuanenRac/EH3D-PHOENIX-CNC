@@ -70,10 +70,20 @@ pub enum Pt {
     ProbeMap,
     ProbeNoMap,
     ProbeCorrected,
+    // the panel of the wizards
+    PanelWizards,
+    WizDrill,
+    WizRect,
+    WizRound,
+    WizHint,
+    WizConfirm,
+    WizLoad,
+    WizMore,
+    WizLoaded,
 }
 
 /// All of them, for the tests and for anything that has to go through them.
-pub const ALL: [Pt; 55] = [
+pub const ALL: [Pt; 64] = [
     Pt::PanelProgram,
     Pt::PanelMachineState,
     Pt::PanelToolSetter,
@@ -129,6 +139,15 @@ pub const ALL: [Pt; 55] = [
     Pt::ProbeMap,
     Pt::ProbeNoMap,
     Pt::ProbeCorrected,
+    Pt::PanelWizards,
+    Pt::WizDrill,
+    Pt::WizRect,
+    Pt::WizRound,
+    Pt::WizHint,
+    Pt::WizConfirm,
+    Pt::WizLoad,
+    Pt::WizMore,
+    Pt::WizLoaded,
 ];
 
 /// The word in the eight languages, in the order of the frame (en, es, it, de, fr, pt, zh, ja).
@@ -684,6 +703,96 @@ pub fn text8(w: Pt) -> Text8 {
             "程序已用高度图校正。",
             "プログラムは高さマップで補正されています。",
         ],
+        Pt::PanelWizards => [
+            "Wizards",
+            "Asistentes",
+            "Assistenti",
+            "Assistenten",
+            "Assistants",
+            "Assistentes",
+            "向导",
+            "ウィザード",
+        ],
+        Pt::WizDrill => [
+            "Drill array",
+            "Matriz de taladros",
+            "Matrice di foratura",
+            "Bohrraster",
+            "Matrice de perçage",
+            "Matriz de furação",
+            "钻孔阵列",
+            "穴あけアレイ",
+        ],
+        Pt::WizRect => [
+            "Rectangular pocket",
+            "Bolsillo rectangular",
+            "Tasca rettangolare",
+            "Rechtecktasche",
+            "Poche rectangulaire",
+            "Bolso retangular",
+            "矩形型腔",
+            "矩形ポケット",
+        ],
+        Pt::WizRound => [
+            "Round pocket",
+            "Bolsillo circular",
+            "Tasca circolare",
+            "Rundtasche",
+            "Poche circulaire",
+            "Bolso circular",
+            "圆形型腔",
+            "円形ポケット",
+        ],
+        Pt::WizHint => [
+            "The switch and the numbers are keys of the motion file; change them there. Nothing is sent to the machine.",
+            "El interruptor y los números son claves del fichero de movimiento; cámbialos allí. No se envía nada a la máquina.",
+            "L'interruttore e i numeri sono chiavi del file di movimento; cambiali lì. Non viene inviato nulla alla macchina.",
+            "Der Schalter und die Zahlen sind Schlüssel der Bewegungsdatei; ändern Sie sie dort. Es wird nichts an die Maschine gesendet.",
+            "L'interrupteur et les nombres sont des clés du fichier de mouvement ; changez-les là. Rien n'est envoyé à la machine.",
+            "O interruptor e os números são chaves do ficheiro de movimento; altere-os lá. Não se envia nada à máquina.",
+            "开关和数字都是运动文件中的键，请在那里修改。不会向机床发送任何内容。",
+            "スイッチと数値はモーションファイルのキーです。そこで変更してください。機械には何も送信されません。",
+        ],
+        Pt::WizConfirm => [
+            "I looked at the program above",
+            "He mirado el programa de arriba",
+            "Ho guardato il programma qui sopra",
+            "Ich habe das Programm oben angesehen",
+            "J'ai regardé le programme ci-dessus",
+            "Vi o programa acima",
+            "我已查看上面的程序",
+            "上のプログラムを確認しました",
+        ],
+        Pt::WizLoad => [
+            "Use as the program (sends nothing)",
+            "Usar como programa (no envía nada)",
+            "Usa come programma (non invia nulla)",
+            "Als Programm verwenden (sendet nichts)",
+            "Utiliser comme programme (n'envoie rien)",
+            "Usar como programa (não envia nada)",
+            "用作程序（不发送任何内容）",
+            "プログラムとして使う（何も送信しません）",
+        ],
+        Pt::WizMore => [
+            "... and {0} more lines",
+            "... y {0} líneas más",
+            "... e altre {0} righe",
+            "... und {0} weitere Zeilen",
+            "... et {0} lignes de plus",
+            "... e mais {0} linhas",
+            "……另有 {0} 行",
+            "…ほか {0} 行",
+        ],
+        Pt::WizLoaded => [
+            "The wizard's program is loaded: {0} lines (nothing was sent to the machine)",
+            "El programa del asistente está cargado: {0} líneas (no se ha enviado nada a la máquina)",
+            "Il programma dell'assistente è caricato: {0} righe (non è stato inviato nulla alla macchina)",
+            "Das Programm des Assistenten ist geladen: {0} Zeilen (nichts wurde an die Maschine gesendet)",
+            "Le programme de l'assistant est chargé : {0} lignes (rien n'a été envoyé à la machine)",
+            "O programa do assistente está carregado: {0} linhas (não se enviou nada à máquina)",
+            "已载入向导程序：{0} 行（未向机床发送任何内容）",
+            "ウィザードのプログラムを読み込みました：{0} 行（機械には何も送信されていません）",
+        ],
     })
 }
 
@@ -741,8 +850,8 @@ mod tests {
             assert!(seen.insert(w), "{w:?} twice");
         }
         // the number is the number of variants: a variant that is not in the list is not tested
-        assert_eq!(ALL.len(), 55);
-        assert_eq!(seen.len(), 55);
+        assert_eq!(ALL.len(), 64);
+        assert_eq!(seen.len(), 64);
     }
 
     #[test]

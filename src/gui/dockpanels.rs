@@ -49,6 +49,17 @@ pub(super) struct SetterUi {
     pub(super) message: Option<String>,
 }
 
+/// What the panel of the wizards holds between frames.
+#[derive(Default)]
+pub(super) struct WizardUi {
+    /// The wizard that is chosen.
+    pub(super) kind: crate::wizard::Kind,
+    /// The operator said they looked at the program; it holds for one loading only.
+    pub(super) confirmed: bool,
+    /// The program of the chosen wizard, made again only when its numbers change.
+    pub(super) cache: crate::wizard::Cache,
+}
+
 impl Default for SetterUi {
     fn default() -> Self {
         SetterUi {
@@ -696,6 +707,98 @@ impl App {
         self.session.log.push(said);
     }
 
+    // ------------------------------------------------------------------------------------------------------------ the wizards
+
+    /// The wizards: the drill array and the two pockets. The switch and the numbers are keys of the motion file; the panel shows the program that
+    /// they make, and takes it as the program of the window only when the operator confirmed and the machine is free. It sends nothing.
+    pub(super) fn panel_wizards(&mut self, ui: &mut egui::Ui) {
+        use crate::wizard::{self, Kind};
+        let lang = self.lang.code();
+        egui::ScrollArea::vertical()
+            .id_salt("wizscroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (k, w) in [
+                        (Kind::Drill, Pt::WizDrill),
+                        (Kind::Rect, Pt::WizRect),
+                        (Kind::Round, Pt::WizRound),
+                    ] {
+                        let name = self.pt(w);
+                        if ui
+                            .selectable_label(self.wizard_ui.kind == k, name)
+                            .clicked()
+                            && self.wizard_ui.kind != k
+                        {
+                            self.wizard_ui.kind = k;
+                            self.wizard_ui.confirmed = false;
+                        }
+                    }
+                });
+                ui.label(RichText::new(self.pt(Pt::WizHint)).color(col(self.theme.dim)));
+                let kind = self.wizard_ui.kind;
+                ui.label(
+                    RichText::new(wizard::summary(kind, &self.motion))
+                        .monospace()
+                        .color(col(self.theme.dim)),
+                );
+                ui.separator();
+                let idle = self.machine_idle();
+                let confirmed = self.wizard_ui.confirmed;
+                let (error, shown, n, can) = {
+                    let p = self.wizard_ui.cache.get(kind, &self.motion, lang);
+                    (
+                        p.error.clone(),
+                        p.shown(|more| fill(lang, Pt::WizMore, &[more.to_string()])),
+                        p.lines.len(),
+                        wizard::can_load(p, confirmed, idle),
+                    )
+                };
+                if let Some(why) = &error {
+                    ui.label(RichText::new(why).color(col(self.theme.warn)));
+                    self.wizard_ui.confirmed = false;
+                    return;
+                }
+                egui::ScrollArea::vertical()
+                    .id_salt("wizpreview")
+                    .max_height(240.0)
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(shown).monospace());
+                    });
+                ui.separator();
+                let said = self.pt(Pt::WizConfirm);
+                ui.checkbox(&mut self.wizard_ui.confirmed, said);
+                if ui
+                    .add_enabled(
+                        can && self.wizard_ui.confirmed,
+                        egui::Button::new(self.pt(Pt::WizLoad)),
+                    )
+                    .clicked()
+                {
+                    self.take_wizard_program(n);
+                }
+            });
+    }
+
+    /// The program of the chosen wizard becomes the program of the window (a queue that was there is dropped, as when a file is opened). Nothing is
+    /// sent to the machine.
+    fn take_wizard_program(&mut self, n: usize) {
+        let kind = self.wizard_ui.kind;
+        let lang = self.lang.code();
+        let text = self.wizard_ui.cache.get(kind, &self.motion, lang).program();
+        self.wizard_ui.confirmed = false;
+        self.queue = Queue::default();
+        self.queue_seen = false;
+        self.queue_gate = None;
+        self.session.load(&text);
+        self.bookmarks.clear();
+        self.focus_line = None;
+        self.refresh_path();
+        self.path.clear();
+        let said = fill(lang, Pt::WizLoaded, &[n.to_string()]);
+        self.session.log.push(said);
+    }
+
     // ------------------------------------------------------------------------------------------------------------ the planning and the time
 
     /// The time of the program with the look-ahead and without it, and what the look-ahead saves.
@@ -882,6 +985,60 @@ mod layout_tests {
                 whole(&texts, &table, size);
             }
         }
+    }
+
+    #[test]
+    fn the_tabs_of_the_wizards_are_whole_in_a_narrow_panel_in_every_language() {
+        let mut a = App::isolated();
+        for lang in Lang::ALL {
+            a.lang = lang;
+            for width in [260.0, 320.0, 412.0, 676.0] {
+                let size = Vec2::new(width, 520.0);
+                let texts = painted(size, |ui| a.panel_wizards(ui));
+                for w in [Pt::WizDrill, Pt::WizRect, Pt::WizRound] {
+                    whole(&texts, text(lang.code(), w), size);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_wizards_load_a_program_only_after_the_operator_confirmed_and_send_nothing() {
+        use crate::wizard::Kind;
+        let mut a = App::isolated();
+        a.session.load("G21\nM30");
+        // off by default: a reason and no lines
+        assert!(!a.motion.array.enabled);
+        let size = Vec2::new(500.0, 600.0);
+        let texts = painted(size, |ui| a.panel_wizards(ui));
+        assert!(
+            texts.iter().any(|t| t.0.contains("drill_array = on")),
+            "the reason is on show"
+        );
+        assert_eq!(a.session.program, ["G21", "M30"], "nothing was loaded");
+        // switched on in the motion file
+        a.motion.array.enabled = true;
+        a.wizard_ui.kind = Kind::Drill;
+        let texts = painted(size, |ui| a.panel_wizards(ui));
+        assert!(texts
+            .iter()
+            .any(|t| t.0.contains("(drill array 4 x 3, 12 holes)")));
+        assert_eq!(a.session.program, ["G21", "M30"], "looking is not loading");
+        let sent = a.session.log.len();
+        // the loading itself
+        a.take_wizard_program(4 + 12 * 3);
+        assert_eq!(a.session.program[0], "(drill array 4 x 3, 12 holes)");
+        assert_eq!(a.session.program.len(), 4 + 12 * 3);
+        assert!(!a.session.running, "taking the program starts nothing");
+        assert!(
+            !a.wizard_ui.confirmed,
+            "the confirmation holds for one loading"
+        );
+        assert_eq!(
+            a.session.log.len(),
+            sent + 1,
+            "one line of the log, no order"
+        );
     }
 
     #[test]

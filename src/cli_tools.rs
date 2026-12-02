@@ -55,6 +55,8 @@ pub fn wanted(o: &Options) -> bool {
         || o.template.is_some()
         || o.templates
         || o.drill_array
+        || o.pocket_rect
+        || o.pocket_round
         || o.dialect_check.is_some()
         || o.feeds.is_some()
         || o.materials.is_some()
@@ -346,6 +348,12 @@ pub fn dialect_check(name: &str, settings_file: Option<&Path>, lang: &str) -> Ou
 /// `--drill-array`: the program of a grid of holes, from the `array_*` keys of the motion file. It makes nothing (exit code 2, and the reason) while
 /// the file does not say `drill_array = on`, and the lines of the file that could not be used are named before the reason.
 pub fn drill_array(settings_file: Option<&Path>, lang: &str) -> Outcome {
+    wizard(crate::wizard::Kind::Drill, settings_file, lang)
+}
+
+/// `--pocket-rect` and `--pocket-round` (and `--drill-array`): the program of a wizard, from its keys of the motion file, the same one that the
+/// panel of the wizards shows. It makes nothing (exit code 2, and the reason) while the file does not switch the wizard on.
+pub fn wizard(kind: crate::wizard::Kind, settings_file: Option<&Path>, lang: &str) -> Outcome {
     let (cfg, problems) = settings_file
         .map(crate::motioncfg::motion_path)
         .map(|p| crate::motioncfg::MotionCfg::read(&p))
@@ -356,9 +364,10 @@ pub fn drill_array(settings_file: Option<&Path>, lang: &str) -> Outcome {
             .map_or_else(String::new, |n| n.to_string_lossy().to_string())
     });
     let said = problems_text(&name, &problems, lang);
-    match crate::drillarray::make(&cfg.array) {
-        Ok(lines) => {
-            let mut out = lines.join("\n");
+    let made = crate::wizard::make(kind, &cfg, lang);
+    match made.error {
+        None => {
+            let mut out = made.lines.join("\n");
             out.push('\n');
             Outcome {
                 out,
@@ -366,9 +375,9 @@ pub fn drill_array(settings_file: Option<&Path>, lang: &str) -> Outcome {
                 code: 0,
             }
         }
-        Err(why) => Outcome {
+        Some(why) => Outcome {
             out: String::new(),
-            err: format!("{said}phoenix-cnc: {}\n", why.text(lang)),
+            err: format!("{said}phoenix-cnc: {why}\n"),
             code: 2,
         },
     }
@@ -572,6 +581,12 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
     }
     if o.drill_array {
         return drill_array(settings_file, lang);
+    }
+    if o.pocket_rect {
+        return wizard(crate::wizard::Kind::Rect, settings_file, lang);
+    }
+    if o.pocket_round {
+        return wizard(crate::wizard::Kind::Round, settings_file, lang);
     }
     if o.templates {
         return template(None, lang);
@@ -1388,6 +1403,70 @@ mod tests {
             "{}",
             with.out
         );
+    }
+
+    #[test]
+    fn the_pockets_make_nothing_until_the_motion_file_switches_each_on_and_say_why_in_the_language()
+    {
+        let s = Settings::default();
+        let rect = options(&["--pocket-rect"]);
+        let round = options(&["--pocket-round"]);
+        assert!(rect.pocket_rect && wanted(&rect) && round.pocket_round && wanted(&round));
+        // no settings file at all: the defaults, which are off
+        let r = run_in(&rect, &s);
+        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert!(r.err.contains("pocket_rect = on"), "{}", r.err);
+        let r = run_in(&round, &s);
+        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert!(r.err.contains("pocket_round = on"), "{}", r.err);
+        let dir = std::env::temp_dir().join(format!("cnc_pockets_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        let motion = dir.join("phoenix-cnc-motion.txt");
+        // one on does not switch the other on
+        std::fs::write(&motion, "pocket_rect = on\n").unwrap();
+        let on = run_with(&rect, &s, Some(&settings));
+        assert_eq!(on.code, 0, "{}", on.err);
+        assert!(on.err.is_empty(), "{}", on.err);
+        assert_eq!(
+            on.out.lines().next(),
+            Some("(rectangular pocket 40 x 25 at 0, 0, depth 3)")
+        );
+        let other = run_with(&round, &s, Some(&settings));
+        assert_eq!((other.code, other.out.as_str()), (2, ""));
+        // the numbers of the file, in the language of the window
+        std::fs::write(
+            &motion,
+            "pocket_round = on\nround_diameter = 20\nround_tool = 4\nround_stepover = 2\nround_depth = 1\nround_step = 1\nround_x = 5\n",
+        )
+        .unwrap();
+        let on = run_with(&round, &s, Some(&settings));
+        assert_eq!(on.code, 0, "{}", on.err);
+        assert_eq!(
+            on.out.lines().next(),
+            Some("(round pocket diameter 20 at 5, 0, depth 1)")
+        );
+        assert!(on.out.contains("G3 X13 Y0 I-8 J0 F600\n"), "{}", on.out);
+        // a tool that does not fit makes nothing and the reason is said in German
+        std::fs::write(
+            &motion,
+            "pocket_rect = on\nrect_tool = 30\nrect_width = 20\nrect_height = 20\nrect_depth = 0\n",
+        )
+        .unwrap();
+        let big = run_with(
+            &options(&["--pocket-rect", "--lang", "de"]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(big.code, 2);
+        assert!(big.out.is_empty());
+        assert!(
+            big.err.contains("phoenix-cnc-motion.txt: 5:")
+                && big.err.contains("Werkzeug passt nicht"),
+            "{}",
+            big.err
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

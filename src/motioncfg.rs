@@ -474,6 +474,98 @@ impl Default for ArrayCfg {
     }
 }
 
+/// The wizard of the rectangular pocket (`--pocket-rect`): the floor of a rectangle cleared in rings from the outside in, pass after pass down to
+/// the depth. It is off until the file says otherwise, and every number of it is a key of the file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RectCfg {
+    /// The wizard makes a program (off: it only says that it is off).
+    pub enabled: bool,
+    /// The corner of the rectangle with the smallest X and Y, in the coordinates of the work, in mm.
+    pub x_mm: f64,
+    pub y_mm: f64,
+    /// The size of the rectangle along X and along Y, in mm (the tool must fit inside).
+    pub width_mm: f64,
+    pub height_mm: f64,
+    /// How deep the pocket goes below the zero of Z (a positive number) and how much of that each pass takes, in mm.
+    pub depth_mm: f64,
+    pub step_mm: f64,
+    /// The diameter of the tool and the distance between two rings (at most the diameter), in mm.
+    pub tool_mm: f64,
+    pub stepover_mm: f64,
+    /// The height the tool travels at, in mm.
+    pub safe_z_mm: f64,
+    /// The feed of the rings and of the plunge in mm/min, and the speed of the spindle in rpm (0: the program leaves the spindle to the operator).
+    pub feed_mm_min: f64,
+    pub plunge_mm_min: f64,
+    pub rpm: f64,
+    /// The most rings (summed over the passes) the wizard makes.
+    pub max_ops: u32,
+}
+
+impl Default for RectCfg {
+    fn default() -> Self {
+        RectCfg {
+            enabled: false,
+            x_mm: 0.0,
+            y_mm: 0.0,
+            width_mm: 40.0,
+            height_mm: 25.0,
+            depth_mm: 3.0,
+            step_mm: 1.0,
+            tool_mm: 6.0,
+            stepover_mm: 3.0,
+            safe_z_mm: 5.0,
+            feed_mm_min: 600.0,
+            plunge_mm_min: 150.0,
+            rpm: 0.0,
+            max_ops: 2000,
+        }
+    }
+}
+
+/// The wizard of the round pocket (`--pocket-round`): the floor of a circle cleared in circles from the outside in, pass after pass. It is off
+/// until the file says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoundCfg {
+    /// The wizard makes a program (off: it only says that it is off).
+    pub enabled: bool,
+    /// The centre of the circle, in the coordinates of the work, in mm.
+    pub x_mm: f64,
+    pub y_mm: f64,
+    /// The diameter of the circle, in mm (the tool must fit inside).
+    pub diameter_mm: f64,
+    pub depth_mm: f64,
+    pub step_mm: f64,
+    pub tool_mm: f64,
+    pub stepover_mm: f64,
+    pub safe_z_mm: f64,
+    pub feed_mm_min: f64,
+    pub plunge_mm_min: f64,
+    pub rpm: f64,
+    /// The most circles (summed over the passes) the wizard makes.
+    pub max_ops: u32,
+}
+
+impl Default for RoundCfg {
+    fn default() -> Self {
+        RoundCfg {
+            enabled: false,
+            x_mm: 0.0,
+            y_mm: 0.0,
+            diameter_mm: 30.0,
+            depth_mm: 3.0,
+            step_mm: 1.0,
+            tool_mm: 6.0,
+            stepover_mm: 3.0,
+            safe_z_mm: 5.0,
+            feed_mm_min: 600.0,
+            plunge_mm_min: 150.0,
+            rpm: 0.0,
+            max_ops: 2000,
+        }
+    }
+}
+
 /// Where the motion file is: next to the settings, with the name of the settings file in front (`phoenix-cnc-motion.txt`).
 pub fn motion_path(settings: &Path) -> std::path::PathBuf {
     let stem = settings.file_stem().map_or_else(
@@ -494,6 +586,8 @@ pub struct MotionCfg {
     pub setter: SetterCfg,
     pub klipper: KlipperCfg,
     pub array: ArrayCfg,
+    pub rect: RectCfg,
+    pub round: RoundCfg,
 }
 
 pub use crate::problem::{Problem, Why};
@@ -597,7 +691,7 @@ impl MotionCfg {
         if key.starts_with("klipper.") {
             return self.klipper.set(key, v);
         }
-        let a = &mut self.array;
+        let (a, r, o) = (&mut self.array, &mut self.rect, &mut self.round);
         match key {
             "accel_x" => p.accel_mm_s2[0] = ranged(v, 1.0, 100_000.0)?,
             "accel_y" => p.accel_mm_s2[1] = ranged(v, 1.0, 100_000.0)?,
@@ -681,6 +775,33 @@ impl MotionCfg {
             "array_feed" => a.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
             "array_rpm" => a.rpm = ranged(v, 0.0, 1_000_000.0)?,
             "array_max_holes" => a.max_holes = ranged(v, 1.0, 100_000.0)? as u32,
+            "pocket_rect" => r.enabled = flag(v)?,
+            "rect_x" => r.x_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "rect_y" => r.y_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "rect_width" => r.width_mm = ranged(v, 0.01, 100_000.0)?,
+            "rect_height" => r.height_mm = ranged(v, 0.01, 100_000.0)?,
+            "rect_depth" => r.depth_mm = ranged(v, 0.01, 1000.0)?,
+            "rect_step" => r.step_mm = ranged(v, 0.01, 1000.0)?,
+            "rect_tool" => r.tool_mm = ranged(v, 0.01, 1000.0)?,
+            "rect_stepover" => r.stepover_mm = ranged(v, 0.01, 1000.0)?,
+            "rect_safe_z" => r.safe_z_mm = ranged(v, 0.1, 1000.0)?,
+            "rect_feed" => r.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
+            "rect_plunge" => r.plunge_mm_min = ranged(v, 1.0, 100_000.0)?,
+            "rect_rpm" => r.rpm = ranged(v, 0.0, 1_000_000.0)?,
+            "rect_max_ops" => r.max_ops = ranged(v, 1.0, 100_000.0)? as u32,
+            "pocket_round" => o.enabled = flag(v)?,
+            "round_x" => o.x_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "round_y" => o.y_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "round_diameter" => o.diameter_mm = ranged(v, 0.01, 100_000.0)?,
+            "round_depth" => o.depth_mm = ranged(v, 0.01, 1000.0)?,
+            "round_step" => o.step_mm = ranged(v, 0.01, 1000.0)?,
+            "round_tool" => o.tool_mm = ranged(v, 0.01, 1000.0)?,
+            "round_stepover" => o.stepover_mm = ranged(v, 0.01, 1000.0)?,
+            "round_safe_z" => o.safe_z_mm = ranged(v, 0.1, 1000.0)?,
+            "round_feed" => o.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
+            "round_plunge" => o.plunge_mm_min = ranged(v, 1.0, 100_000.0)?,
+            "round_rpm" => o.rpm = ranged(v, 0.0, 1_000_000.0)?,
+            "round_max_ops" => o.max_ops = ranged(v, 1.0, 100_000.0)? as u32,
             _ => return Err((Why::UnknownKey, String::new())),
         }
         Ok(())
@@ -805,6 +926,43 @@ impl MotionCfg {
             t.push_str(&format!("{k} = {v}\n"));
         }
         t.push_str(&format!("array_max_holes = {}\n", a.max_holes));
+        let r = &self.rect;
+        t.push_str(&format!("pocket_rect = {}\n", f(r.enabled)));
+        for (k, v) in [
+            ("rect_x", r.x_mm),
+            ("rect_y", r.y_mm),
+            ("rect_width", r.width_mm),
+            ("rect_height", r.height_mm),
+            ("rect_depth", r.depth_mm),
+            ("rect_step", r.step_mm),
+            ("rect_tool", r.tool_mm),
+            ("rect_stepover", r.stepover_mm),
+            ("rect_safe_z", r.safe_z_mm),
+            ("rect_feed", r.feed_mm_min),
+            ("rect_plunge", r.plunge_mm_min),
+            ("rect_rpm", r.rpm),
+        ] {
+            t.push_str(&format!("{k} = {v}\n"));
+        }
+        t.push_str(&format!("rect_max_ops = {}\n", r.max_ops));
+        let o = &self.round;
+        t.push_str(&format!("pocket_round = {}\n", f(o.enabled)));
+        for (k, v) in [
+            ("round_x", o.x_mm),
+            ("round_y", o.y_mm),
+            ("round_diameter", o.diameter_mm),
+            ("round_depth", o.depth_mm),
+            ("round_step", o.step_mm),
+            ("round_tool", o.tool_mm),
+            ("round_stepover", o.stepover_mm),
+            ("round_safe_z", o.safe_z_mm),
+            ("round_feed", o.feed_mm_min),
+            ("round_plunge", o.plunge_mm_min),
+            ("round_rpm", o.rpm),
+        ] {
+            t.push_str(&format!("{k} = {v}\n"));
+        }
+        t.push_str(&format!("round_max_ops = {}\n", o.max_ops));
         t.push_str(&self.klipper.lines());
         t
     }
@@ -1123,6 +1281,96 @@ mod tests {
             let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
             assert_eq!(p.len(), 1, "{bad}: {p:?}");
             assert_eq!(c.array, ArrayCfg::default(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_pocket_wizards_are_off_and_every_number_of_them_is_a_key_that_is_checked() {
+        let d = MotionCfg::default();
+        assert!(!d.rect.enabled && !d.round.enabled, "the wizards start off");
+        let (c, p) = MotionCfg::parse(
+            "pocket_rect = on\nrect_x = -3\nrect_y = 4\nrect_width = 50\nrect_height = 20\nrect_depth = 2.5\nrect_step = 0.5\nrect_tool = 4\nrect_stepover = 1.5\nrect_safe_z = 8\nrect_feed = 700\nrect_plunge = 120\nrect_rpm = 9000\nrect_max_ops = 90\n\
+             pocket_round = on\nround_x = 1\nround_y = 2\nround_diameter = 18\nround_depth = 4\nround_step = 2\nround_tool = 3\nround_stepover = 1\nround_safe_z = 6\nround_feed = 500\nround_plunge = 100\nround_rpm = 12000\nround_max_ops = 70\n",
+        );
+        assert!(p.is_empty(), "{p:?}");
+        let r = c.rect;
+        assert!(r.enabled);
+        assert_eq!(
+            (r.x_mm, r.y_mm, r.width_mm, r.height_mm),
+            (-3.0, 4.0, 50.0, 20.0)
+        );
+        assert_eq!(
+            (r.depth_mm, r.step_mm, r.tool_mm, r.stepover_mm),
+            (2.5, 0.5, 4.0, 1.5)
+        );
+        assert_eq!(
+            (r.safe_z_mm, r.feed_mm_min, r.plunge_mm_min),
+            (8.0, 700.0, 120.0)
+        );
+        assert_eq!((r.rpm, r.max_ops), (9000.0, 90));
+        let o = c.round;
+        assert!(o.enabled);
+        assert_eq!((o.x_mm, o.y_mm, o.diameter_mm), (1.0, 2.0, 18.0));
+        assert_eq!(
+            (o.depth_mm, o.step_mm, o.tool_mm, o.stepover_mm),
+            (4.0, 2.0, 3.0, 1.0)
+        );
+        assert_eq!(
+            (o.safe_z_mm, o.feed_mm_min, o.plunge_mm_min),
+            (6.0, 500.0, 100.0)
+        );
+        assert_eq!((o.rpm, o.max_ops), (12000.0, 70));
+        assert_eq!(MotionCfg::parse(&c.to_text()).0, c);
+        // what is out of its range, or not a number, keeps the default and is named; the other wizards are not touched
+        for bad in [
+            "rect_width = 0",
+            "rect_height = -1",
+            "rect_depth = 1001",
+            "rect_step = 0",
+            "rect_tool = nan",
+            "rect_stepover = 0",
+            "rect_safe_z = 0",
+            "rect_feed = 0",
+            "rect_plunge = 0",
+            "rect_rpm = -1",
+            "rect_max_ops = 0",
+            "rect_x = inf",
+            "pocket_rect = maybe",
+            "round_diameter = 0",
+            "round_depth = 0",
+            "round_step = -2",
+            "round_tool = 0",
+            "round_stepover = nan",
+            "round_safe_z = 0.01",
+            "round_feed = 0",
+            "round_plunge = 100001",
+            "round_rpm = -5",
+            "round_max_ops = 100001",
+            "round_y = -inf",
+            "pocket_round = 2",
+        ] {
+            let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
+            assert_eq!(p.len(), 1, "{bad}: {p:?}");
+            assert_eq!(c.rect, RectCfg::default(), "{bad}");
+            assert_eq!(c.round, RoundCfg::default(), "{bad}");
+            assert_eq!(c.array, ArrayCfg::default(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_example_file_says_what_the_defaults_say_for_the_wizards() {
+        let example = include_str!("../examples/motion.txt").replace("\r\n", "\n");
+        let (c, p) = MotionCfg::parse(&example);
+        assert!(p.is_empty(), "{p:?}");
+        assert_eq!(c.array, ArrayCfg::default());
+        assert_eq!(c.rect, RectCfg::default());
+        assert_eq!(c.round, RoundCfg::default());
+        for key in [
+            "pocket_rect = off",
+            "pocket_round = off",
+            "drill_array = off",
+        ] {
+            assert!(example.contains(key), "{key}");
         }
     }
 }

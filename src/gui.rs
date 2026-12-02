@@ -280,6 +280,8 @@ pub struct App {
     import_ui: dockpanels::ImportUi,
     plan_ui: Option<crate::workflow::TimeCompare>,
     setter_ui: dockpanels::SetterUi,
+    /// The panel of the wizards: the one chosen, the program that was made and the confirmation.
+    wizard_ui: dockpanels::WizardUi,
 }
 
 impl App {
@@ -405,6 +407,7 @@ impl App {
             import_ui: dockpanels::ImportUi::default(),
             plan_ui: None,
             setter_ui: dockpanels::SetterUi::default(),
+            wizard_ui: dockpanels::WizardUi::default(),
             shot: o.shot.clone().map(|file| Shot {
                 file,
                 wait: o.wait,
