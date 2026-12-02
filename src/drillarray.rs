@@ -107,7 +107,7 @@ pub fn make(c: &ArrayCfg) -> Result<Vec<String>, Fail> {
     for row in 0..c.rows {
         let y = num(c.start_y_mm + f64::from(row) * c.pitch_y_mm);
         for step in 0..c.columns {
-            let col = if row % 2 == 0 {
+            let col = if row.is_multiple_of(2) {
                 step
             } else {
                 c.columns - 1 - step
@@ -385,7 +385,7 @@ mod tests {
                 depth_mm: (next() % 5000) as f64 / 100.0 + 0.01,
                 safe_z_mm: (next() % 5000) as f64 / 100.0 + 0.1,
                 feed_mm_min: (next() % 3000) as f64 + 1.0,
-                rpm: if next() % 2 == 0 {
+                rpm: if next().is_multiple_of(2) {
                     0.0
                 } else {
                     (next() % 30000) as f64 + 1.0

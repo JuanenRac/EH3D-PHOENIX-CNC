@@ -366,6 +366,8 @@ impl<C: Controller> Controller for Guarded<C> {
         if self.tripped.is_some() && moves(&command) {
             return Err(self.refuse());
         }
+        // what the jog note was before this order, when the order is a jog: a jog the controller refuses must not leave its note behind
+        let mut before_jog: Option<Option<(usize, i8, u64)>> = None;
         if let Command::Jog {
             axis, distance_mm, ..
         } = &command
@@ -380,6 +382,7 @@ impl<C: Controller> Controller for Guarded<C> {
                     }
                 }
             }
+            before_jog = Some(self.jog);
             self.jog = Some((*axis, dir, self.now()));
         }
         if matches!(command, Command::Home(_) | Command::Resume)
@@ -402,6 +405,14 @@ impl<C: Controller> Controller for Guarded<C> {
                     self.trip(Trip::Silent);
                 }
                 Err(Error::Timeout)
+            }
+            Err(e) => {
+                // the controller said no (an answer, not a silence): the jog it refused is not moving, so its note goes; the note that was
+                // there before (a jog already running, which keeps its own clock) is put back, so nothing is relaxed
+                if let Some(prev) = before_jog {
+                    self.jog = prev;
+                }
+                Err(e)
             }
             other => other,
         }
@@ -969,6 +980,61 @@ mod tests {
     }
 
     #[test]
+    fn a_jog_the_controller_refuses_leaves_no_note_so_a_home_or_a_resume_after_it_is_not_a_second_order(
+    ) {
+        for after in [Command::Home(vec![]), Command::Resume] {
+            let mut g = guarded(vec![Fault::Busy { from: 0, calls: 1 }]);
+            let e = g.command(jog(0, 1.0)).unwrap_err();
+            assert!(matches!(e, Error::Refused(_)), "{e:?}");
+            assert!(g.tripped().is_none(), "a refusal is an answer, not a stop");
+            assert!(g.command(after.clone()).is_ok(), "{after:?}");
+            assert!(g.tripped().is_none(), "{after:?}");
+            assert!(g
+                .inner()
+                .delivered
+                .iter()
+                .any(|d| d.contains("Home") || d.contains("Resume")));
+        }
+        // a line that moves and another axis are let in as well
+        let mut g = guarded(vec![Fault::Busy { from: 0, calls: 1 }]);
+        assert!(g.command(jog(0, 1.0)).is_err());
+        assert!(g.command(jog(1, 1.0)).is_ok());
+        assert!(g.tripped().is_none());
+    }
+
+    #[test]
+    fn a_refused_renewal_keeps_the_jog_that_was_running_and_its_clock_and_a_silence_still_stops() {
+        // the order before was taken: its note stays, with its own time, and the rules go on being kept
+        let mut g = guarded(vec![Fault::Busy { from: 1, calls: 1 }]);
+        g.at(1000);
+        assert!(g.command(jog(0, 1.0)).is_ok());
+        g.at(1100);
+        assert!(g.command(jog(0, 1.0)).is_err());
+        assert!(
+            g.command(Command::Resume).is_err(),
+            "the first jog is still on"
+        );
+        assert_eq!(g.tripped(), Some(Trip::TwoMoves));
+        let mut g = guarded(vec![Fault::Busy { from: 1, calls: 1 }]);
+        g.at(1000);
+        assert!(g.command(jog(0, 1.0)).is_ok());
+        g.at(1100);
+        assert!(g.command(jog(0, 1.0)).is_err());
+        g.at(1301);
+        assert!(
+            g.tick(),
+            "the clock of the first order was not renewed by the refused one"
+        );
+        // a silence is doubt, not a refusal: it stops the machine
+        let mut g = guarded(vec![Fault::Silence {
+            from: 0,
+            calls: Some(1),
+        }]);
+        assert!(matches!(g.command(jog(0, 1.0)), Err(Error::Timeout)));
+        assert_eq!(g.tripped(), Some(Trip::Silent));
+    }
+
+    #[test]
     fn the_refusals_of_the_controller_pass_through_and_do_not_stop_anything() {
         let mut g = guarded(vec![Fault::ErrorAtLine { line: 2, code: 22 }]);
         assert!(g.send_line("G21").is_ok());
@@ -994,7 +1060,7 @@ mod tests {
         };
         for _ in 0..200 {
             let from = (next() % 8) as usize;
-            let calls = if next() % 3 == 0 {
+            let calls = if next().is_multiple_of(3) {
                 None
             } else {
                 Some((next() % 4) as usize + 1)

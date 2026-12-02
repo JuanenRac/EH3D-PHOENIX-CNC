@@ -483,10 +483,15 @@ pub enum Msg {
     ArrayOff,
     ArrayNumbers,
     ArrayTooMany,
+    PocketRectOff,
+    PocketRoundOff,
+    PocketNumbers,
+    PocketTooMany,
+    PocketToolTooBig,
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 475] = [
+pub const ALL: [Msg; 480] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -962,6 +967,11 @@ pub const ALL: [Msg; 475] = [
     Msg::ArrayOff,
     Msg::ArrayNumbers,
     Msg::ArrayTooMany,
+    Msg::PocketRectOff,
+    Msg::PocketRoundOff,
+    Msg::PocketNumbers,
+    Msg::PocketTooMany,
+    Msg::PocketToolTooBig,
 ];
 
 /// The eight texts of a message, in the order of `LANGS`.
@@ -5717,6 +5727,56 @@ fn table(m: Msg) -> [&'static str; 8] {
             "钻孔阵列将生成 {0} 个孔，上限为 {1}（运动文件中的 array_max_holes）：未生成任何内容",
             "A matriz de furação faria {0} furos e o limite é {1} (array_max_holes no ficheiro de movimento): não se fez nada",
         ],
+        Msg::PocketRectOff => [
+            "The rectangular pocket is off: set pocket_rect = on in the motion file to make the program",
+            "El bolsillo rectangular está apagado: pon pocket_rect = on en el fichero de movimiento para hacer el programa",
+            "Die Rechtecktasche ist aus: pocket_rect = on in der Bewegungsdatei setzen, um das Programm zu erzeugen",
+            "La poche rectangulaire est désactivée : mettez pocket_rect = on dans le fichier de mouvement pour créer le programme",
+            "La tasca rettangolare è disattivata: imposta pocket_rect = on nel file di movimento per creare il programma",
+            "矩形ポケットはオフです。プログラムを作るには、モーションファイルで pocket_rect = on にしてください",
+            "矩形型腔已关闭：请在运动文件中设置 pocket_rect = on 以生成程序",
+            "O bolso retangular está desligado: ponha pocket_rect = on no ficheiro de movimento para criar o programa",
+        ],
+        Msg::PocketRoundOff => [
+            "The round pocket is off: set pocket_round = on in the motion file to make the program",
+            "El bolsillo circular está apagado: pon pocket_round = on en el fichero de movimiento para hacer el programa",
+            "Die Rundtasche ist aus: pocket_round = on in der Bewegungsdatei setzen, um das Programm zu erzeugen",
+            "La poche circulaire est désactivée : mettez pocket_round = on dans le fichier de mouvement pour créer le programme",
+            "La tasca circolare è disattivata: imposta pocket_round = on nel file di movimento per creare il programma",
+            "円形ポケットはオフです。プログラムを作るには、モーションファイルで pocket_round = on にしてください",
+            "圆形型腔已关闭：请在运动文件中设置 pocket_round = on 以生成程序",
+            "O bolso circular está desligado: ponha pocket_round = on no ficheiro de movimento para criar o programa",
+        ],
+        Msg::PocketNumbers => [
+            "The pocket has a number that cannot be used (the position, the size, the depth, the step, the tool, the stepover, the safe height, the feeds or the speed): nothing was made",
+            "El bolsillo tiene un número que no sirve (la posición, el tamaño, la profundidad, la pasada, la herramienta, el solape, la altura segura, los avances o la velocidad): no se ha hecho nada",
+            "Die Tasche hat eine unbrauchbare Zahl (Lage, Größe, Tiefe, Zustellung, Werkzeug, Bahnabstand, sichere Höhe, Vorschübe oder Drehzahl): es wurde nichts erzeugt",
+            "La poche a un nombre inutilisable (la position, la taille, la profondeur, la passe, l'outil, le recouvrement, la hauteur de sécurité, les avances ou la vitesse) : rien n'a été fait",
+            "La tasca ha un numero inutilizzabile (la posizione, la dimensione, la profondità, la passata, l'utensile, la sovrapposizione, l'altezza di sicurezza, gli avanzamenti o la velocità): non è stato fatto nulla",
+            "ポケットに使えない数値があります（位置、大きさ、深さ、切込み、工具、ステップオーバー、安全高さ、送り、回転数）。何も作られませんでした",
+            "型腔中有无法使用的数字（位置、尺寸、深度、每层深度、刀具、步距、安全高度、进给或转速）：未生成任何内容",
+            "O bolso tem um número que não serve (a posição, o tamanho, a profundidade, a passagem, a ferramenta, a sobreposição, a altura segura, os avanços ou a velocidade): não se fez nada",
+        ],
+        Msg::PocketTooMany => [
+            "The pocket would make {0} rings and the limit is {1} (rect_max_ops or round_max_ops in the motion file): nothing was made",
+            "El bolsillo haría {0} anillos y el límite es {1} (rect_max_ops o round_max_ops en el fichero de movimiento): no se ha hecho nada",
+            "Die Tasche würde {0} Ringe erzeugen, die Grenze ist {1} (rect_max_ops oder round_max_ops in der Bewegungsdatei): es wurde nichts erzeugt",
+            "La poche ferait {0} anneaux et la limite est {1} (rect_max_ops ou round_max_ops dans le fichier de mouvement) : rien n'a été fait",
+            "La tasca farebbe {0} anelli e il limite è {1} (rect_max_ops o round_max_ops nel file di movimento): non è stato fatto nulla",
+            "ポケットでは {0} 周になり、上限は {1} です（モーションファイルの rect_max_ops または round_max_ops）。何も作られませんでした",
+            "型腔将生成 {0} 圈，上限为 {1}（运动文件中的 rect_max_ops 或 round_max_ops）：未生成任何内容",
+            "O bolso faria {0} anéis e o limite é {1} (rect_max_ops ou round_max_ops no ficheiro de movimento): não se fez nada",
+        ],
+        Msg::PocketToolTooBig => [
+            "The tool does not fit in the pocket (it must be narrower than the pocket, and the stepover cannot be more than the tool): nothing was made",
+            "La herramienta no cabe en el bolsillo (debe ser más estrecha que el bolsillo, y el solape no puede ser mayor que la herramienta): no se ha hecho nada",
+            "Das Werkzeug passt nicht in die Tasche (es muss schmaler als die Tasche sein, und der Bahnabstand darf nicht größer als das Werkzeug sein): es wurde nichts erzeugt",
+            "L'outil ne tient pas dans la poche (il doit être plus étroit que la poche, et le recouvrement ne peut pas dépasser l'outil) : rien n'a été fait",
+            "L'utensile non sta nella tasca (deve essere più stretto della tasca e la sovrapposizione non può superare l'utensile): non è stato fatto nulla",
+            "工具がポケットに入りません（ポケットより細く、ステップオーバーは工具径以下にしてください）。何も作られませんでした",
+            "刀具放不进型腔（刀具必须比型腔窄，步距不能大于刀具）：未生成任何内容",
+            "A ferramenta não cabe no bolso (tem de ser mais estreita do que o bolso, e a sobreposição não pode ser maior do que a ferramenta): não se fez nada",
+        ],
     }
 }
 
@@ -5780,7 +5840,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 475);
+        assert_eq!(seen.len(), 480);
     }
 
     #[test]

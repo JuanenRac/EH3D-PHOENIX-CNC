@@ -32,7 +32,7 @@ impl Shell {
         let (lang, recent) = (app.lang, app.settings.recent.clone());
         let app = Rc::new(RefCell::new(app));
         let mut dock = Dock::new(panels::defs(), panels::workspaces());
-        let draw: [(&str, PanelDraw); 13] = [
+        let draw: [(&str, PanelDraw); 14] = [
             (pid::VIEWER, App::panel_viewer),
             (pid::JOG, App::panel_jog),
             (pid::POSITION, App::panel_position),
@@ -42,6 +42,7 @@ impl Shell {
             (pid::TOOLSETTER, App::panel_toolsetter),
             (pid::PROBE, App::panel_probe),
             (pid::IMPORT, App::panel_import),
+            (pid::WIZARDS, App::panel_wizards),
             (pid::PLAN, App::panel_plan),
             (pid::REPORT, App::panel_report),
             (pid::CONSOLE, App::panel_console),

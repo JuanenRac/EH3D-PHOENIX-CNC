@@ -775,6 +775,32 @@
           }
         },
         {
+          "name": "pockets.rs",
+          "desc": {
+            "en": "the pocket wizards: rectangular and round, off by default",
+            "es": "los asistentes de bolsillo: rectangular y circular, apagados",
+            "de": "die Taschen-Assistenten: rechteckig und rund, aus",
+            "fr": "les assistants de poche : rectangulaire et ronde, éteints",
+            "it": "gli assistenti delle tasche: rettangolare e circolare, spenti",
+            "ja": "ポケットのウィザード：矩形と円形（既定はオフ）",
+            "zh": "型腔向导：矩形和圆形（默认关闭）",
+            "pt": "os assistentes de bolso: retangular e circular, desligados"
+          }
+        },
+        {
+          "name": "wizard.rs",
+          "desc": {
+            "en": "the logic of the wizards panel: program and loading",
+            "es": "la lógica del panel de asistentes: programa y carga",
+            "de": "die Logik des Assistenten-Panels: Programm und Laden",
+            "fr": "la logique du panneau des assistants : programme et chargement",
+            "it": "la logica del pannello degli assistenti: programma e caricamento",
+            "ja": "ウィザードパネルの処理：プログラムと読み込み",
+            "zh": "向导面板的逻辑：程序与载入",
+            "pt": "a lógica do painel dos assistentes: programa e carregamento"
+          }
+        },
+        {
           "name": "ctltext.rs",
           "desc": {
             "en": "the messages of the guard, and the words of the controllers, in eight languages",

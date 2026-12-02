@@ -92,6 +92,11 @@ pub struct Options {
     /// Prints the program of a grid of holes from the `array_*` keys of the motion file and leaves (`--drill-array`); no file. It makes nothing
     /// unless the motion file says `drill_array = on`.
     pub drill_array: bool,
+    /// Prints the program of a rectangular pocket from the `rect_*` keys of the motion file and leaves (`--pocket-rect`); no file. It makes
+    /// nothing unless the motion file says `pocket_rect = on`.
+    pub pocket_rect: bool,
+    /// The same for a round pocket, from the `round_*` keys (`--pocket-round`, `pocket_round = on`).
+    pub pocket_round: bool,
     /// Prints the time of the program with the look-ahead of the planner and leaves (`--lookahead`, with the file).
     pub lookahead: bool,
     /// The file is a drawing (HPGL, DXF or SVG) to turn into a program that is printed, and leaves (`--import`, with the file).
@@ -175,6 +180,8 @@ pub fn help_text() -> String {
          \x20 --template NAME    print the settings of a kind of machine (small-mill, router, engraver, pcb-mill) to start from, and leave\n\
          \x20 --templates        list the machine templates, and leave\n\
          \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave\n\
+         \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave\n\
+         \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave\n\
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
          \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
          \x20 --layer KIND       with --import of a board file: cut it as isolation, profile or drill (auto: what the file says)\n\
@@ -399,6 +406,8 @@ impl Options {
                 }
                 "--templates" => o.templates = true,
                 "--drill-array" => o.drill_array = true,
+                "--pocket-rect" => o.pocket_rect = true,
+                "--pocket-round" => o.pocket_round = true,
                 "--out" => o.out = Some(PathBuf::from(value("--out")?)),
                 "--version" | "-V" => o.version = true,
                 "--help" | "-h" => o.help = true,
@@ -438,7 +447,7 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --import, --post, --template, --templates, --drill-array, --feeds, --materials)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials)"
                     .to_string(),
             );
         }
@@ -783,6 +792,12 @@ mod tests {
         assert!(parse("--drill-array").unwrap().drill_array);
         assert!(parse("--drill-array --out grid.nc").unwrap().drill_array);
         assert!(!parse("job.nc").unwrap().drill_array);
+        // the two pockets are the same: no file, --out goes with them, and they are in the help
+        assert!(parse("--pocket-rect").unwrap().pocket_rect);
+        assert!(parse("--pocket-round --out p.nc").unwrap().pocket_round);
+        assert!(!parse("--pocket-rect").unwrap().pocket_round);
+        assert!(!parse("job.nc").unwrap().pocket_rect);
+        assert!(help_text().contains("--pocket-rect") && help_text().contains("--pocket-round"));
         assert!(help_text().contains("--drill-array"));
         assert!(
             parse("--out grid.nc").is_err(),

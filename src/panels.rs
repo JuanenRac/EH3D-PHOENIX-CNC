@@ -37,6 +37,8 @@ pub mod id {
     pub const PROBE: &str = "probe";
     /// The import of a drawing, with the post-processor.
     pub const IMPORT: &str = "import";
+    /// The wizards: the drill array and the two pockets, each as a program that is looked at before it is taken.
+    pub const WIZARDS: &str = "wizards";
     /// The planning and the time of the program, with and without the look-ahead.
     pub const PLAN: &str = "plan";
     /// The report of the checks of the program.
@@ -48,7 +50,7 @@ pub mod id {
     pub const ATTACHMENTS: &str = eh3d_attachpanel::PANEL_ID;
 
     /// Every panel, in the order of the View menu.
-    pub const ALL: [&str; 13] = [
+    pub const ALL: [&str; 14] = [
         VIEWER,
         JOG,
         POSITION,
@@ -58,6 +60,7 @@ pub mod id {
         TOOLSETTER,
         PROBE,
         IMPORT,
+        WIZARDS,
         PLAN,
         REPORT,
         CONSOLE,
@@ -107,7 +110,7 @@ pub fn w8(m: Msg) -> Text8 {
 }
 
 /// The panels: the ones the suite proposes for machine control (the viewer, the console, the jog, the position, the tool table and the files),
-/// the program under its own name, and the five that this program adds (the tool setter, the probe, the import, the planning and the report).
+/// the program under its own name, and the six that this program adds (the tool setter, the probe, the import, the wizards, the planning and the report).
 pub fn defs() -> Vec<PanelDef> {
     let mut v: Vec<PanelDef> = Sector::Cnc
         .panels()
@@ -138,6 +141,11 @@ pub fn defs() -> Vec<PanelDef> {
         PanelDef::new(id::IMPORT, text8(Pt::PanelImport))
             .icon("I")
             .min(240.0, 180.0),
+    );
+    v.push(
+        PanelDef::new(id::WIZARDS, text8(Pt::PanelWizards))
+            .icon("W")
+            .min(260.0, 200.0),
     );
     v.push(
         PanelDef::new(id::PLAN, text8(Pt::PanelPlan))
@@ -179,6 +187,7 @@ pub fn workspaces() -> Vec<Workspace> {
                 t(&[
                     id::FILES,
                     id::IMPORT,
+                    id::WIZARDS,
                     id::TOOL_TABLE,
                     id::TOOLSETTER,
                     id::ATTACHMENTS,
@@ -773,7 +782,7 @@ mod tests {
     #[test]
     fn the_panels_have_names_that_hold_and_titles_in_the_eight_languages() {
         let d = defs();
-        assert_eq!(d.len(), 13);
+        assert_eq!(d.len(), 14);
         let names: Vec<&str> = d.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(names, id::ALL.to_vec());
         for p in &d {
