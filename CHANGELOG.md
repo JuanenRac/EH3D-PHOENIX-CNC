@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.8] - Moves that depend on the machine position are refused where the controller cannot vouch for it
+
 - **Safety, the Z probe is refused on Marlin:** the cycle sets the zero with `G10 L20`, which Marlin does not take as the zero of the work (its `G10` retracts filament or is unknown), so the next program could have cut at the wrong height. Nothing moves now and the log says to set the zero with the zero button. The grid of the height map is as before. Not tried on a machine.
 - **Safety, nothing that depends on the machine position goes where the controller cannot vouch for it:** the guard passes on `Controller::machine_trusted` (EH3D-COMMON 0.4.2) and refuses, with the stable code `guard.position_untrusted` and a text in the eight languages, a move in machine coordinates (`G53`) over an axis that is not believed. The same holds for a jog held by the soft limits, for a program that moves in machine coordinates (it does not start, and the log names the line) and for the tool setter. Marlin is not believed until each axis is homed, and again after what loses the place (a stop, a reset, a `G92` before the first homing); homing gives the belief back at once and a `G92` after the homing is followed. GRBL, grblHAL and the simulated controllers are always believed. The switch `guard_refuse_untrusted_position` of the motion file (on by default) lifts it. This replaces the warning about a `G92` that Marlin could not follow. Tried against the simulated Marlin only; not tried on a machine.
 - **The workflows take EH3D-COMMON v0.4.2**, in which the Marlin controller follows every change of the coordinates.
