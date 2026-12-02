@@ -1060,7 +1060,7 @@ mod tests {
         };
         for _ in 0..200 {
             let from = (next() % 8) as usize;
-            let calls = if next() % 3 == 0 {
+            let calls = if next().is_multiple_of(3) {
                 None
             } else {
                 Some((next() % 4) as usize + 1)

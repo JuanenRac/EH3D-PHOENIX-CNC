@@ -730,7 +730,11 @@ mod tests {
                 safe_z_mm: (next() % 3000) as f64 / 100.0 + 0.1,
                 feed_mm_min: (next() % 3000) as f64 + 1.0,
                 plunge_mm_min: (next() % 500) as f64 + 1.0,
-                rpm: if next() % 2 == 0 { 0.0 } else { 9000.0 },
+                rpm: if next().is_multiple_of(2) {
+                    0.0
+                } else {
+                    9000.0
+                },
                 max_ops: 5000,
             };
             let Ok(p) = make_rect(&c) else {
