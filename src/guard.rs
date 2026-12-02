@@ -109,23 +109,24 @@ fn scan(line: &str) -> (bool, bool) {
     let (mut motion, mut outputs) = (false, false);
     // axis words alone move in the modal way of moving, unless the code of the line says they are something else (an offset, a wait)
     let (mut axis, mut not_a_move) = (false, false);
-    let b = code.as_bytes();
-    for i in 0..b.len() {
-        let tail: String = code[i + 1..]
+    // by characters, not by bytes: a program read from a file in another code page has letters that take more than one byte, and a slice
+    // that starts inside one of them is a panic
+    for (i, c) in code.char_indices() {
+        let tail: String = code[i + c.len_utf8()..]
             .chars()
-            .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+            .take_while(|d| d.is_ascii_digit() || matches!(d, '.' | '-' | '+'))
             .collect();
         let Ok(n) = tail.parse::<f64>() else { continue };
-        match b[i] {
-            b'G' => {
+        match c {
+            'G' => {
                 motion |= (0.0..=3.0).contains(&n)
                     || (28.0..=31.0).contains(&n)
                     || (38.0..39.0).contains(&n)
                     || (81.0..90.0).contains(&n);
                 not_a_move |= n == 4.0 || n == 10.0 || (92.0..93.0).contains(&n);
             }
-            b'M' => outputs |= matches!(n as i32, 3 | 4 | 6 | 7 | 8),
-            b'X' | b'Y' | b'Z' | b'A' | b'B' | b'C' | b'U' | b'V' | b'W' => axis = true,
+            'M' => outputs |= matches!(n as i32, 3 | 4 | 6 | 7 | 8),
+            'X' | 'Y' | 'Z' | 'A' | 'B' | 'C' | 'U' | 'V' | 'W' => axis = true,
             _ => {}
         }
     }
@@ -656,6 +657,111 @@ mod tests {
             "S12000",
         ] {
             assert!(!line_moves(l), "{l}");
+        }
+    }
+
+    #[test]
+    fn letters_of_other_alphabets_in_a_line_are_no_panic_and_change_nothing() {
+        // a program read from a file in another code page has characters of more than one byte outside the comments
+        let moving = [
+            "G0 X1",
+            "g1 x2 f100",
+            "G28",
+            "G38.2 Z-5 F20",
+            "M3 S1000",
+            "M6 T2",
+            "$H",
+            "$J=G91 X1 F100",
+        ];
+        let still = [
+            "G21",
+            "G54",
+            "M5",
+            "(G1 X5 comment)",
+            "; G0 X1",
+            "$G",
+            "$X",
+            "F100",
+            "S12000",
+            "",
+        ];
+        for tail in ["é", "ñ", "日本", "€", "😀", "\u{a0}", " \u{3000}"] {
+            for l in moving {
+                let line = format!("{l}{tail}");
+                assert!(line_moves(&line), "{line:?}");
+            }
+            for l in still {
+                let line = format!("{l}{tail}");
+                assert!(!line_moves(&line), "{line:?}");
+            }
+        }
+        assert!(line_motion("G1 X1 ñ Y2"));
+        assert!(line_motion("é G1 X1"));
+        assert!(!line_moves("ñ"));
+        assert!(!line_moves("日本語"));
+        assert_eq!(machine_axes("G53 G0 Z0 é").map(|n| n[2]), Some(true));
+        assert_eq!(machine_axes("é G0 Z0"), None);
+    }
+
+    #[test]
+    fn made_up_lines_with_text_of_any_alphabet_are_read_without_a_panic_from_a_fixed_seed() {
+        let pieces = [
+            "G",
+            "0",
+            "1",
+            "2",
+            "28",
+            "38.2",
+            "53",
+            "92",
+            "M",
+            "3",
+            "5",
+            "6",
+            "X",
+            "Y",
+            "Z",
+            "-",
+            "+",
+            ".",
+            "1.5",
+            " ",
+            "\t",
+            "(",
+            "just a comment",
+            ")",
+            ";",
+            "$",
+            "H",
+            "J=",
+            "é",
+            "ñ",
+            "日",
+            "😀",
+            "\u{a0}",
+            "\u{7f}",
+            "*",
+            "/",
+        ];
+        let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = move || {
+            seed ^= seed >> 12;
+            seed ^= seed << 25;
+            seed ^= seed >> 27;
+            seed.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for _ in 0..20_000 {
+            let n = (next() % 12) as usize + 1;
+            let line: String = (0..n)
+                .map(|_| pieces[(next() % pieces.len() as u64) as usize])
+                .collect();
+            let (motion, outputs) = scan(&line);
+            assert_eq!(line_moves(&line), motion || outputs, "{line:?}");
+            assert_eq!(line_motion(&line), motion, "{line:?}");
+            // text that is no word, at the end of the line, changes nothing of what the line does
+            let with = format!("{line}é日");
+            assert_eq!(scan(&with), (motion, outputs), "{with:?}");
+            assert_eq!(machine_axes(&with), machine_axes(&line), "{with:?}");
         }
     }
 

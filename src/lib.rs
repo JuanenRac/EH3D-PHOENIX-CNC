@@ -18,6 +18,7 @@ pub mod cutcomp;
 pub mod cycles;
 pub mod dialcheck;
 pub mod dialect;
+pub mod drillarray;
 pub mod editor;
 pub mod eh3dcli;
 pub mod eh3dfile;

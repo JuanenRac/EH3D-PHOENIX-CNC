@@ -430,6 +430,50 @@ impl Default for SetterCfg {
     }
 }
 
+/// The wizard of the drill array (`--drill-array`): a grid of holes of one depth, as a program. It is off until the file says otherwise, and every
+/// number of it is a key of the file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ArrayCfg {
+    /// The wizard makes a program (off: it only says that it is off).
+    pub enabled: bool,
+    /// The holes along X and along Y.
+    pub columns: u32,
+    pub rows: u32,
+    /// The distance between two holes along X and along Y, in mm.
+    pub pitch_x_mm: f64,
+    pub pitch_y_mm: f64,
+    /// The first hole, in the coordinates of the work, in mm.
+    pub start_x_mm: f64,
+    pub start_y_mm: f64,
+    /// How deep each hole goes below the zero of Z (a positive number) and the height the tool travels at, in mm.
+    pub depth_mm: f64,
+    pub safe_z_mm: f64,
+    /// The feed of the drilling in mm/min, and the speed of the spindle in rpm (0: the program leaves the spindle to the operator).
+    pub feed_mm_min: f64,
+    pub rpm: f64,
+    /// The most holes the wizard makes.
+    pub max_holes: u32,
+}
+
+impl Default for ArrayCfg {
+    fn default() -> Self {
+        ArrayCfg {
+            enabled: false,
+            columns: 4,
+            rows: 3,
+            pitch_x_mm: 10.0,
+            pitch_y_mm: 10.0,
+            start_x_mm: 0.0,
+            start_y_mm: 0.0,
+            depth_mm: 2.0,
+            safe_z_mm: 5.0,
+            feed_mm_min: 100.0,
+            rpm: 0.0,
+            max_holes: 2500,
+        }
+    }
+}
+
 /// Where the motion file is: next to the settings, with the name of the settings file in front (`phoenix-cnc-motion.txt`).
 pub fn motion_path(settings: &Path) -> std::path::PathBuf {
     let stem = settings.file_stem().map_or_else(
@@ -449,6 +493,7 @@ pub struct MotionCfg {
     pub wire: WireCfg,
     pub setter: SetterCfg,
     pub klipper: KlipperCfg,
+    pub array: ArrayCfg,
 }
 
 pub use crate::problem::{Problem, Why};
@@ -552,6 +597,7 @@ impl MotionCfg {
         if key.starts_with("klipper.") {
             return self.klipper.set(key, v);
         }
+        let a = &mut self.array;
         match key {
             "accel_x" => p.accel_mm_s2[0] = ranged(v, 1.0, 100_000.0)?,
             "accel_y" => p.accel_mm_s2[1] = ranged(v, 1.0, 100_000.0)?,
@@ -623,6 +669,18 @@ impl MotionCfg {
             "setter_retract" => s.retract_mm = ranged(v, 0.1, 1000.0)?,
             "setter_height" => s.height_mm = ranged(v, -1000.0, 1000.0)?,
             "setter_confirm" => s.confirm = flag(v)?,
+            "drill_array" => a.enabled = flag(v)?,
+            "array_columns" => a.columns = ranged(v, 1.0, 100_000.0)? as u32,
+            "array_rows" => a.rows = ranged(v, 1.0, 100_000.0)? as u32,
+            "array_pitch_x" => a.pitch_x_mm = ranged(v, 0.01, 100_000.0)?,
+            "array_pitch_y" => a.pitch_y_mm = ranged(v, 0.01, 100_000.0)?,
+            "array_x" => a.start_x_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "array_y" => a.start_y_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "array_depth" => a.depth_mm = ranged(v, 0.01, 1000.0)?,
+            "array_safe_z" => a.safe_z_mm = ranged(v, 0.1, 1000.0)?,
+            "array_feed" => a.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
+            "array_rpm" => a.rpm = ranged(v, 0.0, 1_000_000.0)?,
+            "array_max_holes" => a.max_holes = ranged(v, 1.0, 100_000.0)? as u32,
             _ => return Err((Why::UnknownKey, String::new())),
         }
         Ok(())
@@ -730,6 +788,23 @@ impl MotionCfg {
         t.push_str(&format!("wire_noise = {}\n", w.noise_per_mille));
         t.push_str(&format!("wire_flip = {}\n", w.flip_per_mille));
         t.push_str(&format!("marlin_numbering = {}\n", f(w.marlin_numbering)));
+        let a = &self.array;
+        t.push_str(&format!("drill_array = {}\n", f(a.enabled)));
+        t.push_str(&format!("array_columns = {}\n", a.columns));
+        t.push_str(&format!("array_rows = {}\n", a.rows));
+        for (k, v) in [
+            ("array_pitch_x", a.pitch_x_mm),
+            ("array_pitch_y", a.pitch_y_mm),
+            ("array_x", a.start_x_mm),
+            ("array_y", a.start_y_mm),
+            ("array_depth", a.depth_mm),
+            ("array_safe_z", a.safe_z_mm),
+            ("array_feed", a.feed_mm_min),
+            ("array_rpm", a.rpm),
+        ] {
+            t.push_str(&format!("{k} = {v}\n"));
+        }
+        t.push_str(&format!("array_max_holes = {}\n", a.max_holes));
         t.push_str(&self.klipper.lines());
         t
     }
@@ -1011,5 +1086,43 @@ mod tests {
         let (c, problems) = MotionCfg::parse("pcb_drill_format = inch\n");
         assert_eq!(problems.len(), 1);
         assert_eq!(c.pcb.drill_format, None);
+    }
+
+    #[test]
+    fn the_drill_array_is_off_and_every_number_of_it_is_a_key_that_is_checked() {
+        let d = MotionCfg::default().array;
+        assert!(!d.enabled, "the wizard starts off");
+        let (c, p) = MotionCfg::parse(
+            "drill_array = on\narray_columns = 6\narray_rows = 2\narray_pitch_x = 7.5\narray_pitch_y = 2.54\narray_x = -3\narray_y = 4\narray_depth = 1.6\narray_safe_z = 8\narray_feed = 150\narray_rpm = 9000\narray_max_holes = 40\n",
+        );
+        assert!(p.is_empty(), "{p:?}");
+        let a = c.array;
+        assert!(a.enabled);
+        assert_eq!((a.columns, a.rows, a.max_holes), (6, 2, 40));
+        assert_eq!((a.pitch_x_mm, a.pitch_y_mm), (7.5, 2.54));
+        assert_eq!((a.start_x_mm, a.start_y_mm), (-3.0, 4.0));
+        assert_eq!((a.depth_mm, a.safe_z_mm), (1.6, 8.0));
+        assert_eq!((a.feed_mm_min, a.rpm), (150.0, 9000.0));
+        assert_eq!(MotionCfg::parse(&c.to_text()).0, c);
+        // what is out of its range, or not a number, keeps the default and is named
+        for bad in [
+            "array_columns = 0",
+            "array_columns = 100001",
+            "array_rows = -1",
+            "array_pitch_x = 0",
+            "array_pitch_y = nan",
+            "array_depth = 0",
+            "array_depth = 1001",
+            "array_safe_z = 0",
+            "array_feed = 0",
+            "array_rpm = -1",
+            "array_max_holes = 0",
+            "array_x = inf",
+            "drill_array = maybe",
+        ] {
+            let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
+            assert_eq!(p.len(), 1, "{bad}: {p:?}");
+            assert_eq!(c.array, ArrayCfg::default(), "{bad}");
+        }
     }
 }

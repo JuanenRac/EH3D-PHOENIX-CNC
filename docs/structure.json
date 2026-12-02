@@ -762,6 +762,19 @@
           }
         },
         {
+          "name": "drillarray.rs",
+          "desc": {
+            "en": "the drill array wizard: a grid of holes as a program, off by default",
+            "es": "el asistente de la matriz de taladros: una cuadrícula como programa, apagado de serie",
+            "de": "der Bohrraster-Assistent: ein Lochraster als Programm, standardmäßig aus",
+            "fr": "l'assistant de matrice de perçage : une grille de trous en programme, désactivé par défaut",
+            "it": "l'assistente della matrice di foratura: una griglia di fori come programma, spento di serie",
+            "ja": "穴あけアレイのウィザード：穴の格子をプログラム化（既定はオフ）",
+            "zh": "钻孔阵列向导：把孔网格生成程序（默认关闭）",
+            "pt": "o assistente da matriz de furação: uma grelha de furos como programa, desligado de origem"
+          }
+        },
+        {
           "name": "ctltext.rs",
           "desc": {
             "en": "the messages of the guard, and the words of the controllers, in eight languages",

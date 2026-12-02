@@ -89,6 +89,9 @@ pub struct Options {
     /// Prints the settings of a kind of machine and leaves (`--template NAME`), or lists them (`--templates`); no file.
     pub template: Option<String>,
     pub templates: bool,
+    /// Prints the program of a grid of holes from the `array_*` keys of the motion file and leaves (`--drill-array`); no file. It makes nothing
+    /// unless the motion file says `drill_array = on`.
+    pub drill_array: bool,
     /// Prints the time of the program with the look-ahead of the planner and leaves (`--lookahead`, with the file).
     pub lookahead: bool,
     /// The file is a drawing (HPGL, DXF or SVG) to turn into a program that is printed, and leaves (`--import`, with the file).
@@ -171,6 +174,7 @@ pub fn help_text() -> String {
          \x20 --restart LINE     print the program as it restarts from that line (from 1), with the state before it rebuilt and a pause before the first move, and leave\n\
          \x20 --template NAME    print the settings of a kind of machine (small-mill, router, engraver, pcb-mill) to start from, and leave\n\
          \x20 --templates        list the machine templates, and leave\n\
+         \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave\n\
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
          \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
          \x20 --layer KIND       with --import of a board file: cut it as isolation, profile or drill (auto: what the file says)\n\
@@ -394,6 +398,7 @@ impl Options {
                     o.materials = Some(v.trim().to_ascii_lowercase());
                 }
                 "--templates" => o.templates = true,
+                "--drill-array" => o.drill_array = true,
                 "--out" => o.out = Some(PathBuf::from(value("--out")?)),
                 "--version" | "-V" => o.version = true,
                 "--help" | "-h" => o.help = true,
@@ -433,7 +438,7 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --import, --post, --template, --templates, --feeds, --materials)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --import, --post, --template, --templates, --drill-array, --feeds, --materials)"
                     .to_string(),
             );
         }
@@ -774,6 +779,15 @@ mod tests {
             "{why}"
         );
         assert!(parse("--templates").unwrap().templates);
+        // the drill array needs no file (its numbers are in the motion file), goes with --out and is in the help
+        assert!(parse("--drill-array").unwrap().drill_array);
+        assert!(parse("--drill-array --out grid.nc").unwrap().drill_array);
+        assert!(!parse("job.nc").unwrap().drill_array);
+        assert!(help_text().contains("--drill-array"));
+        assert!(
+            parse("--out grid.nc").is_err(),
+            "--out needs a tool that prints"
+        );
         let plain = parse("job.nc").unwrap();
         assert!(!plain.holder && !plain.life && plain.restart.is_none());
         assert!(plain.template.is_none() && !plain.templates && plain.out.is_none());

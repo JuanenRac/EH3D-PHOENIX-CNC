@@ -54,6 +54,7 @@ pub fn wanted(o: &Options) -> bool {
         || o.post.is_some()
         || o.template.is_some()
         || o.templates
+        || o.drill_array
         || o.dialect_check.is_some()
         || o.feeds.is_some()
         || o.materials.is_some()
@@ -342,6 +343,37 @@ pub fn dialect_check(name: &str, settings_file: Option<&Path>, lang: &str) -> Ou
     }
 }
 
+/// `--drill-array`: the program of a grid of holes, from the `array_*` keys of the motion file. It makes nothing (exit code 2, and the reason) while
+/// the file does not say `drill_array = on`, and the lines of the file that could not be used are named before the reason.
+pub fn drill_array(settings_file: Option<&Path>, lang: &str) -> Outcome {
+    let (cfg, problems) = settings_file
+        .map(crate::motioncfg::motion_path)
+        .map(|p| crate::motioncfg::MotionCfg::read(&p))
+        .unwrap_or_default();
+    let name = settings_file.map_or_else(String::new, |f| {
+        crate::motioncfg::motion_path(f)
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().to_string())
+    });
+    let said = problems_text(&name, &problems, lang);
+    match crate::drillarray::make(&cfg.array) {
+        Ok(lines) => {
+            let mut out = lines.join("\n");
+            out.push('\n');
+            Outcome {
+                out,
+                err: said,
+                code: 0,
+            }
+        }
+        Err(why) => Outcome {
+            out: String::new(),
+            err: format!("{said}phoenix-cnc: {}\n", why.text(lang)),
+            code: 2,
+        },
+    }
+}
+
 /// `--import` of a board file (Gerber or Excellon): the layer as the program that cuts it, and what was said about it.
 fn board(
     path: &Path,
@@ -537,6 +569,9 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
     }
     if let Some(family) = o.materials.as_deref() {
         return said(crate::sharedmat::materials(family, lang));
+    }
+    if o.drill_array {
+        return drill_array(settings_file, lang);
     }
     if o.templates {
         return template(None, lang);
@@ -1353,5 +1388,64 @@ mod tests {
             "{}",
             with.out
         );
+    }
+
+    #[test]
+    fn the_drill_array_makes_nothing_until_the_motion_file_switches_it_on() {
+        let s = Settings::default();
+        let o = options(&["--drill-array"]);
+        assert!(o.drill_array && wanted(&o));
+        // no settings file at all: the defaults, which are off
+        let r = run_in(&o, &s);
+        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert!(r.err.contains("drill_array = on"), "{}", r.err);
+        let dir = std::env::temp_dir().join(format!("cnc_drillarray_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        let motion = dir.join("phoenix-cnc-motion.txt");
+        // the file says off (as the model does): nothing, and the reason is in the language
+        std::fs::write(&motion, "drill_array = off\n").unwrap();
+        let off = run_with(
+            &options(&["--drill-array", "--lang", "es"]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(off.code, 2);
+        assert!(
+            off.out.is_empty() && off.err.contains("apagada"),
+            "{}",
+            off.err
+        );
+        // on: the program, with the numbers of the file
+        std::fs::write(
+            &motion,
+            "drill_array = on\narray_columns = 2\narray_rows = 2\narray_pitch_x = 5\narray_pitch_y = 4\narray_depth = 1.5\n",
+        )
+        .unwrap();
+        let on = run_with(&options(&["--drill-array"]), &s, Some(&settings));
+        assert_eq!(on.code, 0, "{}", on.err);
+        assert!(on.err.is_empty(), "{}", on.err);
+        assert_eq!(on.out.lines().next(), Some("(drill array 2 x 2, 4 holes)"));
+        assert!(on.out.contains("G0 X5 Y0\n") && on.out.contains("G0 X5 Y4\n"));
+        assert!(on.out.contains("G1 Z-1.5 F100\n"));
+        // a grid over the limit makes nothing, and a line of the file that cannot be used is named first
+        std::fs::write(
+            &motion,
+            "drill_array = on\narray_columns = 20\narray_rows = 20\narray_max_holes = 100\narray_depth = 0\n",
+        )
+        .unwrap();
+        let many = run_with(
+            &options(&["--drill-array", "--lang", "de"]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(many.code, 2);
+        assert!(many.out.is_empty());
+        assert!(
+            many.err.contains("phoenix-cnc-motion.txt: 5:") && many.err.contains("400 Löcher"),
+            "{}",
+            many.err
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
