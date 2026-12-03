@@ -445,11 +445,12 @@ fn looks_utf16(bytes: &[u8]) -> bool {
         return false;
     }
     let (mut low, mut high) = (0usize, 0usize);
-    for pair in head.chunks_exact(2) {
-        if pair[1] == 0 && pair[0] != 0 {
+    for at in 0..pairs {
+        let (first, second) = (head[2 * at], head[2 * at + 1]);
+        if second == 0 && first != 0 {
             low += 1;
         }
-        if pair[0] == 0 && pair[1] != 0 {
+        if first == 0 && second != 0 {
             high += 1;
         }
     }
