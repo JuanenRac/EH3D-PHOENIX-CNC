@@ -382,7 +382,7 @@ fn every_message_of_the_newer_checks_is_raised_by_some_program() {
         &["G81 X1 Y1 Z-1 F10", "G80"],
         &["G81 X1 Y1 Z-1 R-3 F10", "G80"],
         &["G83 X1 Y1 Z-5 R1 F10", "G80"],
-        &["G91", "G81 X1 Y1 Z-1 R1 F10", "G80"],
+        &["G91 G99", "G81 X1 Y1 Z-1 R1 F10", "G80"],
         &["G87 X1 Y1 Z-1 R2 F10", "G80"],
         &["G0 Z5", "G81 X1 Y1 Z-1 R2 F10", "M30"],
         &["T1 M6", "G0 X0 Y0", "G41 D1", "G0 X5", "G40", "M30"],
