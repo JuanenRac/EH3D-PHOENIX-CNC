@@ -215,7 +215,17 @@ impl App {
     }
 
     pub(super) fn save_settings(&self) {
-        let _ = self.settings.save(&self.settings_path);
+        // a settings file that was refused when it was read (UTF-16, a zero byte) is copied to a .bak before it is written over, and the log says so
+        if let Ok(Some(copy)) = self.settings.save_keeping_refused(&self.settings_path) {
+            let said = crate::problem::backup_note(&self.settings_path, &copy, self.lang.code());
+            self.settings_notes.borrow_mut().push(said);
+        }
+    }
+
+    /// Puts what the saving of the settings had to say in the log of the session.
+    pub(super) fn flush_settings_notes(&mut self) {
+        let notes: Vec<String> = self.settings_notes.borrow_mut().drain(..).collect();
+        self.session.log.extend(notes);
     }
 
     /// The effect of a change of the settings on the window and on the machine.
