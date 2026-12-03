@@ -442,6 +442,29 @@ mod tests {
     }
 
     #[test]
+    fn saving_over_a_refused_settings_file_copies_it_first_and_says_so_in_the_log() {
+        let mut a = App::isolated();
+        a.lang = eh3d_view::texts::Lang::Es;
+        let original: Vec<u8> = vec![0xFF, 0xFE, b'l', 0, b'a', 0];
+        std::fs::write(&a.settings_path, &original).unwrap();
+        let copy = crate::settings::backup_path(&a.settings_path).unwrap();
+        a.save_settings();
+        a.flush_settings_notes();
+        assert_eq!(std::fs::read(&copy).unwrap(), original);
+        assert!(crate::settings::Settings::read(&a.settings_path).is_ok());
+        let said = a.session.log.last().unwrap();
+        assert!(said.contains("El fichero de ajustes"), "{said}");
+        assert!(said.contains(&copy.display().to_string()), "{said}");
+        // a second save makes no new copy and says nothing more
+        let lines = a.session.log.len();
+        a.save_settings();
+        a.flush_settings_notes();
+        assert_eq!(a.session.log.len(), lines);
+        let _ = std::fs::remove_file(&copy);
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    #[test]
     fn the_log_kept_for_export_is_limited_by_the_settings() {
         let mut a = App::isolated();
         a.logbook = crate::logbook::Logbook::new(10);

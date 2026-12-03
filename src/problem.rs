@@ -249,6 +249,23 @@ pub fn refusal(path: &std::path::Path, code: &str, lang: &str) -> String {
     }
 }
 
+/// What the log says when the settings file that was refused is copied before the usual values are written over it: the file and the copy, in the language.
+pub fn backup_note(file: &std::path::Path, copy: &std::path::Path, lang: &str) -> String {
+    let row: [&str; 8] = [
+        "The settings file that was not read was copied to {1} before the settings were saved over {0}",
+        "El fichero de ajustes que no se leyó se copió en {1} antes de guardar los ajustes sobre {0}",
+        "Die nicht gelesene Einstellungsdatei wurde nach {1} kopiert, bevor die Einstellungen über {0} gespeichert wurden",
+        "Le fichier de réglages qui n'a pas été lu a été copié vers {1} avant d'enregistrer les réglages sur {0}",
+        "Il file delle impostazioni che non è stato letto è stato copiato in {1} prima di salvare le impostazioni su {0}",
+        "読み込まれなかった設定ファイルを {1} にコピーしてから、{0} に設定を保存しました",
+        "未读取的设置文件已先复制到 {1}，然后才将设置保存到 {0}",
+        "O ficheiro de definições que não foi lido foi copiado para {1} antes de guardar as definições sobre {0}",
+    ];
+    row[column(lang)]
+        .replace("{0}", &file.display().to_string())
+        .replace("{1}", &copy.display().to_string())
+}
+
 /// The problem of the whole file for the code of `gcode::config_text`.
 pub fn refused(code: &str) -> Problem {
     let why = if code == crate::gcode::REFUSED_UTF16 {
@@ -330,6 +347,23 @@ mod tests {
             "en",
         );
         assert_eq!(said, "a.cfg: the file cannot be read (nul)");
+    }
+
+    #[test]
+    fn the_note_of_the_copy_of_a_refused_file_is_in_the_eight_languages_with_both_paths() {
+        let (file, copy) = (
+            std::path::Path::new("a.cfg"),
+            std::path::Path::new("a.cfg.bak"),
+        );
+        let mut all: Vec<String> = LANGS.iter().map(|l| backup_note(file, copy, l)).collect();
+        for t in &all {
+            assert!(t.contains("a.cfg.bak") && !t.contains('{'), "{t}");
+        }
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), 8);
+        assert!(backup_note(file, copy, "pt").contains("ficheiro"));
+        assert_eq!(backup_note(file, copy, "xx"), backup_note(file, copy, "en"));
     }
 
     #[test]

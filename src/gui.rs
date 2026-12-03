@@ -282,6 +282,8 @@ pub struct App {
     setter_ui: dockpanels::SetterUi,
     /// The panel of the wizards: the one chosen, the program that was made and the confirmation.
     wizard_ui: dockpanels::WizardUi,
+    /// What the saving of the settings has to say in the log (the copy of a refused file), until the frame puts it there.
+    settings_notes: std::cell::RefCell<Vec<String>>,
 }
 
 impl App {
@@ -420,6 +422,7 @@ impl App {
             plan_ui: None,
             setter_ui: dockpanels::SetterUi::default(),
             wizard_ui: dockpanels::WizardUi::default(),
+            settings_notes: std::cell::RefCell::new(Vec::new()),
             shot: o.shot.clone().map(|file| Shot {
                 file,
                 wait: o.wait,
@@ -1266,6 +1269,7 @@ impl App {
         self.windows(&ctx);
         self.suite_windows(&ctx);
         self.note_focus(&ctx);
+        self.flush_settings_notes();
         if self.quit {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

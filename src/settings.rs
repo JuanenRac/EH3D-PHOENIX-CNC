@@ -672,6 +672,49 @@ impl Settings {
         }
         std::fs::write(path, self.to_text())
     }
+
+    /// As [`Settings::save`], but a file on disk that is refused when read (text in UTF-16, a zero byte: see `gcode::config_text`) is copied first to
+    /// `<name>.bak` (or `.bak1`, `.bak2`... when that one is taken, up to [`BACKUP_MAX`]; a copy is never overwritten), so that what the person had is not lost
+    /// under the usual values. Gives the path of the copy when one was made. When the copy cannot be made the file is left as it is and the error is given.
+    pub fn save_keeping_refused(&self, path: &Path) -> std::io::Result<Option<PathBuf>> {
+        let mut copy = None;
+        if let Ok(bytes) = std::fs::read(path) {
+            if crate::gcode::config_text(&bytes).is_err() {
+                let Some(to) = backup_path(path) else {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::AlreadyExists,
+                        "no free name for a copy of the refused file",
+                    ));
+                };
+                std::fs::copy(path, &to)?;
+                copy = Some(to);
+            }
+        }
+        self.save(path)?;
+        Ok(copy)
+    }
+}
+
+/// The most numbered copies (`.bak1` to `.bak99`) of a refused settings file that are kept beside it.
+pub const BACKUP_MAX: u32 = 99;
+
+/// The first name for a copy of the file at `path` that is not taken: `<name>.bak`, then `<name>.bak1`, `<name>.bak2`... up to [`BACKUP_MAX`]. Nothing when
+/// they are all taken (or when the path has no file name).
+pub fn backup_path(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?;
+    for n in 0..=BACKUP_MAX {
+        let mut file = name.to_os_string();
+        if n == 0 {
+            file.push(".bak");
+        } else {
+            file.push(format!(".bak{n}"));
+        }
+        let to = path.with_file_name(file);
+        if std::fs::symlink_metadata(&to).is_err() {
+            return Some(to);
+        }
+    }
+    None
 }
 
 /// Where the file is: the settings folder of the user, with the other EH3D programs.
@@ -1260,5 +1303,115 @@ server_jog_confirm_mm = 0
         );
         // a settings file with no layout writes none
         assert!(!Settings::default().to_text().contains("dock."));
+    }
+
+    /// A folder of its own for a test (the time and a counter in its name, so that tests that run together never share one), made empty.
+    fn scratch(tag: &str) -> PathBuf {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("cnc_bak_{tag}_{nanos}_{n}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn utf16_bytes(text: &str) -> Vec<u8> {
+        let mut v = vec![0xFF, 0xFE];
+        for u in text.encode_utf16() {
+            v.extend_from_slice(&u.to_le_bytes());
+        }
+        v
+    }
+
+    #[test]
+    fn a_refused_file_is_copied_to_bak_before_the_settings_are_written() {
+        let dir = scratch("utf16");
+        let file = dir.join("phoenix-cnc.cfg");
+        let original = utf16_bytes("lang = es\nstep_mm = 0.5\n");
+        std::fs::write(&file, &original).unwrap();
+        assert!(Settings::read(&file).is_err());
+        let copy = Settings::default().save_keeping_refused(&file).unwrap();
+        assert_eq!(copy, Some(dir.join("phoenix-cnc.cfg.bak")));
+        assert_eq!(
+            std::fs::read(dir.join("phoenix-cnc.cfg.bak")).unwrap(),
+            original
+        );
+        // the file is now the settings, readable, and a second save makes no copy
+        assert!(Settings::read(&file).is_ok());
+        assert_eq!(
+            Settings::default().save_keeping_refused(&file).unwrap(),
+            None
+        );
+        assert!(!dir.join("phoenix-cnc.cfg.bak1").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_with_a_zero_byte_is_copied_too_and_a_good_file_or_none_is_not() {
+        let dir = scratch("nul");
+        let file = dir.join("a.cfg");
+        // no file: nothing to copy
+        assert_eq!(
+            Settings::default().save_keeping_refused(&file).unwrap(),
+            None
+        );
+        // a file that reads well: nothing to copy
+        assert_eq!(
+            Settings::default().save_keeping_refused(&file).unwrap(),
+            None
+        );
+        assert!(!dir.join("a.cfg.bak").exists());
+        std::fs::write(&file, b"lang = es\n\0\0 cut").unwrap();
+        assert!(Settings::read(&file).is_err());
+        let copy = Settings::default().save_keeping_refused(&file).unwrap();
+        assert_eq!(copy, Some(dir.join("a.cfg.bak")));
+        assert_eq!(
+            std::fs::read(dir.join("a.cfg.bak")).unwrap(),
+            b"lang = es\n\0\0 cut"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_that_is_there_is_never_overwritten_and_the_next_ones_are_numbered() {
+        let dir = scratch("numbered");
+        let file = dir.join("s.cfg");
+        std::fs::write(dir.join("s.cfg.bak"), b"old copy").unwrap();
+        for (k, name) in ["s.cfg.bak1", "s.cfg.bak2"].iter().enumerate() {
+            let bytes = utf16_bytes(&format!("step_mm = {k}\n"));
+            std::fs::write(&file, &bytes).unwrap();
+            let copy = Settings::default().save_keeping_refused(&file).unwrap();
+            assert_eq!(copy, Some(dir.join(name)));
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), bytes);
+        }
+        assert_eq!(std::fs::read(dir.join("s.cfg.bak")).unwrap(), b"old copy");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_every_name_taken_the_refused_file_is_left_alone() {
+        let dir = scratch("full");
+        let file = dir.join("s.cfg");
+        std::fs::write(dir.join("s.cfg.bak"), b"x").unwrap();
+        for n in 1..=BACKUP_MAX {
+            std::fs::write(dir.join(format!("s.cfg.bak{n}")), b"x").unwrap();
+        }
+        assert_eq!(backup_path(&file), None);
+        let bytes = utf16_bytes("lang = de\n");
+        std::fs::write(&file, &bytes).unwrap();
+        let err = Settings::default().save_keeping_refused(&file).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_copy_takes_the_name_of_the_file_and_a_path_without_a_name_has_none() {
+        let p = Path::new("somewhere").join("phoenix-cnc.cfg");
+        assert!(backup_path(&p).unwrap().ends_with("phoenix-cnc.cfg.bak"));
+        assert_eq!(backup_path(Path::new("")), None);
     }
 }
