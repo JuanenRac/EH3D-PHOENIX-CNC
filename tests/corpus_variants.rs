@@ -223,7 +223,7 @@ fn the_preview_of_a_program_holds_the_ten_damaged_copies() {
     }
 }
 
-/// The files of settings and of tools of the program, from the examples of the repository: what reads each one from the text of a file (the programs read a file as text with the lossy decoding).
+/// The files of settings and of tools of the program, from the examples of the repository: what reads each one from the text of a file (the loaders of the files that sit next to the settings are held to the same copies further down).
 type Reader = (&'static str, &'static str, fn(&str, &str) -> bool);
 
 /// A reader with its name and its sample, the function a plain closure becomes where it is given.
@@ -409,4 +409,363 @@ fn a_failure_is_told_with_the_variant_a_code_and_a_hash_and_never_a_name() {
     assert!(said.starts_with("utf16le: mach3 ("), "{said}");
     assert_eq!(said.len(), "utf16le: mach3 (".len() + 8 + 1, "{said}");
     assert_ne!(short_hash(&copy), short_hash(MACH3.as_bytes()));
+}
+
+const TOOLS: &str = include_str!("../examples/tools.txt");
+const RACK: &str = include_str!("../examples/atc.txt");
+const MOTION: &str = include_str!("../examples/motion.txt");
+const POST: &str = include_str!("../examples/post.txt");
+const MATERIALS: &str = include_str!("../examples/materials.txt");
+const MACROS: &str = "[park]\ninfo = Go to the parking point\nG90\nG53 G0 Z0\n";
+const FORMAT: &str = "MAX_LINE = 33\nPercent = No\n";
+const SETTINGS: &str = "lang = es\nrapid = 5000\nfeed = 400\n";
+
+/// The files next to the settings, with the names the program looks for.
+const SETTINGS_FILE: &str = "phoenix-cnc.cfg";
+const TOOLS_FILE: &str = "phoenix-cnc-tools.txt";
+const RACK_FILE: &str = "phoenix-cnc-atc.txt";
+const MOTION_FILE: &str = "phoenix-cnc-motion.txt";
+const POST_FILE: &str = "phoenix-cnc-post-demo.txt";
+const MACROS_FILE: &str = "phoenix-cnc-macros.txt";
+const MATERIALS_FILE: &str = "phoenix-cnc-materials.txt";
+const FORMAT_FILE: &str = "phoenix-cnc-format-demo.txt";
+const FILES: [&str; 8] = [
+    SETTINGS_FILE,
+    TOOLS_FILE,
+    RACK_FILE,
+    MOTION_FILE,
+    POST_FILE,
+    MACROS_FILE,
+    MATERIALS_FILE,
+    FORMAT_FILE,
+];
+
+/// A folder of its own for the files that sit next to the settings, removed when the test is over.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Folder {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "phoenix-cnc-config-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::create_dir_all(&path).unwrap();
+        Folder(path)
+    }
+
+    fn settings(&self) -> PathBuf {
+        self.0.join(SETTINGS_FILE)
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The text as UTF-16 four ways: with the mark of either order and without it.
+fn utf16_copies(text: &str) -> Vec<(&'static str, Vec<u8>)> {
+    let plain = |big: bool| -> Vec<u8> {
+        text.encode_utf16()
+            .flat_map(|unit| {
+                if big {
+                    unit.to_be_bytes()
+                } else {
+                    unit.to_le_bytes()
+                }
+            })
+            .collect()
+    };
+    vec![
+        ("le", mutate(text.as_bytes(), Variant::Utf16Le)),
+        ("be", mutate(text.as_bytes(), Variant::Utf16Be)),
+        ("le without a mark", plain(false)),
+        ("be without a mark", plain(true)),
+    ]
+}
+
+#[test]
+fn a_table_of_tools_or_of_the_rack_in_utf16_is_refused_with_its_code_and_not_read_as_an_empty_one()
+{
+    use eh3d_phoenix_cnc::atc::{self, TableError};
+    use eh3d_phoenix_cnc::tools::{self, ToolError};
+    for (how, copy) in utf16_copies(TOOLS) {
+        let dir = Folder::new();
+        dir.put(TOOLS_FILE, &copy);
+        let table = tools::load(&dir.settings());
+        assert!(table.tools.is_empty(), "{how}");
+        let refused = tools::Issue {
+            line: 0,
+            error: ToolError::Utf16,
+        };
+        assert_eq!(table.issues, vec![refused], "{how}");
+    }
+    for (how, copy) in utf16_copies(RACK) {
+        let dir = Folder::new();
+        dir.put(RACK_FILE, &copy);
+        let table = atc::load_table(&dir.settings());
+        assert!(table.slots.is_empty(), "{how}");
+        let refused = atc::Issue {
+            line: 0,
+            error: TableError::Utf16,
+        };
+        assert_eq!(table.issues, vec![refused], "{how}");
+    }
+}
+
+#[test]
+fn the_motion_post_macros_and_format_files_in_utf16_are_refused_with_their_code() {
+    use eh3d_phoenix_cnc::macros::Library;
+    use eh3d_phoenix_cnc::motioncfg::MotionCfg;
+    use eh3d_phoenix_cnc::postcheck::Profile;
+    use eh3d_phoenix_cnc::problem::{Problem, Why};
+    use eh3d_phoenix_cnc::words::Msg;
+    let refused = vec![Problem::new(0, Why::Utf16, "")];
+    for (how, copy) in utf16_copies(MOTION) {
+        let dir = Folder::new();
+        let path = dir.put(MOTION_FILE, &copy);
+        let (cfg, problems) = MotionCfg::read(&path);
+        assert_eq!(cfg, MotionCfg::default(), "{how}");
+        assert_eq!(problems, refused, "{how}");
+        // the motion file given to a project is refused with the code too
+        let said = eh3d_phoenix_cnc::eh3dfile::motion_of(path.to_str())
+            .expect_err("a motion file in UTF-16 is not put in a project");
+        assert!(said.contains(REFUSED_UTF16), "{how}: {said}");
+    }
+    for (how, copy) in utf16_copies(POST) {
+        let dir = Folder::new();
+        let path = dir.put(POST_FILE, &copy);
+        let (post, problems) = eh3d_phoenix_cnc::post::read(&path).expect("a file that is there");
+        assert!(post.is_empty(), "{how}");
+        assert_eq!(problems, refused, "{how}");
+    }
+    for (how, copy) in utf16_copies(MACROS) {
+        let dir = Folder::new();
+        let path = dir.put(MACROS_FILE, &copy);
+        let library = Library::read(&path, 100);
+        assert!(library.macros.is_empty(), "{how}");
+        assert_eq!(library.problems.len(), 1, "{how}");
+        assert_eq!(library.problems[0].msg, Msg::FileUtf16, "{how}");
+    }
+    for (how, copy) in utf16_copies(FORMAT) {
+        let dir = Folder::new();
+        let path = dir.put(FORMAT_FILE, &copy);
+        match Profile::load(&path) {
+            Ok(_) => panic!("{how}: a profile in UTF-16 is read"),
+            Err(found) => {
+                assert_eq!(found.len(), 1, "{how}");
+                assert_eq!(found[0].msg, Msg::FmtProfileUtf16, "{how}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_settings_the_materials_and_the_marks_in_utf16_are_refused_with_their_code() {
+    use eh3d_phoenix_cnc::bookmarks::{Bookmarks, Loaded};
+    for (how, copy) in utf16_copies(SETTINGS) {
+        let dir = Folder::new();
+        let path = dir.put(SETTINGS_FILE, &copy);
+        assert_eq!(Settings::read(&path).err(), Some(REFUSED_UTF16), "{how}");
+        assert!(Settings::load(&path) == Settings::default(), "{how}");
+    }
+    for (how, copy) in utf16_copies(MATERIALS) {
+        let dir = Folder::new();
+        dir.put(MATERIALS_FILE, &copy);
+        let refused = eh3d_phoenix_cnc::materials::read(&dir.settings()).err();
+        assert_eq!(refused, Some(REFUSED_UTF16), "{how}");
+        assert!(
+            eh3d_phoenix_cnc::materials::load(&dir.settings()).is_empty(),
+            "{how}"
+        );
+    }
+    for (how, copy) in utf16_copies("1\nG0 X1\n") {
+        let dir = Folder::new();
+        let path = dir.put("marks.txt", &copy);
+        assert_eq!(Bookmarks::load(&path, &[]), Loaded::Unusable, "{how}");
+    }
+}
+
+#[test]
+fn the_refusal_of_utf16_is_said_with_its_code_in_the_eight_languages() {
+    use eh3d_phoenix_cnc::atc::TableError;
+    use eh3d_phoenix_cnc::problem::Why;
+    use eh3d_phoenix_cnc::tools::ToolError;
+    use eh3d_phoenix_cnc::words::{text, Msg, LANGS};
+    assert_eq!(ToolError::Utf16.msg(), Msg::FileUtf16);
+    assert_eq!(TableError::Utf16.msg(), Msg::FileUtf16);
+    for lang in LANGS {
+        for said in [
+            text(lang, Msg::FileUtf16),
+            text(lang, Msg::FmtProfileUtf16),
+            Why::Utf16.text(lang),
+        ] {
+            assert!(said.contains(REFUSED_UTF16), "{lang}: {said}");
+        }
+    }
+    let said = eh3d_phoenix_cnc::problem::refusal(std::path::Path::new("a.cfg"), "utf16", "pt");
+    assert!(
+        said.starts_with("a.cfg: ") && said.contains("ficheiro"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_helper_of_the_text_of_a_file_of_settings_tells_utf8_from_utf16_and_from_a_zero_byte() {
+    use eh3d_phoenix_cnc::gcode::{config_text, REFUSED_NUL};
+    // an empty file is empty text, and the mark of UTF-8 is not part of the text
+    assert_eq!(config_text(b""), Ok(String::new()));
+    assert_eq!(config_text(b"\xEF\xBB\xBF"), Ok(String::new()));
+    assert_eq!(
+        config_text(b"\xEF\xBB\xBFa = 1\n"),
+        Ok("a = 1\n".to_string())
+    );
+    // a text in another code page is read, byte by byte where it is not UTF-8
+    assert_eq!(
+        config_text(b"# caf\xE9\n").map(|t| t.starts_with("# caf")),
+        Ok(true)
+    );
+    // UTF-16 by its mark or by the zero bytes between its letters
+    for utf16 in [
+        &b"\xFF\xFEa\0"[..],
+        &b"\xFE\xFF\0a"[..],
+        &b"a\0b\0c\0"[..],
+        &b"\0a\0b\0c"[..],
+    ] {
+        assert_eq!(config_text(utf16), Err(REFUSED_UTF16), "{utf16:?}");
+    }
+    // any other zero byte is a file that is not text
+    assert_eq!(config_text(&[0; 64]), Err(REFUSED_NUL));
+    assert_eq!(config_text(b"lang = en\0\nrapid = 5\n"), Err(REFUSED_NUL));
+    assert_eq!(REFUSED_NUL, "nul");
+}
+
+#[test]
+fn a_zero_byte_in_a_file_of_settings_is_a_file_that_cannot_be_read_and_not_an_empty_one() {
+    use eh3d_phoenix_cnc::tools::{self, ToolError};
+    let copy = mutate(TOOLS.as_bytes(), Variant::NulFill);
+    let dir = Folder::new();
+    dir.put(TOOLS_FILE, &copy);
+    let table = tools::load(&dir.settings());
+    assert_eq!(table.issues.len(), 1);
+    assert_eq!(table.issues[0].error, ToolError::Unreadable);
+    dir.put(SETTINGS_FILE, &copy);
+    assert_eq!(Settings::read(&dir.settings()).err(), Some("nul"));
+}
+
+#[test]
+fn a_utf8_mark_changes_nothing_of_what_every_loader_reads() {
+    use eh3d_phoenix_cnc::macros::Library;
+    use eh3d_phoenix_cnc::motioncfg::MotionCfg;
+    let with_mark = |text: &str| mutate(text.as_bytes(), Variant::BomUtf8);
+    let dir = Folder::new();
+    dir.put(TOOLS_FILE, &with_mark(TOOLS));
+    assert!(
+        eh3d_phoenix_cnc::tools::load(&dir.settings())
+            == eh3d_phoenix_cnc::tools::ToolTable::parse(TOOLS)
+    );
+    dir.put(RACK_FILE, &with_mark(RACK));
+    assert!(
+        eh3d_phoenix_cnc::atc::load_table(&dir.settings())
+            == eh3d_phoenix_cnc::atc::RackTable::parse(RACK)
+    );
+    let motion = dir.put(MOTION_FILE, &with_mark(MOTION));
+    assert!(MotionCfg::read(&motion) == MotionCfg::parse(MOTION));
+    let post = dir.put(POST_FILE, &with_mark(POST));
+    assert!(eh3d_phoenix_cnc::post::read(&post) == Some(eh3d_phoenix_cnc::post::Post::parse(POST)));
+    let macros = dir.put(MACROS_FILE, &with_mark(MACROS));
+    assert!(Library::read(&macros, 100) == Library::parse(MACROS, 100));
+    dir.put(MATERIALS_FILE, &with_mark(MATERIALS));
+    assert!(
+        eh3d_phoenix_cnc::materials::read(&dir.settings())
+            == Ok(eh3d_phoenix_cnc::materials::parse_library(MATERIALS))
+    );
+    let settings = dir.put(SETTINGS_FILE, &with_mark(SETTINGS));
+    assert!(Settings::read(&settings) == Ok(Settings::parse(SETTINGS)));
+}
+
+#[test]
+fn a_program_in_latin_1_is_still_read_byte_by_byte() {
+    let read = program_lines(b"G0 X1 ; caf\xE9 \xF1\nG1 X2 F100\n").expect("a program in Latin-1");
+    assert_eq!(read, vec!["G0 X1 ; caf\u{e9} \u{f1}", "G1 X2 F100"]);
+    // a UTF-8 mark is not a character of the first line
+    assert_eq!(lines_of_bytes(b"\xEF\xBB\xBFG0 X1\n"), vec!["G0 X1"]);
+}
+
+#[test]
+fn every_loader_of_a_file_next_to_the_settings_holds_the_ten_damaged_copies() {
+    use eh3d_phoenix_cnc::macros::Library;
+    use eh3d_phoenix_cnc::motioncfg::MotionCfg;
+    use eh3d_phoenix_cnc::postcheck::Profile;
+    for variant in ALL {
+        for (name, text) in [
+            ("tools", TOOLS),
+            ("rack", RACK),
+            ("motion", MOTION),
+            ("post", POST),
+            ("macros", MACROS),
+            ("materials", MATERIALS),
+            ("format", FORMAT),
+            ("settings", SETTINGS),
+        ] {
+            let copy = mutate(text.as_bytes(), variant);
+            let tag = label(variant, name, &copy);
+            let dir = Folder::new();
+            for file in FILES {
+                dir.put(file, &copy);
+            }
+            let settings = dir.settings();
+            let start = Instant::now();
+            let done = caught(|| {
+                let _ = eh3d_phoenix_cnc::tools::load(&settings);
+                let _ = eh3d_phoenix_cnc::atc::load_table(&settings);
+                let _ = MotionCfg::read(&dir.0.join(MOTION_FILE));
+                let _ = eh3d_phoenix_cnc::post::read(&dir.0.join(POST_FILE));
+                let _ = Library::read(&dir.0.join(MACROS_FILE), 100);
+                let _ = eh3d_phoenix_cnc::materials::read(&settings);
+                let _ = Profile::load(&dir.0.join(FORMAT_FILE));
+                let _ = Settings::read(&settings);
+            });
+            assert!(done.is_some(), "{tag}: Panic");
+            assert!(start.elapsed() < TIME_LIMIT, "{tag}: Slow");
+        }
+    }
+}
+
+#[test]
+fn the_command_line_refuses_a_post_processor_or_a_motion_file_in_utf16() {
+    use eh3d_phoenix_cnc::cli_tools::run_with;
+    let program = Temp::new(MACH3.as_bytes());
+    let settings = Settings::default();
+    for (how, copy) in utf16_copies(POST) {
+        let dir = Folder::new();
+        let post = dir.put(POST_FILE, &copy);
+        let args = vec![
+            "--post".to_string(),
+            post.to_string_lossy().to_string(),
+            program.arg(),
+        ];
+        let options = Options::parse(args).unwrap();
+        let done = run_in(&options, &settings);
+        assert_eq!(done.code, 2, "{how}");
+        assert!(done.err.contains(REFUSED_UTF16), "{how}: {}", done.err);
+    }
+    for (how, copy) in utf16_copies(MOTION) {
+        let dir = Folder::new();
+        dir.put(MOTION_FILE, &copy);
+        let args = vec!["--times".to_string(), program.arg()];
+        let options = Options::parse(args).unwrap();
+        let done = run_with(&options, &settings, Some(&dir.settings()));
+        assert_eq!(done.code, 2, "{how}");
+        assert!(done.err.contains(REFUSED_UTF16), "{how}: {}", done.err);
+    }
 }

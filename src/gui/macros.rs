@@ -20,12 +20,10 @@ pub(super) fn macros_path(settings: &Path) -> PathBuf {
 impl App {
     /// The macros of the file now (an empty library when the file is not there or is bigger than 1 MiB).
     pub(super) fn macro_library(&self) -> Library {
-        let file = macros_path(&self.settings_path);
-        let text = match std::fs::metadata(&file) {
-            Ok(m) if m.len() <= 1024 * 1024 => std::fs::read_to_string(&file).unwrap_or_default(),
-            _ => String::new(),
-        };
-        Library::parse(&text, self.settings.tuning.macro_max_lines)
+        Library::read(
+            &macros_path(&self.settings_path),
+            self.settings.tuning.macro_max_lines,
+        )
     }
 
     fn macros_idle(&self) -> bool {

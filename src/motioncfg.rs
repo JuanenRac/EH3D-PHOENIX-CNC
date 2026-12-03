@@ -662,7 +662,10 @@ impl MotionCfg {
                 (MotionCfg::default(), vec![Problem::new(0, Why::TooBig, "")])
             }
             Ok(_) => match std::fs::read(path) {
-                Ok(b) => MotionCfg::parse(&String::from_utf8_lossy(&b)),
+                Ok(b) => match crate::gcode::config_text(&b) {
+                    Ok(text) => MotionCfg::parse(&text),
+                    Err(code) => (MotionCfg::default(), vec![crate::problem::refused(code)]),
+                },
                 Err(_) => (
                     MotionCfg::default(),
                     vec![Problem::new(0, Why::Unreadable, "")],
@@ -1227,8 +1230,10 @@ mod tests {
         assert!(c == MotionCfg::default() && p.len() == 1 && p[0].line == 0);
         let odd = dir.join("odd.txt");
         std::fs::write(&odd, [0xff, 0xfe, b'=', 0x00, b'\n']).unwrap();
-        let (_c, p) = MotionCfg::read(&odd);
-        assert_eq!(p.len(), 1);
+        // it starts with the mark of UTF-16: it is refused with its own reason and read as nothing else
+        let (c, p) = MotionCfg::read(&odd);
+        assert!(c == MotionCfg::default());
+        assert_eq!(p, vec![Problem::new(0, Why::Utf16, "")]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

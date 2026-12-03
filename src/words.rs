@@ -488,10 +488,14 @@ pub enum Msg {
     PocketNumbers,
     PocketTooMany,
     PocketToolTooBig,
+    /// A file of settings that is text in UTF-16: refused with the code `utf16`, not read as an empty one.
+    FileUtf16,
+    /// The same for a profile of format (the hole is its path).
+    FmtProfileUtf16,
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 480] = [
+pub const ALL: [Msg; 482] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -972,6 +976,8 @@ pub const ALL: [Msg; 480] = [
     Msg::PocketNumbers,
     Msg::PocketTooMany,
     Msg::PocketToolTooBig,
+    Msg::FileUtf16,
+    Msg::FmtProfileUtf16,
 ];
 
 /// The eight texts of a message, in the order of `LANGS`.
@@ -5777,6 +5783,26 @@ fn table(m: Msg) -> [&'static str; 8] {
             "刀具放不进型腔（刀具必须比型腔窄，步距不能大于刀具）：未生成任何内容",
             "A ferramenta não cabe no bolso (tem de ser mais estreita do que o bolso, e a sobreposição não pode ser maior do que a ferramenta): não se fez nada",
         ],
+        Msg::FileUtf16 => [
+            "the file is text in UTF-16 (utf16) and was not read: save it as UTF-8",
+            "el fichero es texto en UTF-16 (utf16) y no se ha leído: guárdelo como UTF-8",
+            "die Datei ist Text in UTF-16 (utf16) und wurde nicht gelesen: speichern Sie sie als UTF-8",
+            "le fichier est du texte en UTF-16 (utf16) et n'a pas été lu : enregistrez-le en UTF-8",
+            "il file è testo in UTF-16 (utf16) e non è stato letto: salvarlo come UTF-8",
+            "ファイルは UTF-16 のテキスト (utf16) のため読み込まれませんでした。UTF-8 で保存してください",
+            "该文件是 UTF-16 文本 (utf16)，未读取：请另存为 UTF-8",
+            "o ficheiro é texto em UTF-16 (utf16) e não foi lido: guarde-o como UTF-8",
+        ],
+        Msg::FmtProfileUtf16 => [
+            "The format profile {0} is text in UTF-16 (utf16) and was not read: save it as UTF-8",
+            "El perfil de formato {0} es texto en UTF-16 (utf16) y no se ha leído: guárdelo como UTF-8",
+            "Das Formatprofil {0} ist Text in UTF-16 (utf16) und wurde nicht gelesen: speichern Sie es als UTF-8",
+            "Le profil de format {0} est du texte en UTF-16 (utf16) et n'a pas été lu : enregistrez-le en UTF-8",
+            "Il profilo di formato {0} è testo in UTF-16 (utf16) e non è stato letto: salvarlo come UTF-8",
+            "書式プロファイル {0} は UTF-16 のテキスト (utf16) のため読み込まれませんでした。UTF-8 で保存してください",
+            "格式配置 {0} 是 UTF-16 文本 (utf16)，未读取：请另存为 UTF-8",
+            "O perfil de formato {0} é texto em UTF-16 (utf16) e não foi lido: guarde-o como UTF-8",
+        ],
     }
 }
 
@@ -5840,7 +5866,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 480);
+        assert_eq!(seen.len(), 482);
     }
 
     #[test]

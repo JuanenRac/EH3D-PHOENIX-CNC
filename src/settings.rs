@@ -654,9 +654,16 @@ impl Settings {
     }
 
     pub fn load(path: &Path) -> Settings {
-        std::fs::read_to_string(path)
-            .map(|t| Settings::parse(&t))
-            .unwrap_or_default()
+        Settings::read(path).unwrap_or_default()
+    }
+
+    /// The settings of the file at a path: the usual values when it is not there or cannot be read, and the code of the refusal (`gcode::config_text`:
+    /// `utf16` for a file in UTF-16, `nul` for one with a zero byte) when it is a file that must not be read as an empty one.
+    pub fn read(path: &Path) -> Result<Settings, &'static str> {
+        match std::fs::read(path) {
+            Ok(bytes) => crate::gcode::config_text(&bytes).map(|text| Settings::parse(&text)),
+            Err(_) => Ok(Settings::default()),
+        }
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {

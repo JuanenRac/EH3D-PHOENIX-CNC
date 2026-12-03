@@ -74,6 +74,8 @@ pub enum ToolError {
     TooBig,
     /// The file could not be read (line 0).
     Unreadable,
+    /// The file is text in UTF-16 and was refused, not read as an empty table (line 0, code `utf16`).
+    Utf16,
 }
 
 impl ToolError {
@@ -90,6 +92,7 @@ impl ToolError {
             ToolError::Full => Msg::ToolsErrFull,
             ToolError::TooBig => Msg::AtcErrTooBig,
             ToolError::Unreadable => Msg::AtcErrUnreadable,
+            ToolError::Utf16 => Msg::FileUtf16,
         }
     }
 }
@@ -243,7 +246,11 @@ pub fn load(settings: &Path) -> ToolTable {
         Err(_) => ToolTable::default(),
         Ok(m) if m.len() > MAX_FILE_BYTES => whole(ToolError::TooBig),
         Ok(_) => match std::fs::read(&path) {
-            Ok(b) => ToolTable::parse(&String::from_utf8_lossy(&b)),
+            Ok(b) => match crate::gcode::config_text(&b) {
+                Ok(text) => ToolTable::parse(&text),
+                Err(code) if code == crate::gcode::REFUSED_UTF16 => whole(ToolError::Utf16),
+                Err(_) => whole(ToolError::Unreadable),
+            },
             Err(_) => whole(ToolError::Unreadable),
         },
     }

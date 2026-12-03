@@ -175,7 +175,10 @@ impl Bookmarks {
             Err(_) => Loaded::Missing,
             Ok(m) if m.len() > MAX_FILE_BYTES => Loaded::Unusable,
             Ok(_) => match std::fs::read(path) {
-                Ok(b) => Bookmarks::parse(&String::from_utf8_lossy(&b), program),
+                Ok(b) => match crate::gcode::config_text(&b) {
+                    Ok(text) => Bookmarks::parse(&text, program),
+                    Err(_) => Loaded::Unusable,
+                },
                 Err(_) => Loaded::Unusable,
             },
         }

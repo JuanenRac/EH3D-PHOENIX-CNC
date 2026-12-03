@@ -60,7 +60,34 @@ fn yes(v: &str) -> bool {
     )
 }
 
+/// The biggest file of macros that is read, in bytes.
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+
 impl Library {
+    /// Reads the file of macros at a path: an empty library when it is not there or is bigger than `MAX_FILE_BYTES`. A file that is text in UTF-16
+    /// (code `utf16`) or has a zero byte is one problem in an empty library, never an empty file read as if nothing were wrong.
+    pub fn read(path: &std::path::Path, max_lines: usize) -> Library {
+        let bytes = match std::fs::metadata(path) {
+            Ok(m) if m.len() <= MAX_FILE_BYTES => std::fs::read(path).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        match crate::gcode::config_text(&bytes) {
+            Ok(text) => Library::parse(&text, max_lines),
+            Err(code) => Library {
+                macros: Vec::new(),
+                problems: vec![Problem {
+                    line: 0,
+                    msg: if code == crate::gcode::REFUSED_UTF16 {
+                        Msg::FileUtf16
+                    } else {
+                        Msg::AtcErrUnreadable
+                    },
+                    args: Vec::new(),
+                }],
+            },
+        }
+    }
+
     /// Reads the file. A macro with a problem (a bad name, a `$` line, too many lines, a name used twice) is left out whole and the
     /// problem is listed; the rest of the file is still read.
     pub fn parse(text: &str, max_lines: usize) -> Library {

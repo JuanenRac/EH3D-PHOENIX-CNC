@@ -143,6 +143,12 @@ fn lines_of(bytes: &[u8]) -> Vec<String> {
     crate::gcode::lines_of_bytes(bytes)
 }
 
+/// The text of a file of motion or of tools that goes into a project, or the words of why it is refused (a file in UTF-16 says its code `utf16`).
+fn config_text_of(name: &str, bytes: &[u8]) -> Result<String, String> {
+    crate::gcode::config_text(bytes)
+        .map_err(|code| crate::problem::refusal(Path::new(name), code, "en"))
+}
+
 fn read_drawing(name: &str, bytes: &[u8], cfg: &ImportCfg) -> Result<import::Drawing, String> {
     let format = Format::detect(name, bytes)
         .ok_or_else(|| format!("{name}: it is not an HPGL, a DXF or an SVG file"))?;
@@ -159,7 +165,8 @@ pub fn motion_of(path: Option<&str>) -> Result<MotionCfg, String> {
     };
     let bytes =
         read_bounded(Path::new(path), crate::motioncfg::MAX_FILE_BYTES).map_err(describe)?;
-    let (cfg, problems) = MotionCfg::parse(&String::from_utf8_lossy(&bytes));
+    let text = config_text_of(path, &bytes)?;
+    let (cfg, problems) = MotionCfg::parse(&text);
     if problems.is_empty() {
         Ok(cfg)
     } else {
@@ -218,7 +225,7 @@ pub fn save_contents(
                 held.name
             ));
         }
-        let (_, problems) = MotionCfg::parse(&String::from_utf8_lossy(&held.bytes));
+        let (_, problems) = MotionCfg::parse(&config_text_of(&held.name, &held.bytes)?);
         if !problems.is_empty() {
             return Err(format!(
                 "{}: {} line(s) are not valid",
@@ -239,7 +246,7 @@ pub fn save_contents(
         None => None,
     };
     if let Some(held) = &contents.tools {
-        let table = ToolTable::parse(&String::from_utf8_lossy(&held.bytes));
+        let table = ToolTable::parse(&config_text_of(&held.name, &held.bytes)?);
         if !table.issues.is_empty() {
             return Err(format!(
                 "{}: {} line(s) of the table of tools are not valid",
