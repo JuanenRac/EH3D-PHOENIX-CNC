@@ -80,10 +80,19 @@ pub enum Pt {
     WizLoad,
     WizMore,
     WizLoaded,
+    // the panels of the simulation of the stock and of the flat program
+    PanelStock,
+    PanelFlatten,
+    MenuStock,
+    MenuFlatten,
+    StockRun,
+    FlatRun,
+    FlatCount,
+    ReadOnlyNote,
 }
 
 /// All of them, for the tests and for anything that has to go through them.
-pub const ALL: [Pt; 64] = [
+pub const ALL: [Pt; 72] = [
     Pt::PanelProgram,
     Pt::PanelMachineState,
     Pt::PanelToolSetter,
@@ -148,6 +157,14 @@ pub const ALL: [Pt; 64] = [
     Pt::WizLoad,
     Pt::WizMore,
     Pt::WizLoaded,
+    Pt::PanelStock,
+    Pt::PanelFlatten,
+    Pt::MenuStock,
+    Pt::MenuFlatten,
+    Pt::StockRun,
+    Pt::FlatRun,
+    Pt::FlatCount,
+    Pt::ReadOnlyNote,
 ];
 
 /// The word in the eight languages, in the order of the frame (en, es, it, de, fr, pt, zh, ja).
@@ -793,6 +810,86 @@ pub fn text8(w: Pt) -> Text8 {
             "已载入向导程序：{0} 行（未向机床发送任何内容）",
             "ウィザードのプログラムを読み込みました：{0} 行（機械には何も送信されていません）",
         ],
+        Pt::PanelStock => [
+            "Stock simulation",
+            "Simulación del material",
+            "Simulazione del materiale",
+            "Rohteilsimulation",
+            "Simulation de la matière",
+            "Simulação do material",
+            "材料模拟",
+            "素材シミュレーション",
+        ],
+        Pt::PanelFlatten => [
+            "Flat program",
+            "Programa aplanado",
+            "Programma appiattito",
+            "Abgeflachtes Programm",
+            "Programme aplati",
+            "Programa aplanado",
+            "展开后的程序",
+            "展開したプログラム",
+        ],
+        Pt::MenuStock => [
+            "Simulate the stock (read only)",
+            "Simular el material (solo lectura)",
+            "Simula il materiale (sola lettura)",
+            "Rohteil simulieren (nur Lesen)",
+            "Simuler la matière (lecture seule)",
+            "Simular o material (só de leitura)",
+            "模拟材料（只读）",
+            "素材をシミュレート（読み取り専用）",
+        ],
+        Pt::MenuFlatten => [
+            "Work out parameters and subroutines (read only)",
+            "Aplanar parámetros y subrutinas (solo lectura)",
+            "Appiattisci parametri e sottoprogrammi (sola lettura)",
+            "Parameter und Unterprogramme auflösen (nur Lesen)",
+            "Aplatir paramètres et sous-programmes (lecture seule)",
+            "Aplanar parâmetros e sub-rotinas (só de leitura)",
+            "展开参数与子程序（只读）",
+            "パラメータとサブルーチンを展開（読み取り専用）",
+        ],
+        Pt::StockRun => [
+            "Simulate the stock",
+            "Simular el material",
+            "Simula il materiale",
+            "Rohteil simulieren",
+            "Simuler la matière",
+            "Simular o material",
+            "模拟材料",
+            "素材をシミュレート",
+        ],
+        Pt::FlatRun => [
+            "Work out the program",
+            "Aplanar el programa",
+            "Appiattisci il programma",
+            "Programm auflösen",
+            "Aplatir le programme",
+            "Aplanar o programa",
+            "展开程序",
+            "プログラムを展開",
+        ],
+        Pt::FlatCount => [
+            "{0} lines became {1} flat lines",
+            "{0} líneas se convirtieron en {1} líneas planas",
+            "{0} righe sono diventate {1} righe piatte",
+            "{0} Zeilen wurden zu {1} flachen Zeilen",
+            "{0} lignes sont devenues {1} lignes plates",
+            "{0} linhas passaram a {1} linhas planas",
+            "{0} 行展开为 {1} 行",
+            "{0} 行が {1} 行に展開されました",
+        ],
+        Pt::ReadOnlyNote => [
+            "Read only: this only looks at the program with the simulator and sends nothing to the machine.",
+            "Solo lectura: esto solo examina el programa con el simulador y no envía nada a la máquina.",
+            "Sola lettura: esamina il programma solo con il simulatore e non invia nulla alla macchina.",
+            "Nur Lesen: das Programm wird nur mit dem Simulator angesehen, nichts wird an die Maschine gesendet.",
+            "Lecture seule : ceci n'examine le programme qu'avec le simulateur et n'envoie rien à la machine.",
+            "Só de leitura: isto apenas examina o programa com o simulador e não envia nada à máquina.",
+            "只读：仅用模拟器查看程序，不会向机床发送任何内容。",
+            "読み取り専用：シミュレーターでプログラムを確認するだけで、機械には何も送信しません。",
+        ],
     })
 }
 
@@ -850,8 +947,8 @@ mod tests {
             assert!(seen.insert(w), "{w:?} twice");
         }
         // the number is the number of variants: a variant that is not in the list is not tested
-        assert_eq!(ALL.len(), 64);
-        assert_eq!(seen.len(), 64);
+        assert_eq!(ALL.len(), 72);
+        assert_eq!(seen.len(), 72);
     }
 
     #[test]
