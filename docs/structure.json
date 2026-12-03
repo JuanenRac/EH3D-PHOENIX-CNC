@@ -151,6 +151,19 @@
           }
         },
         {
+          "name": "stocksim.rs",
+          "desc": {
+            "en": "the stock simulation: what the path takes away and where it meets material",
+            "es": "la simulación del material: lo que quita el camino y dónde choca con él",
+            "de": "die Rohteilsimulation: was die Bahn abträgt und wo sie auf Material trifft",
+            "fr": "la simulation de la matière : ce que la trajectoire enlève et où elle la heurte",
+            "it": "la simulazione del materiale: cosa asporta il percorso e dove lo urta",
+            "ja": "素材シミュレーション：経路が除去する量と材料に当たる箇所",
+            "zh": "材料模拟：路径切除的量以及碰到材料之处",
+            "pt": "a simulação do material: o que o caminho retira e onde bate nele"
+          }
+        },
+        {
           "name": "tools.rs",
           "desc": {
             "en": "the table of tools (name, diameter, flutes) read from a file and listed in the report",

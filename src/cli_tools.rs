@@ -51,6 +51,7 @@ pub fn wanted(o: &Options) -> bool {
         || o.restart.is_some()
         || o.lookahead
         || o.flatten
+        || o.stock_sim
         || o.import
         || o.post.is_some()
         || o.template.is_some()
@@ -235,6 +236,41 @@ pub fn flatten(lines: &[String], lang: &str) -> Outcome {
                 out,
                 err: String::new(),
                 code: 0,
+            }
+        }
+        Err(why) => Outcome {
+            out: String::new(),
+            err: format!("phoenix-cnc: {}\n", why.text(lang)),
+            code: 2,
+        },
+    }
+}
+
+/// `--stock-sim`: what the program takes away from a block of stock, and where the tool meets material it should not (a rapid move through material, a cut
+/// below the bottom of the block). It simulates nothing (exit code 2, and the reason) while the motion file does not say `stock_sim = on`; the exit code is 1
+/// when a finding is dangerous and 0 otherwise.
+pub fn stock_sim(
+    lines: &[String],
+    s: &Settings,
+    cfg: &crate::motioncfg::MotionCfg,
+    lang: &str,
+) -> Outcome {
+    let path = crate::cycles::toolpath_expanded(lines);
+    match crate::stocksim::simulate(&path, lines, &s.tuning.tools, &cfg.stock) {
+        Ok(r) => {
+            let mut out = String::new();
+            for f in &r.findings {
+                out.push_str(&f.text(lang));
+                out.push('\n');
+            }
+            let danger = r
+                .findings
+                .iter()
+                .any(|f| f.level == crate::progcheck::Level::Danger);
+            Outcome {
+                out,
+                err: String::new(),
+                code: i32::from(danger),
             }
         }
         Err(why) => Outcome {
@@ -734,6 +770,9 @@ fn run_on_file(
     }
     if o.flatten {
         return flatten(&lines, lang);
+    }
+    if o.stock_sim {
+        return stock_sim(&lines, s, cfg, lang);
     }
     if let Some(p) = post.as_ref() {
         return post_program(p, cfg, &lines, lang);
@@ -1423,7 +1462,46 @@ mod tests {
         assert!(crate::cli::help_text().contains("--flatten"));
     }
 
-    const BOARD_COPPER: &str ="%FSLAX34Y34*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%ADD10C,0.500*%\nD10*\nX0Y0D02*\nX100000Y0D01*\nM02*\n";
+    #[test]
+    fn stock_sim_runs_only_when_the_motion_file_switches_it_on_and_says_what_is_wrong() {
+        let s = Settings::default();
+        let program = Temp::new("stock.nc", "G0 Z5\nG0 X5 Y5\nG1 Z-1 F100\nG1 X15\nG0 Z5\n");
+        let o = options(&["--stock-sim", &program.arg()]);
+        assert!(o.stock_sim && wanted(&o));
+        // no motion file: the simulation is off, nothing is simulated and the reason is told
+        let r = run_in(&o, &s);
+        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert!(r.err.contains("stock_sim = on"), "{}", r.err);
+        let dir = std::env::temp_dir().join(format!("cnc_stocksim_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        std::fs::write(
+            dir.join("phoenix-cnc-motion.txt"),
+            "stock_sim = on\nstock_x = 20\nstock_y = 20\nstock_z = 5\nstock_tool = 2\n",
+        )
+        .unwrap();
+        let on = run_with(&o, &s, Some(&settings));
+        assert_eq!(on.code, 0, "{}{}", on.out, on.err);
+        assert!(
+            on.out.starts_with("Stock: the program takes away 24 mm"),
+            "{}",
+            on.out
+        );
+        // a rapid move into the block: exit code 1 and the line in the language
+        let bad = Temp::new("stockbad.nc", "G0 Z5\nG0 X5 Y5\nG0 Z-1\n");
+        let es = run_with(
+            &options(&["--stock-sim", "--lang", "es", &bad.arg()]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(es.code, 1, "{}", es.err);
+        assert!(es.out.contains("Línea 3:"), "{}", es.out);
+        assert!(Options::parse(["--stock-sim".to_string()]).is_err());
+        assert!(crate::cli::help_text().contains("--stock-sim"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const BOARD_COPPER: &str = "%FSLAX34Y34*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%ADD10C,0.500*%\nD10*\nX0Y0D02*\nX100000Y0D01*\nM02*\n";
     const BOARD_DRILL: &str =
         "M48\nMETRIC,TZ\nT1C0.800\nT2C1.000\n%\nT1\nX5.0Y5.0\nX10.0Y5.0\nT2\nX20.0Y10.0\nM30\n";
 
