@@ -164,6 +164,19 @@
           }
         },
         {
+          "name": "autolevel.rs",
+          "desc": {
+            "en": "the program corrected to a map of the stock height, with a report",
+            "es": "el programa corregido con un mapa de alturas, con su informe",
+            "de": "das Programm nach einer Höhenkarte korrigiert, mit Bericht",
+            "fr": "le programme corrigé selon une carte des hauteurs, avec rapport",
+            "it": "il programma corretto con una mappa delle altezze, con rapporto",
+            "ja": "高さマップで補正したプログラムとそのレポート",
+            "zh": "按高度图修正的程序及其报告",
+            "pt": "o programa corrigido por um mapa de alturas, com relatório"
+          }
+        },
+        {
           "name": "tools.rs",
           "desc": {
             "en": "the table of tools (name, diameter, flutes) read from a file and listed in the report",

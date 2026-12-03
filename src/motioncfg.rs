@@ -510,6 +510,28 @@ impl Default for StockCfg {
     }
 }
 
+/// The correction of a program by a map of the height of the stock (`--autolevel MAP`): off until the file says otherwise, and every number of it is a key
+/// of the file. It makes text only; nothing is sent to a machine.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AutolevelCfg {
+    /// The correction runs (off: it only says that it is off).
+    pub enabled: bool,
+    /// The longest piece a cut is split into, in mm: the shorter, the closer the cut follows the map and the longer the program.
+    pub segment_mm: f64,
+    /// The most the map may move a Z, in mm (the biggest height of the map, up or down); a map that moves more makes nothing.
+    pub max_reach_mm: f64,
+}
+
+impl Default for AutolevelCfg {
+    fn default() -> Self {
+        AutolevelCfg {
+            enabled: false,
+            segment_mm: 2.0,
+            max_reach_mm: 1.0,
+        }
+    }
+}
+
 /// The wizard of the rectangular pocket (`--pocket-rect`): the floor of a rectangle cleared in rings from the outside in, pass after pass down to
 /// the depth. It is off until the file says otherwise, and every number of it is a key of the file.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -625,6 +647,7 @@ pub struct MotionCfg {
     pub rect: RectCfg,
     pub round: RoundCfg,
     pub stock: StockCfg,
+    pub autolevel: AutolevelCfg,
 }
 
 pub use crate::problem::{Problem, Why};
@@ -733,11 +756,12 @@ impl MotionCfg {
         if key.starts_with("klipper.") {
             return self.klipper.set(key, v);
         }
-        let (a, r, o, st) = (
+        let (a, r, o, st, al) = (
             &mut self.array,
             &mut self.rect,
             &mut self.round,
             &mut self.stock,
+            &mut self.autolevel,
         );
         match key {
             "accel_x" => p.accel_mm_s2[0] = ranged(v, 1.0, 100_000.0)?,
@@ -858,6 +882,9 @@ impl MotionCfg {
             "stock_cell" => st.cell_mm = ranged(v, 0.01, 1000.0)?,
             "stock_tool" => st.tool_mm = ranged(v, 0.01, 1000.0)?,
             "stock_max_cells" => st.max_cells = ranged(v, 1.0, 100_000_000.0)? as u32,
+            "autolevel" => al.enabled = flag(v)?,
+            "autolevel_segment" => al.segment_mm = ranged(v, 0.05, 1000.0)?,
+            "autolevel_max_reach" => al.max_reach_mm = ranged(v, 0.001, 50.0)?,
             _ => return Err((Why::UnknownKey, String::new())),
         }
         Ok(())
@@ -1033,6 +1060,10 @@ impl MotionCfg {
             t.push_str(&format!("{k} = {v}\n"));
         }
         t.push_str(&format!("stock_max_cells = {}\n", st.max_cells));
+        let al = &self.autolevel;
+        t.push_str(&format!("autolevel = {}\n", f(al.enabled)));
+        t.push_str(&format!("autolevel_segment = {}\n", al.segment_mm));
+        t.push_str(&format!("autolevel_max_reach = {}\n", al.max_reach_mm));
         t.push_str(&self.klipper.lines());
         t
     }
@@ -1389,6 +1420,42 @@ mod tests {
             assert_eq!(p.len(), 1, "{bad}: {p:?}");
             assert_eq!(c.stock, StockCfg::default(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_autolevel_is_off_and_every_number_of_it_is_a_key_that_is_checked() {
+        let d = MotionCfg::default().autolevel;
+        assert!(!d.enabled, "the autolevel starts off");
+        let (c, p) = MotionCfg::parse(
+            "autolevel = on\nautolevel_segment = 0.5\nautolevel_max_reach = 2.5\n",
+        );
+        assert!(p.is_empty(), "{p:?}");
+        assert_eq!(
+            c.autolevel,
+            AutolevelCfg {
+                enabled: true,
+                segment_mm: 0.5,
+                max_reach_mm: 2.5
+            }
+        );
+        assert_eq!(MotionCfg::parse(&c.to_text()).0, c);
+        // what is out of its range, or not a number, keeps the default and is named
+        for bad in [
+            "autolevel_segment = 0",
+            "autolevel_segment = 1001",
+            "autolevel_max_reach = 0",
+            "autolevel_max_reach = 51",
+            "autolevel_max_reach = nan",
+            "autolevel_segment = inf",
+            "autolevel = maybe",
+        ] {
+            let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
+            assert_eq!(p.len(), 1, "{bad}: {p:?}");
+            assert_eq!(c.autolevel, AutolevelCfg::default(), "{bad}");
+        }
+        let example = include_str!("../examples/motion.txt").replace("\r\n", "\n");
+        assert!(example.contains("autolevel = off"));
+        assert_eq!(MotionCfg::parse(&example).0.autolevel, d);
     }
 
     #[test]

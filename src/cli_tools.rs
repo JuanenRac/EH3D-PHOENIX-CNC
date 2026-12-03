@@ -53,6 +53,7 @@ pub fn wanted(o: &Options) -> bool {
         || o.lookahead
         || o.flatten
         || o.stock_sim
+        || o.autolevel.is_some()
         || o.import
         || o.post.is_some()
         || o.template.is_some()
@@ -284,6 +285,67 @@ pub fn stock_sim(
             err: format!("phoenix-cnc: {}\n{}", why.text(lang), eff.remark_text(lang)),
             code: 2,
         },
+    }
+}
+
+/// `--autolevel MAP`: the program corrected to follow the map of the height of the stock goes to the standard output, and the report of how much each move
+/// changes (with the lines of the program that was written) to the standard error. It makes nothing (exit code 2, and the reason) while the motion file does not
+/// say `autolevel = on`, when the map cannot be read or moves a Z more than `autolevel_max_reach`, and when the program has something that cannot be corrected
+/// without guessing. Nothing is sent to a machine.
+pub fn autolevel(
+    lines: &[String],
+    map_file: &Path,
+    cfg: &crate::motioncfg::MotionCfg,
+    lang: &str,
+) -> Outcome {
+    use crate::autolevel::{level, read_map, Fail, MAX_MAP_BYTES};
+    let refused = |why: Fail, eff: &Effective| Outcome {
+        out: String::new(),
+        err: format!("phoenix-cnc: {}\n{}", why.text(lang), eff.remark_text(lang)),
+        code: 2,
+    };
+    let eff = Effective::of(lines);
+    if !cfg.autolevel.enabled {
+        return refused(Fail::Off, &eff);
+    }
+    let big = std::fs::metadata(map_file).is_ok_and(|m| m.len() > MAX_MAP_BYTES as u64);
+    let bytes = if big {
+        None
+    } else {
+        std::fs::read(map_file).ok()
+    };
+    let map = match bytes {
+        Some(b) => read_map(&b),
+        None if big => Err(Fail::Map(format!(
+            "{}: more than {MAX_MAP_BYTES} bytes",
+            map_file.display()
+        ))),
+        None => Err(Fail::Map(format!("{}: not read", map_file.display()))),
+    };
+    let map = match map {
+        Ok(m) => m,
+        Err(why) => return refused(why, &eff),
+    };
+    match level(&map, eff.lines(), &cfg.autolevel) {
+        Ok(done) => {
+            let mut out = done.lines.join("\n");
+            out.push('\n');
+            Outcome {
+                out,
+                err: format!(
+                    "{}{}",
+                    done.report(lang, &|l| eff.origin(l)),
+                    eff.remark_text(lang)
+                ),
+                code: 0,
+            }
+        }
+        Err(Fail::Refused(mut r)) => {
+            // the line of the program that was written, not of the flat one
+            r.line = r.line.map(|l| eff.origin(l.saturating_sub(1)) + 1);
+            refused(Fail::Refused(r), &eff)
+        }
+        Err(why) => refused(why, &eff),
     }
 }
 
@@ -780,6 +842,9 @@ fn run_on_file(
     }
     if o.stock_sim {
         return stock_sim(&lines, s, cfg, lang);
+    }
+    if let Some(map) = o.autolevel.as_ref() {
+        return autolevel(&lines, map, cfg, lang);
     }
     if let Some(p) = post.as_ref() {
         return post_program(p, cfg, &lines, lang);
@@ -1541,6 +1606,81 @@ mod tests {
         assert!(es.out.contains("Línea 3:"), "{}", es.out);
         assert!(Options::parse(["--stock-sim".to_string()]).is_err());
         assert!(crate::cli::help_text().contains("--stock-sim"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn autolevel_runs_only_when_the_motion_file_switches_it_on_and_prints_the_program_and_the_report(
+    ) {
+        let s = Settings::default();
+        let program = Temp::new(
+            "autolevel.nc",
+            "G21 G90\nG0 Z5\nG0 X0 Y0\nG1 Z-1 F100\nG1 X10 F100\nM30\n",
+        );
+        let map = Temp::new("autolevel.map", "heightmap 0 0 10 10 2 2\n0 0.2\n0 0.2\n");
+        let o = options(&["--autolevel", &map.arg(), &program.arg()]);
+        assert!(o.autolevel.is_some() && wanted(&o));
+        // no motion file: the autolevel is off, nothing is made and the reason is told
+        let r = run_in(&o, &s);
+        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert!(r.err.contains("autolevel = on"), "{}", r.err);
+        let dir = std::env::temp_dir().join(format!("cnc_autolevel_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        std::fs::write(
+            dir.join("phoenix-cnc-motion.txt"),
+            "autolevel = on\nautolevel_segment = 2\n",
+        )
+        .unwrap();
+        // on: the corrected program goes to the output, the report to the error output
+        let on = run_with(&o, &s, Some(&settings));
+        assert_eq!(on.code, 0, "{}{}", on.out, on.err);
+        assert!(on.out.contains("Z-0.8"), "{}", on.out);
+        assert!(on.out.lines().count() > 6, "{}", on.out);
+        assert!(
+            on.err.starts_with("Autolevel: 6 lines became"),
+            "{}",
+            on.err
+        );
+        assert!(on.err.contains("Line 5:"), "{}", on.err);
+        let es = run_with(
+            &options(&["--autolevel", &map.arg(), "--lang", "es", &program.arg()]),
+            &s,
+            Some(&settings),
+        );
+        assert!(es.err.starts_with("Autonivelado:"), "{}", es.err);
+        // a map that moves a Z more than the limit, a map that is not there and a program with an arc make nothing
+        std::fs::write(
+            dir.join("phoenix-cnc-motion.txt"),
+            "autolevel = on\nautolevel_max_reach = 0.1\n",
+        )
+        .unwrap();
+        let far = run_with(&o, &s, Some(&settings));
+        assert_eq!((far.code, far.out.as_str()), (2, ""), "{}", far.err);
+        assert!(far.err.contains("autolevel_max_reach"), "{}", far.err);
+        std::fs::write(dir.join("phoenix-cnc-motion.txt"), "autolevel = on\n").unwrap();
+        let gone = run_with(
+            &options(&["--autolevel", "cnc_no_such_map.txt", &program.arg()]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!((gone.code, gone.out.as_str()), (2, ""), "{}", gone.err);
+        let arc = Temp::new("autolevelarc.nc", "G0 X0 Y0\nG1 Z0 F1\nG2 X5 Y5 I1 J1\n");
+        let curved = run_with(
+            &options(&["--autolevel", &map.arg(), &arc.arg()]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(
+            (curved.code, curved.out.as_str()),
+            (2, ""),
+            "{}",
+            curved.err
+        );
+        assert!(curved.err.contains("3"), "{}", curved.err);
+        assert!(Options::parse(["--autolevel".to_string()]).is_err());
+        assert!(Options::parse(["--autolevel".to_string(), "m.txt".to_string()]).is_err());
+        assert!(crate::cli::help_text().contains("--autolevel"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -13,3 +13,4 @@ Good ideas that are not in the current version. Writing them here keeps anybody 
 | Cameras and live video on the machine | The camera belongs to the vision tool of the suite and to the node of the machine | the vision tool offers a stream |
 | Cloud storage of programs | Programs travel through files and the server; a cloud service needs a decision on privacy | the owner asks for it |
 | A text editor with the colouring of the G-code | The editor has numbers, find and replace and notes; colouring needs a drawing layer that the window does not have | the window has a text layer with spans |
+| A panel of the autolevel in the window, and the map of the shared levelling crate | `--autolevel` reads the map format of this program and the window cannot be seen or built here; the crate of EH3D-COMMON keeps its own text format | the window can be seen, and a map is wanted from the levelling program of the suite |
