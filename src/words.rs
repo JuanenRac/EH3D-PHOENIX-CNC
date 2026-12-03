@@ -376,6 +376,11 @@ pub enum Msg {
     StockBelow,
     StockRemoved,
     StockNothing,
+    AutolevelOff,
+    AutolevelMap,
+    AutolevelReach,
+    AutolevelDone,
+    AutolevelMove,
     CompOnNotLinear,
     CompOffNotLinear,
     CompStillOn,
@@ -513,7 +518,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 500] = [
+pub const ALL: [Msg; 505] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -882,6 +887,11 @@ pub const ALL: [Msg; 500] = [
     Msg::StockBelow,
     Msg::StockRemoved,
     Msg::StockNothing,
+    Msg::AutolevelOff,
+    Msg::AutolevelMap,
+    Msg::AutolevelReach,
+    Msg::AutolevelDone,
+    Msg::AutolevelMove,
     Msg::CompOnNotLinear,
     Msg::CompOffNotLinear,
     Msg::CompStillOn,
@@ -4699,6 +4709,56 @@ fn table(m: Msg) -> [&'static str; 8] {
             "坯料：程序没有从坯料上切除任何材料（请检查坯料的尺寸和位置以及 Z 零点）",
             "Material: o programa não retira nada do bloco (verifique o tamanho e a posição da peça, e o zero de Z)",
         ],
+        Msg::AutolevelOff => [
+            "The autolevel is off: set autolevel = on in the motion file to run it",
+            "El autonivelado está apagado: pon autolevel = on en el fichero de movimiento para ejecutarlo",
+            "Das Autolevel ist aus: autolevel = on in der Bewegungsdatei setzen, um es auszuführen",
+            "Le nivellement automatique est désactivé : mettez autolevel = on dans le fichier de mouvement pour l'exécuter",
+            "L'autolivellamento è spento: imposta autolevel = on nel file di movimento per eseguirlo",
+            "オートレベルはオフです：実行するには動作ファイルで autolevel = on にしてください",
+            "自动调平已关闭：请在运动文件中设置 autolevel = on 后运行",
+            "O autonivelamento está desligado: ponha autolevel = on no ficheiro de movimento para o executar",
+        ],
+        Msg::AutolevelMap => [
+            "The map of heights cannot be used ({0}): nothing was corrected",
+            "El mapa de alturas no se puede usar ({0}): no se corrigió nada",
+            "Die Höhenkarte ist nicht verwendbar ({0}): es wurde nichts korrigiert",
+            "La carte des hauteurs est inutilisable ({0}) : rien n'a été corrigé",
+            "La mappa delle altezze non è utilizzabile ({0}): non è stato corretto nulla",
+            "高さマップが使えません（{0}）：何も補正していません",
+            "高度图不可用（{0}）：未进行任何修正",
+            "O mapa de alturas não pode ser usado ({0}): nada foi corrigido",
+        ],
+        Msg::AutolevelReach => [
+            "The map moves a Z by up to {0} mm and the limit of autolevel_max_reach is {1} mm: nothing was corrected",
+            "El mapa mueve una Z hasta {0} mm y el límite de autolevel_max_reach es {1} mm: no se corrigió nada",
+            "Die Karte verschiebt ein Z um bis zu {0} mm, das Limit von autolevel_max_reach ist {1} mm: es wurde nichts korrigiert",
+            "La carte déplace un Z jusqu'à {0} mm et la limite de autolevel_max_reach est {1} mm : rien n'a été corrigé",
+            "La mappa sposta una Z fino a {0} mm e il limite di autolevel_max_reach è {1} mm: non è stato corretto nulla",
+            "マップは Z を最大 {0} mm 動かしますが、autolevel_max_reach の上限は {1} mm です：何も補正していません",
+            "高度图最多会使 Z 移动 {0} mm，而 autolevel_max_reach 的上限为 {1} mm：未进行任何修正",
+            "O mapa desloca um Z até {0} mm e o limite de autolevel_max_reach é {1} mm: nada foi corrigido",
+        ],
+        Msg::AutolevelDone => [
+            "Autolevel: {0} lines became {1}; {2} moves change in Z, up to {3} mm up and {4} mm down",
+            "Autonivelado: {0} líneas pasan a {1}; {2} movimientos cambian en Z, hasta {3} mm hacia arriba y {4} mm hacia abajo",
+            "Autolevel: aus {0} Zeilen werden {1}; bei {2} Bewegungen ändert sich Z, bis zu {3} mm nach oben und {4} mm nach unten",
+            "Nivellement automatique : {0} lignes deviennent {1} ; {2} déplacements changent en Z, jusqu'à {3} mm vers le haut et {4} mm vers le bas",
+            "Autolivellamento: {0} righe diventano {1}; {2} movimenti cambiano in Z, fino a {3} mm in su e {4} mm in giù",
+            "オートレベル：{0} 行が {1} 行になり、{2} 件の移動で Z が変わります（最大で上へ {3} mm、下へ {4} mm）",
+            "自动调平：{0} 行变为 {1} 行；{2} 个移动的 Z 发生变化，最多向上 {3} mm、向下 {4} mm",
+            "Autonivelamento: {0} linhas passam a {1}; {2} movimentos mudam em Z, até {3} mm para cima e {4} mm para baixo",
+        ],
+        Msg::AutolevelMove => [
+            "Line {0}: the Z changes by {1} mm at the start and {2} mm at the end",
+            "Línea {0}: la Z cambia {1} mm al principio y {2} mm al final",
+            "Zeile {0}: Z ändert sich am Anfang um {1} mm und am Ende um {2} mm",
+            "Ligne {0} : le Z change de {1} mm au début et de {2} mm à la fin",
+            "Riga {0}: la Z cambia di {1} mm all'inizio e di {2} mm alla fine",
+            "{0} 行目：Z は始点で {1} mm、終点で {2} mm 変わります",
+            "第 {0} 行：Z 在起点变化 {1} mm，在终点变化 {2} mm",
+            "Linha {0}: o Z muda {1} mm no início e {2} mm no fim",
+        ],
         Msg::CompOnNotLinear => [
             "Line {0}: {1} is turned on by a move that is not a straight cutting move; a controller may refuse it (use G1)",
             "Línea {0}: {1} se activa con un movimiento que no es un corte recto; un controlador puede rechazarlo (usa G1)",
@@ -6082,7 +6142,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 500);
+        assert_eq!(seen.len(), 505);
     }
 
     #[test]

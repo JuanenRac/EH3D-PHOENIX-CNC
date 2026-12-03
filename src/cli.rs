@@ -103,6 +103,9 @@ pub struct Options {
     pub flatten: bool,
     /// Prints what the program takes away from a block of stock (from the `stock_*` keys of the motion file) and where the tool meets material it should not, and leaves (`--stock-sim`, with the file). It does nothing unless the motion file says `stock_sim = on`.
     pub stock_sim: bool,
+    /// Prints the program corrected to follow a map of the height of the stock, with a report of how much each move changes on the standard error, and
+    /// leaves (`--autolevel MAP`, with the file). It does nothing unless the motion file says `autolevel = on`; nothing is sent to a machine.
+    pub autolevel: Option<PathBuf>,
     /// The file is a drawing (HPGL, DXF or SVG) to turn into a program that is printed, and leaves (`--import`, with the file).
     pub import: bool,
     /// The post-processor (its name beside the settings, or the path of its file) the program printed by `--import`, or the program of the
@@ -189,6 +192,7 @@ pub fn help_text() -> String {
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
          \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 2 refused with the line and the reason)\n\
          \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous, 2 not simulated)\n\
+         \x20 --autolevel MAP    print the program corrected to follow a map of the height of the stock (a file that starts with a line heightmap X0 Y0 X1 Y1 NX NY and has a row of heights per line; nothing is made unless the motion file says autolevel = on) and the report of how much each move changes on the error output, and leave (exit code 0 done, 2 refused with the reason)\n\
          \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
          \x20 --layer KIND       with --import of a board file: cut it as isolation, profile or drill (auto: what the file says)\n\
          \x20 --mirror           with --import of a board file: mirror the layer about the Y axis\n\
@@ -367,6 +371,7 @@ impl Options {
                 "--lookahead" => o.lookahead = true,
                 "--flatten" => o.flatten = true,
                 "--stock-sim" => o.stock_sim = true,
+                "--autolevel" => o.autolevel = Some(PathBuf::from(value("--autolevel")?)),
                 "--import" => o.import = true,
                 "--post" => {
                     let v = value("--post")?;
@@ -448,6 +453,7 @@ impl Options {
             (o.lookahead, "--lookahead"),
             (o.flatten, "--flatten"),
             (o.stock_sim, "--stock-sim"),
+            (o.autolevel.is_some(), "--autolevel"),
             (o.import, "--import"),
             (o.post.is_some(), "--post"),
         ] {
@@ -457,7 +463,7 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials)"
                     .to_string(),
             );
         }

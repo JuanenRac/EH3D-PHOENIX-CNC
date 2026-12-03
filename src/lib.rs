@@ -5,6 +5,7 @@
 pub use eh3d_view::{crash, scene, texts, theme};
 
 pub mod atc;
+pub mod autolevel;
 pub mod bookmarks;
 pub mod boxes;
 pub mod cli;
