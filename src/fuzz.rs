@@ -377,7 +377,7 @@ fn every_message_of_the_newer_checks_is_raised_by_some_program() {
         tools: ToolTable::parse("tool = 1 | diameter=2\ntool = 2 | diameter=8"),
         ..Tuning::default()
     };
-    let programs: [&[&str]; 14] = [
+    let programs: [&[&str]; 15] = [
         &["G81 X1 Y1 R2 F10", "G80"],
         &["G81 X1 Y1 Z-1 F10", "G80"],
         &["G81 X1 Y1 Z-1 R-3 F10", "G80"],
@@ -409,6 +409,15 @@ fn every_message_of_the_newer_checks_is_raised_by_some_program() {
             "T1 M6", "G1 F5", "G41", "G1 X10", "G1 Y0.5", "G1 X0", "G40", "M30",
         ],
         &["T7 M6", "G1 F5", "G41", "G1 X5", "G40"],
+        &[
+            "T1 M6",
+            "G1 X0 Y0 F5",
+            "G41",
+            "G1 X0.5",
+            "G1 X10",
+            "G40 G1 X10.5",
+            "M30",
+        ],
         &[
             "G10 L2 P2 X1",
             "G10 L20 P0 X0",
@@ -442,6 +451,8 @@ fn every_message_of_the_newer_checks_is_raised_by_some_program() {
         Msg::CompArcSmall,
         Msg::CompGouge,
         Msg::CompNoDiameter,
+        Msg::CompLeadIn,
+        Msg::CompLeadOut,
         Msg::WcsWrite,
         Msg::WcsWriteHere,
         Msg::WcsBadP,

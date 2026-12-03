@@ -386,8 +386,37 @@ pub fn compensated(lines: &[String], table: &ToolTable) -> Vec<Segment> {
     out
 }
 
-/// What the compensation changes in the program: the stretches that are ended wrongly, the arcs that are too tight and the moves that
-/// come out turned round.
+/// The length of a move in the plane XY.
+fn plane_len(s: &Segment) -> f64 {
+    dist((s.from.0, s.from.1), (s.to.0, s.to.1))
+}
+
+/// The first move of a stretch that goes anywhere in the plane (the one the compensation is switched on with, or the first after it): its
+/// line and its length. Nothing when the stretch has no such move or the first one is an arc (an arc is said by `CompOnNotLinear`).
+fn lead_in(path: &[Segment], span: &Span) -> Option<(usize, f64)> {
+    let s = path.iter().find(|s| {
+        s.line >= span.on_line && span.off_line.is_none_or(|o| s.line < o) && plane_len(s) > 1e-9
+    })?;
+    (!s.arc).then_some((s.line, plane_len(s)))
+}
+
+/// The move on the line of the `G40` that ends a stretch (the tool leaves the part with it): its line and its length. Nothing when the stretch is
+/// not ended by a `G40` or the line has no move in the plane (or an arc, which `CompOffNotLinear` says).
+fn lead_out(path: &[Segment], lines: &[String], span: &Span) -> Option<(usize, f64)> {
+    let o = span.off_line?;
+    let off = words(lines.get(o)?)
+        .iter()
+        .any(|&(c, v)| c == 'G' && (v * 10.0).round() as i32 == 400);
+    if !off {
+        return None;
+    }
+    let s = path.iter().find(|s| s.line == o && plane_len(s) > 1e-9)?;
+    (!s.arc).then_some((s.line, plane_len(s)))
+}
+
+/// What the compensation changes in the program: the stretches that are ended wrongly, the arcs that are too tight, the moves that
+/// come out turned round, and the moves that switch it on and off that are shorter than the radius of the tool (a controller may refuse
+/// them, or the tool cuts into the part on its way in or out).
 pub fn findings(lines: &[String], table: &ToolTable) -> Vec<Finding> {
     let mut sc = scan(lines, table);
     let path = toolpath(lines);
@@ -395,6 +424,23 @@ pub fn findings(lines: &[String], table: &ToolTable) -> Vec<Finding> {
         let Some(r) = span.radius(table) else {
             continue;
         };
+        let code = span.side.code().to_string();
+        if let Some((line, len)) = lead_in(&path, span).filter(|&(_, len)| len + 1e-9 < r) {
+            sc.findings.push(Finding {
+                line: Some(line),
+                level: Level::Warning,
+                msg: Msg::CompLeadIn,
+                args: vec![code.clone(), fmt(len), fmt(r)],
+            });
+        }
+        if let Some((line, len)) = lead_out(&path, lines, span).filter(|&(_, len)| len + 1e-9 < r) {
+            sc.findings.push(Finding {
+                line: Some(line),
+                level: Level::Warning,
+                msg: Msg::CompLeadOut,
+                args: vec![code, fmt(len), fmt(r)],
+            });
+        }
         for chain in chains(&path, span) {
             let pts: Vec<P2> = chain.iter().map(|&(p, _)| p).collect();
             let o = offset_chain(&pts, span.side == Side::Left, r);
@@ -652,6 +698,38 @@ M30",
         assert_eq!(f[0].args, ["G41", "1"]);
         // with no table there is nothing to shift by
         assert!(findings(&p, &ToolTable::default()).is_empty());
+    }
+
+    #[test]
+    fn a_move_that_switches_the_compensation_on_or_off_shorter_than_the_radius_is_said() {
+        let t = table("tool = 1 | diameter=4");
+        let p = prog("T1 M6\nG0 X0 Y0\nG1 F100\nG41\nG1 X1\nG1 X20\nG40 G1 X20.5\nM30");
+        let f = findings(&p, &t);
+        let lead: Vec<&Finding> = f
+            .iter()
+            .filter(|f| matches!(f.msg, Msg::CompLeadIn | Msg::CompLeadOut))
+            .collect();
+        assert_eq!(lead.len(), 2, "{f:?}");
+        assert_eq!(
+            (lead[0].msg, lead[0].line, lead[0].level),
+            (Msg::CompLeadIn, Some(4), Level::Warning)
+        );
+        assert_eq!(lead[0].args, ["G41", "1", "2"]);
+        assert_eq!((lead[1].msg, lead[1].line), (Msg::CompLeadOut, Some(6)));
+        assert_eq!(lead[1].args, ["G41", "0.5", "2"]);
+        assert!(lead[1].text("en").contains("on its way out"));
+        // moves as long as the radius, a first move that only plunges and a program with no table are quiet
+        let ok = prog("T1 M6\nG0 X0 Y0\nG1 F100\nG41\nG1 Z-1\nG1 X2\nG1 X20\nG40 G1 X22\nM30");
+        assert!(findings(&ok, &t).is_empty(), "{:?}", findings(&ok, &t));
+        assert!(findings(&p, &ToolTable::default()).is_empty());
+        // on the right it is the same, and the name of the code is the one of the side
+        let right = prog("T1 M6\nG0 X0 Y0\nG1 F100\nG42\nG1 X1\nG1 X20\nM30");
+        let r = findings(&right, &t);
+        let first = r
+            .iter()
+            .find(|f| f.msg == Msg::CompLeadIn)
+            .expect("lead-in");
+        assert_eq!(first.args[0], "G42");
     }
 
     #[test]
