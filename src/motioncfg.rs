@@ -13,7 +13,7 @@ use eh3d_controller::httprpc::{self, HttpConfig};
 
 /// The biggest file read and the most lines looked at.
 pub const MAX_FILE_BYTES: u64 = 16 * 1024;
-pub const MAX_LINES: usize = 256;
+pub const MAX_LINES: usize = 512;
 
 /// Where the planner and the estimate get their numbers.
 #[derive(Debug, Clone, PartialEq)]
@@ -474,6 +474,42 @@ impl Default for ArrayCfg {
     }
 }
 
+/// The simulation of the stock (`--stock-sim`): a block with a flat top at Z 0, cut by the path of the program, to see what the program takes away
+/// and where the tool meets material it should not. It is off until the file says otherwise, and every number of it is a key of the file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StockCfg {
+    /// The simulation runs (off: it only says that it is off).
+    pub enabled: bool,
+    /// The size of the block along X and Y, and its thickness below the top (Z 0), in mm.
+    pub size_x_mm: f64,
+    pub size_y_mm: f64,
+    pub thickness_mm: f64,
+    /// Where the corner of the block with the smallest X and Y is, in the coordinates of the work, in mm.
+    pub origin_x_mm: f64,
+    pub origin_y_mm: f64,
+    /// The side of a cell of the model, in mm, and the diameter of the tool when the table of tools does not know the one in use.
+    pub cell_mm: f64,
+    pub tool_mm: f64,
+    /// The most cells the model may have.
+    pub max_cells: u32,
+}
+
+impl Default for StockCfg {
+    fn default() -> Self {
+        StockCfg {
+            enabled: false,
+            size_x_mm: 100.0,
+            size_y_mm: 100.0,
+            thickness_mm: 10.0,
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            cell_mm: 1.0,
+            tool_mm: 3.0,
+            max_cells: 1_000_000,
+        }
+    }
+}
+
 /// The wizard of the rectangular pocket (`--pocket-rect`): the floor of a rectangle cleared in rings from the outside in, pass after pass down to
 /// the depth. It is off until the file says otherwise, and every number of it is a key of the file.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -588,6 +624,7 @@ pub struct MotionCfg {
     pub array: ArrayCfg,
     pub rect: RectCfg,
     pub round: RoundCfg,
+    pub stock: StockCfg,
 }
 
 pub use crate::problem::{Problem, Why};
@@ -696,7 +733,12 @@ impl MotionCfg {
         if key.starts_with("klipper.") {
             return self.klipper.set(key, v);
         }
-        let (a, r, o) = (&mut self.array, &mut self.rect, &mut self.round);
+        let (a, r, o, st) = (
+            &mut self.array,
+            &mut self.rect,
+            &mut self.round,
+            &mut self.stock,
+        );
         match key {
             "accel_x" => p.accel_mm_s2[0] = ranged(v, 1.0, 100_000.0)?,
             "accel_y" => p.accel_mm_s2[1] = ranged(v, 1.0, 100_000.0)?,
@@ -807,6 +849,15 @@ impl MotionCfg {
             "round_plunge" => o.plunge_mm_min = ranged(v, 1.0, 100_000.0)?,
             "round_rpm" => o.rpm = ranged(v, 0.0, 1_000_000.0)?,
             "round_max_ops" => o.max_ops = ranged(v, 1.0, 100_000.0)? as u32,
+            "stock_sim" => st.enabled = flag(v)?,
+            "stock_x" => st.size_x_mm = ranged(v, 0.01, 100_000.0)?,
+            "stock_y" => st.size_y_mm = ranged(v, 0.01, 100_000.0)?,
+            "stock_z" => st.thickness_mm = ranged(v, 0.01, 1000.0)?,
+            "stock_x0" => st.origin_x_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "stock_y0" => st.origin_y_mm = ranged(v, -100_000.0, 100_000.0)?,
+            "stock_cell" => st.cell_mm = ranged(v, 0.01, 1000.0)?,
+            "stock_tool" => st.tool_mm = ranged(v, 0.01, 1000.0)?,
+            "stock_max_cells" => st.max_cells = ranged(v, 1.0, 100_000_000.0)? as u32,
             _ => return Err((Why::UnknownKey, String::new())),
         }
         Ok(())
@@ -968,6 +1019,20 @@ impl MotionCfg {
             t.push_str(&format!("{k} = {v}\n"));
         }
         t.push_str(&format!("round_max_ops = {}\n", o.max_ops));
+        let st = &self.stock;
+        t.push_str(&format!("stock_sim = {}\n", f(st.enabled)));
+        for (k, v) in [
+            ("stock_x", st.size_x_mm),
+            ("stock_y", st.size_y_mm),
+            ("stock_z", st.thickness_mm),
+            ("stock_x0", st.origin_x_mm),
+            ("stock_y0", st.origin_y_mm),
+            ("stock_cell", st.cell_mm),
+            ("stock_tool", st.tool_mm),
+        ] {
+            t.push_str(&format!("{k} = {v}\n"));
+        }
+        t.push_str(&format!("stock_max_cells = {}\n", st.max_cells));
         t.push_str(&self.klipper.lines());
         t
     }
@@ -1288,6 +1353,41 @@ mod tests {
             let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
             assert_eq!(p.len(), 1, "{bad}: {p:?}");
             assert_eq!(c.array, ArrayCfg::default(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_stock_simulation_is_off_and_every_number_of_it_is_a_key_that_is_checked() {
+        let d = MotionCfg::default().stock;
+        assert!(!d.enabled, "the simulation starts off");
+        let (c, p) = MotionCfg::parse(
+            "stock_sim = on\nstock_x = 60\nstock_y = 40\nstock_z = 12\nstock_x0 = -5\nstock_y0 = 2\nstock_cell = 0.5\nstock_tool = 6\nstock_max_cells = 5000\n",
+        );
+        assert!(p.is_empty(), "{p:?}");
+        let s = c.stock;
+        assert!(s.enabled);
+        assert_eq!(
+            (s.size_x_mm, s.size_y_mm, s.thickness_mm),
+            (60.0, 40.0, 12.0)
+        );
+        assert_eq!((s.origin_x_mm, s.origin_y_mm), (-5.0, 2.0));
+        assert_eq!((s.cell_mm, s.tool_mm, s.max_cells), (0.5, 6.0, 5000));
+        assert_eq!(MotionCfg::parse(&c.to_text()).0, c);
+        // what is out of its range, or not a number, keeps the default and is named
+        for bad in [
+            "stock_x = 0",
+            "stock_y = -1",
+            "stock_z = 1001",
+            "stock_x0 = inf",
+            "stock_cell = 0",
+            "stock_tool = nan",
+            "stock_max_cells = 0",
+            "stock_max_cells = 100000001",
+            "stock_sim = maybe",
+        ] {
+            let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
+            assert_eq!(p.len(), 1, "{bad}: {p:?}");
+            assert_eq!(c.stock, StockCfg::default(), "{bad}");
         }
     }
 

@@ -368,6 +368,13 @@ pub enum Msg {
     ParamDepth,
     ParamLimit,
     ParamForeign,
+    StockOff,
+    StockNumbers,
+    StockTooBig,
+    StockRapid,
+    StockBelow,
+    StockRemoved,
+    StockNothing,
     CompOnNotLinear,
     CompOffNotLinear,
     CompStillOn,
@@ -503,7 +510,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 490] = [
+pub const ALL: [Msg; 497] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -864,6 +871,13 @@ pub const ALL: [Msg; 490] = [
     Msg::ParamDepth,
     Msg::ParamLimit,
     Msg::ParamForeign,
+    Msg::StockOff,
+    Msg::StockNumbers,
+    Msg::StockTooBig,
+    Msg::StockRapid,
+    Msg::StockBelow,
+    Msg::StockRemoved,
+    Msg::StockNothing,
     Msg::CompOnNotLinear,
     Msg::CompOffNotLinear,
     Msg::CompStillOn,
@@ -4599,6 +4613,76 @@ fn table(m: Msg) -> [&'static str; 8] {
             "第 {0} 行：{1} 以另一种控制器的方式调用子程序或宏，本工具不支持，因此不展开程序",
             "Linha {0}: {1} chama uma sub-rotina ou macro à maneira de outro controlador, que esta ferramenta não segue, por isso o programa não é expandido",
         ],
+        Msg::StockOff => [
+            "The stock simulation is off: set stock_sim = on in the motion file to run it",
+            "La simulación del material está apagada: pon stock_sim = on en el fichero de movimiento para ejecutarla",
+            "Die Rohteilsimulation ist aus: stock_sim = on in der Bewegungsdatei setzen, um sie auszuführen",
+            "La simulation de la matière est désactivée : mettez stock_sim = on dans le fichier de mouvement pour l'exécuter",
+            "La simulazione del materiale è spenta: imposta stock_sim = on nel file di movimento per eseguirla",
+            "素材シミュレーションはオフです：実行するには動作ファイルで stock_sim = on にしてください",
+            "材料模拟已关闭：请在运动文件中设置 stock_sim = on 后运行",
+            "A simulação do material está desligada: ponha stock_sim = on no ficheiro de movimento para a executar",
+        ],
+        Msg::StockNumbers => [
+            "A number of the stock simulation cannot be used (the size, the thickness, the cell and the tool must be above zero): nothing was simulated",
+            "Un número de la simulación del material no se puede usar (el tamaño, el grosor, la celda y la herramienta deben ser mayores que cero): no se simuló nada",
+            "Eine Zahl der Rohteilsimulation ist nicht verwendbar (Größe, Dicke, Zelle und Werkzeug müssen über null liegen): es wurde nichts simuliert",
+            "Un nombre de la simulation de la matière est inutilisable (la taille, l'épaisseur, la cellule et l'outil doivent être supérieurs à zéro) : rien n'a été simulé",
+            "Un numero della simulazione del materiale non è utilizzabile (dimensione, spessore, cella e utensile devono essere maggiori di zero): non è stato simulato nulla",
+            "素材シミュレーションの数値が使えません（サイズ、厚み、セル、工具は 0 より大きい必要があります）：何もシミュレーションしていません",
+            "材料模拟中的某个数值不可用（尺寸、厚度、网格和刀具必须大于零）：未进行任何模拟",
+            "Um número da simulação do material não pode ser usado (o tamanho, a espessura, a célula e a ferramenta têm de ser maiores que zero): nada foi simulado",
+        ],
+        Msg::StockTooBig => [
+            "The stock simulation would need {0} cells or steps and the limit is {1} (use a bigger stock_cell): nothing was simulated",
+            "La simulación del material necesitaría {0} celdas o pasos y el límite es {1} (usa una stock_cell mayor): no se simuló nada",
+            "Die Rohteilsimulation würde {0} Zellen oder Schritte brauchen, das Limit ist {1} (eine größere stock_cell verwenden): es wurde nichts simuliert",
+            "La simulation de la matière demanderait {0} cellules ou pas et la limite est {1} (utilisez une stock_cell plus grande) : rien n'a été simulé",
+            "La simulazione del materiale richiederebbe {0} celle o passi e il limite è {1} (usa una stock_cell più grande): non è stato simulato nulla",
+            "素材シミュレーションに {0} 個のセルまたはステップが必要で、上限は {1} です（stock_cell を大きくしてください）：何もシミュレーションしていません",
+            "材料模拟需要 {0} 个网格或步数，上限为 {1}（请增大 stock_cell）：未进行任何模拟",
+            "A simulação do material precisaria de {0} células ou passos e o limite é {1} (use uma stock_cell maior): nada foi simulado",
+        ],
+        Msg::StockRapid => [
+            "Line {0}: a rapid move goes through material at Z {1}, so the tool would run into the stock",
+            "Línea {0}: un movimiento rápido atraviesa material en Z {1}, así que la herramienta chocaría con la pieza",
+            "Zeile {0}: eine Eilgangbewegung geht bei Z {1} durch Material, das Werkzeug würde daher ins Rohteil fahren",
+            "Ligne {0} : un déplacement rapide traverse de la matière à Z {1}, l'outil heurterait donc la pièce",
+            "Riga {0}: un movimento rapido attraversa il materiale a Z {1}, quindi l'utensile urterebbe il pezzo",
+            "{0} 行目：早送りが Z {1} で材料の中を通るため、工具が素材に衝突します",
+            "第 {0} 行：快速移动在 Z {1} 处穿过材料，刀具会撞上坯料",
+            "Linha {0}: um movimento rápido atravessa material em Z {1}, por isso a ferramenta bateria na peça",
+        ],
+        Msg::StockBelow => [
+            "Line {0}: the tool goes {1} mm below the bottom of the stock",
+            "Línea {0}: la herramienta baja {1} mm por debajo del fondo de la pieza",
+            "Zeile {0}: das Werkzeug fährt {1} mm unter die Unterseite des Rohteils",
+            "Ligne {0} : l'outil descend de {1} mm sous le fond de la pièce",
+            "Riga {0}: l'utensile scende di {1} mm sotto il fondo del pezzo",
+            "{0} 行目：工具が素材の底面より {1} mm 下まで入ります",
+            "第 {0} 行：刀具低于坯料底面 {1} mm",
+            "Linha {0}: a ferramenta desce {1} mm abaixo do fundo da peça",
+        ],
+        Msg::StockRemoved => [
+            "Stock: the program takes away {0} mm³ ({1} % of the block), down to {2} mm below the top",
+            "Material: el programa quita {0} mm³ ({1} % del bloque), hasta {2} mm por debajo de la cara superior",
+            "Rohteil: das Programm trägt {0} mm³ ab ({1} % des Blocks), bis {2} mm unter der Oberseite",
+            "Matière : le programme enlève {0} mm³ ({1} % du bloc), jusqu'à {2} mm sous la face supérieure",
+            "Materiale: il programma asporta {0} mm³ ({1} % del blocco), fino a {2} mm sotto la faccia superiore",
+            "素材：プログラムは {0} mm³（ブロックの {1} %）を除去し、上面から最大 {2} mm の深さに達します",
+            "坯料：程序切除 {0} mm³（占坯料的 {1} %），最深处低于顶面 {2} mm",
+            "Material: o programa retira {0} mm³ ({1} % do bloco), até {2} mm abaixo da face superior",
+        ],
+        Msg::StockNothing => [
+            "Stock: the program takes nothing away from the block (check the size and the place of the stock, and the zero of Z)",
+            "Material: el programa no quita nada del bloque (revisa el tamaño y la posición de la pieza, y el cero de Z)",
+            "Rohteil: das Programm trägt nichts vom Block ab (Größe und Lage des Rohteils und den Z-Nullpunkt prüfen)",
+            "Matière : le programme n'enlève rien au bloc (vérifiez la taille et la position de la pièce, et le zéro de Z)",
+            "Materiale: il programma non asporta nulla dal blocco (controlla la dimensione e la posizione del pezzo, e lo zero di Z)",
+            "素材：プログラムはブロックから何も除去しません（素材のサイズと位置、Z のゼロを確認してください）",
+            "坯料：程序没有从坯料上切除任何材料（请检查坯料的尺寸和位置以及 Z 零点）",
+            "Material: o programa não retira nada do bloco (verifique o tamanho e a posição da peça, e o zero de Z)",
+        ],
         Msg::CompOnNotLinear => [
             "Line {0}: {1} is turned on by a move that is not a straight cutting move; a controller may refuse it (use G1)",
             "Línea {0}: {1} se activa con un movimiento que no es un corte recto; un controlador puede rechazarlo (usa G1)",
@@ -5962,7 +6046,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 490);
+        assert_eq!(seen.len(), 497);
     }
 
     #[test]
