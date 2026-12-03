@@ -13,7 +13,7 @@ use eh3d_controller::httprpc::{self, HttpConfig};
 
 /// The biggest file read and the most lines looked at.
 pub const MAX_FILE_BYTES: u64 = 16 * 1024;
-pub const MAX_LINES: usize = 256;
+pub const MAX_LINES: usize = 512;
 
 /// Where the planner and the estimate get their numbers.
 #[derive(Debug, Clone, PartialEq)]
