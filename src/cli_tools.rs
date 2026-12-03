@@ -68,8 +68,12 @@ pub fn read_lines(path: &Path) -> Result<Vec<String>, String> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(format!("{} is too big", path.display()));
     }
-    let text: String = bytes.iter().map(|&b| b as char).collect();
-    Ok(text.lines().map(str::to_string).collect())
+    crate::gcode::program_lines(&bytes).map_err(|code| {
+        format!(
+            "{}: not read ({code}: the file is text in UTF-16)",
+            path.display()
+        )
+    })
 }
 
 fn texts(findings: &[Finding], lang: &str) -> String {

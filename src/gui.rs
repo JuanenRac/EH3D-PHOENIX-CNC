@@ -557,8 +557,15 @@ impl App {
             return self.load_project(path);
         }
         match std::fs::read(path) {
+            Ok(bytes) if crate::gcode::program_lines(&bytes).is_err() => {
+                let why = format!("{}: not read (the file is text in UTF-16)", path.display());
+                let said = self.t(Text::McOpenFailed).replacen("{}", &why, 1);
+                self.session.log.push(said);
+                false
+            }
             Ok(bytes) => {
-                let text: String = bytes.iter().map(|&b| b as char).collect();
+                // the mark of a UTF-8 file is not part of the first line
+                let text = crate::gcode::lines_of_bytes(&bytes).join("\n");
                 self.session.load(&text);
                 self.bookmarks.clear();
                 self.focus_line = None;

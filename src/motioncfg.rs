@@ -610,6 +610,8 @@ impl MotionCfg {
         let mut c = MotionCfg::default();
         let mut problems = Vec::new();
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        // the mark of a UTF-8 file is not part of the first line
+        let text = text.trim_start_matches('\u{feff}');
         for (i, raw) in text.lines().take(MAX_LINES).enumerate() {
             let line = raw.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with(';') {

@@ -154,8 +154,7 @@ impl Cache {
         self.misses += 1;
         let bytes = std::fs::read(file).ok()?;
         // every byte is a character, as the program reads a file
-        let text: String = bytes.iter().map(|&b| b as char).collect();
-        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        let lines = crate::gcode::lines_of_bytes(&bytes);
         let extras = Extras::of(&lines).with_accel(accel_mm_s2);
         let seconds = Timeline::build_with(&toolpath(&lines), r, &extras, change_s).total_s;
         if self.files.len() >= self.max_files && !self.files.contains_key(file) {

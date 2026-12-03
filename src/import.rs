@@ -47,7 +47,7 @@ impl Format {
             return Some(Format::Svg);
         }
         let start = String::from_utf8_lossy(&head[..head.len().min(256)]).to_string();
-        let t = start.trim_start();
+        let t = start.trim_start_matches('\u{feff}').trim_start();
         if t.starts_with("<?xml") || t.starts_with("<svg") {
             Some(Format::Svg)
         } else if t.starts_with("0\nSECTION") || t.starts_with("0\r\nSECTION") {
@@ -126,10 +126,12 @@ pub fn read(format: Format, bytes: &[u8], cfg: &ImportCfg) -> Result<Drawing, Fa
         return Err(Fail::TooBig);
     }
     let text = String::from_utf8_lossy(bytes);
+    // the mark of a UTF-8 file is not part of the first line
+    let text = text.trim_start_matches('\u{feff}');
     match format {
-        Format::Hpgl => read_hpgl(&text, cfg),
-        Format::Dxf => read_dxf(&text, cfg),
-        Format::Svg => read_svg(&text, cfg),
+        Format::Hpgl => read_hpgl(text, cfg),
+        Format::Dxf => read_dxf(text, cfg),
+        Format::Svg => read_svg(text, cfg),
     }
 }
 
