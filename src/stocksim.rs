@@ -1,16 +1,16 @@
 //! A simulation of the stock: a block with a flat top at Z 0 is cut, cell by cell, by the path of the program, to tell what the program takes away and
 //! where the tool meets material it should not. The block is a grid of heights (a model of a flat top, so what is under an overhang is not kept); the tool
 //! is a flat end mill whose diameter is the one of the table of tools for the tool in the spindle (or `stock_tool` when the table does not know it); an arc
-//! counts as its chord. It reports a rapid move that goes through material, a tool that goes below the bottom of the block, and the volume taken away. The
+//! is followed along its curve (and counts as its chord only when its curve cannot be worked out). It reports a rapid move that goes through material, a tool that goes below the bottom of the block, and the volume taken away. The
 //! simulation is off until the motion file says `stock_sim = on`, it only reads the path, and it moves nothing. It was never compared with a real cut.
 
 use crate::atc::changes_of;
-use crate::gcode::Segment;
+use crate::gcode::{Point, Segment};
 use crate::motioncfg::StockCfg;
 use crate::progcheck::{Finding, Level};
 use crate::tools::ToolTable;
 use crate::words::{say, Msg};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The most steps of the tool the simulation takes along the path (a step is half a cell long).
 pub const MAX_STEPS: u64 = 600_000;
@@ -103,6 +103,39 @@ fn diameter_at(changes: &[(usize, u32)], table: &ToolTable, line: usize, default
         .unwrap_or(default)
 }
 
+/// The path with each arc cut into straight pieces that follow its curve, none leaving it by more than `tolerance_mm`, so that the tool is carried along
+/// the arc and not across its chord. An arc whose curve cannot be worked out, or whose curve does not start and end where the move does (the program
+/// changed its position in a way the curve did not follow), stays as its chord. The pieces carry the line, the feed and the kind of move of the arc.
+pub fn follow_arcs(path: &[Segment], lines: &[String], tolerance_mm: f64) -> Vec<Segment> {
+    if !path.iter().any(|s| s.arc) {
+        return path.to_vec();
+    }
+    let curves: HashMap<usize, Vec<Point>> = crate::gcode::arc_curves_within(lines, tolerance_mm)
+        .into_iter()
+        .collect();
+    let near = |a: Point, b: Point| {
+        (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6 && (a.2 - b.2).abs() < 1e-6
+    };
+    let mut out: Vec<Segment> = Vec::with_capacity(path.len());
+    for s in path {
+        let curve = curves.get(&s.line).filter(|pts| {
+            s.arc && pts.len() >= 2 && near(pts[0], s.from) && near(pts[pts.len() - 1], s.to)
+        });
+        match curve {
+            Some(pts) => out.extend(pts.windows(2).map(|w| Segment {
+                from: w[0],
+                to: w[1],
+                rapid: s.rapid,
+                line: s.line,
+                feed: s.feed,
+                arc: false,
+            })),
+            None => out.push(*s),
+        }
+    }
+    out
+}
+
 /// How many steps a move is taken in; nothing for a move with a number that is not finite.
 fn steps_of(s: &Segment, step_len: f64) -> Option<u64> {
     let d = [s.to.0 - s.from.0, s.to.1 - s.from.1, s.to.2 - s.from.2];
@@ -142,6 +175,9 @@ pub fn simulate(
     let (nx, ny) = (fx as usize, fy as usize);
     let cell = c.cell_mm;
     let step_len = cell * 0.5;
+    // an arc is followed along its curve, in pieces that leave it by less than a quarter of a cell
+    let followed = follow_arcs(path, lines, cell * 0.25);
+    let path = followed.as_slice();
     let mut total: u64 = 0;
     for s in path {
         total = total.saturating_add(steps_of(s, step_len).unwrap_or(0));
@@ -449,5 +485,38 @@ mod tests {
                 assert!(!f.text(lang).contains('{'), "{lang}: {}", f.text(lang));
             }
         }
+    }
+
+    #[test]
+    fn an_arc_is_followed_along_its_curve_and_not_across_its_chord() {
+        // three quarters of a circle of radius 5 about (10, 10), from the bottom round the left to the right: its chord is a diagonal of 7 mm
+        let text = "G0 Z5\nG0 X10 Y5\nG1 Z-1 F100\nG2 X15 Y10 I0 J5 F100\nG0 Z5";
+        let r = run(text, &cfg()).unwrap();
+        // the ring between the radii 4 and 6 is about 63 mm2 of cells, 1 mm deep, and three quarters of it are 47 (the chord would take about 16)
+        assert!(
+            r.removed_mm3 > 38.0 && r.removed_mm3 < 62.0,
+            "{}",
+            r.removed_mm3
+        );
+        let lines = prog(text);
+        let path = toolpath(&lines);
+        let arc = path.iter().position(|s| s.arc).expect("an arc");
+        let followed = follow_arcs(&path, &lines, 0.25);
+        assert!(followed.len() > path.len() + 4, "{}", followed.len());
+        assert!(followed.iter().all(|s| !s.arc));
+        // the pieces start and end where the arc does and join each other, with the line and the kind of move of the arc
+        let ring: Vec<&Segment> = followed.iter().filter(|s| s.line == 3).collect();
+        assert!(ring.iter().all(|s| !s.rapid));
+        assert_eq!(ring[0].from, path[arc].from);
+        assert_eq!(ring[ring.len() - 1].to, path[arc].to);
+        for w in ring.windows(2) {
+            assert_eq!(w[0].to, w[1].from);
+        }
+        // a path with no arc is left alone, and so is an arc whose curve does not start where the move does
+        let straight = toolpath(&prog("G1 X5 F100\nG1 Y5"));
+        assert_eq!(follow_arcs(&straight, &[], 0.25), straight);
+        let mut moved = path.clone();
+        moved[arc].from.0 += 1.0;
+        assert_eq!(follow_arcs(&moved, &lines, 0.25), moved);
     }
 }
