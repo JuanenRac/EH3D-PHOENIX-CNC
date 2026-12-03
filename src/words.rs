@@ -360,6 +360,14 @@ pub enum Msg {
     CycleUnsupported,
     CycleOpen,
     CycleHoles,
+    ParamUnset,
+    ParamSyntax,
+    ParamMath,
+    ParamBlock,
+    ParamNoSub,
+    ParamDepth,
+    ParamLimit,
+    ParamForeign,
     CompOnNotLinear,
     CompOffNotLinear,
     CompStillOn,
@@ -495,7 +503,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 482] = [
+pub const ALL: [Msg; 490] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -848,6 +856,14 @@ pub const ALL: [Msg; 482] = [
     Msg::CycleUnsupported,
     Msg::CycleOpen,
     Msg::CycleHoles,
+    Msg::ParamUnset,
+    Msg::ParamSyntax,
+    Msg::ParamMath,
+    Msg::ParamBlock,
+    Msg::ParamNoSub,
+    Msg::ParamDepth,
+    Msg::ParamLimit,
+    Msg::ParamForeign,
     Msg::CompOnNotLinear,
     Msg::CompOffNotLinear,
     Msg::CompStillOn,
@@ -4503,6 +4519,86 @@ fn table(m: Msg) -> [&'static str; 8] {
             "固定循环：{0} 个孔展开为路径中的 {1} 次移动",
             "Ciclos fixos: {0} furos calculados em {1} movimentos do caminho",
         ],
+        Msg::ParamUnset => [
+            "Line {0}: the parameter {1} is read before it has a value, so the program is not flattened",
+            "Línea {0}: el parámetro {1} se lee antes de tener un valor, así que el programa no se aplana",
+            "Zeile {0}: der Parameter {1} wird gelesen, bevor er einen Wert hat, das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : le paramètre {1} est lu avant d'avoir une valeur, le programme n'est donc pas développé",
+            "Riga {0}: il parametro {1} viene letto prima di avere un valore, quindi il programma non viene espanso",
+            "{0} 行目：パラメータ {1} が値を持つ前に読み込まれるため、プログラムは展開されません",
+            "第 {0} 行：参数 {1} 在有值之前被读取，因此不展开程序",
+            "Linha {0}: o parâmetro {1} é lido antes de ter um valor, por isso o programa não é expandido",
+        ],
+        Msg::ParamSyntax => [
+            "Line {0}: this cannot be read as a parameter, an expression or a control word ({1}), so the program is not flattened",
+            "Línea {0}: esto no se puede leer como parámetro, expresión o palabra de control ({1}), así que el programa no se aplana",
+            "Zeile {0}: das lässt sich nicht als Parameter, Ausdruck oder Steuerwort lesen ({1}), das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : ceci ne peut pas être lu comme un paramètre, une expression ou un mot de contrôle ({1}), le programme n'est donc pas développé",
+            "Riga {0}: questo non si può leggere come parametro, espressione o parola di controllo ({1}), quindi il programma non viene espanso",
+            "{0} 行目：パラメータ、式、制御語として読めません（{1}）。プログラムは展開されません",
+            "第 {0} 行：无法将其读作参数、表达式或控制字（{1}），因此不展开程序",
+            "Linha {0}: isto não pode ser lido como parâmetro, expressão ou palavra de controlo ({1}), por isso o programa não é expandido",
+        ],
+        Msg::ParamMath => [
+            "Line {0}: the expression gives no number at {1} (a division by zero, a value out of the range of a function or one too large), so the program is not flattened",
+            "Línea {0}: la expresión no da un número en {1} (una división por cero, un valor fuera del rango de una función o uno demasiado grande), así que el programa no se aplana",
+            "Zeile {0}: der Ausdruck ergibt bei {1} keine Zahl (eine Division durch null, ein Wert außerhalb des Bereichs einer Funktion oder ein zu großer), das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : l'expression ne donne pas de nombre en {1} (une division par zéro, une valeur hors du domaine d'une fonction ou trop grande), le programme n'est donc pas développé",
+            "Riga {0}: l'espressione non dà un numero in {1} (una divisione per zero, un valore fuori dal campo di una funzione o troppo grande), quindi il programma non viene espanso",
+            "{0} 行目：式が {1} で数値になりません（ゼロ除算、関数の定義域外の値、または大きすぎる値）。プログラムは展開されません",
+            "第 {0} 行：表达式在 {1} 处得不到数值（除以零、超出函数定义域的值或过大的值），因此不展开程序",
+            "Linha {0}: a expressão não dá um número em {1} (uma divisão por zero, um valor fora do domínio de uma função ou demasiado grande), por isso o programa não é expandido",
+        ],
+        Msg::ParamBlock => [
+            "Line {0}: {1} has no matching end, or does not belong here, so the program is not flattened",
+            "Línea {0}: {1} no tiene su cierre, o no corresponde aquí, así que el programa no se aplana",
+            "Zeile {0}: {1} hat kein passendes Ende oder gehört nicht hierher, das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : {1} n'a pas de fin correspondante ou n'a pas sa place ici, le programme n'est donc pas développé",
+            "Riga {0}: {1} non ha la sua chiusura o non va qui, quindi il programma non viene espanso",
+            "{0} 行目：{1} に対応する終わりがないか、ここに置けないため、プログラムは展開されません",
+            "第 {0} 行：{1} 没有匹配的结束，或不应出现在此处，因此不展开程序",
+            "Linha {0}: {1} não tem o fecho correspondente, ou não pertence aqui, por isso o programa não é expandido",
+        ],
+        Msg::ParamNoSub => [
+            "Line {0}: the subroutine {1} is not defined, so the program is not flattened",
+            "Línea {0}: la subrutina {1} no está definida, así que el programa no se aplana",
+            "Zeile {0}: das Unterprogramm {1} ist nicht definiert, das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : le sous-programme {1} n'est pas défini, le programme n'est donc pas développé",
+            "Riga {0}: la subroutine {1} non è definita, quindi il programma non viene espanso",
+            "{0} 行目：サブルーチン {1} が定義されていないため、プログラムは展開されません",
+            "第 {0} 行：子程序 {1} 未定义，因此不展开程序",
+            "Linha {0}: a sub-rotina {1} não está definida, por isso o programa não é expandido",
+        ],
+        Msg::ParamDepth => [
+            "Line {0}: the subroutines call each other more than {1} levels deep, so the program is not flattened",
+            "Línea {0}: las subrutinas se llaman entre sí a más de {1} niveles, así que el programa no se aplana",
+            "Zeile {0}: die Unterprogramme rufen sich mehr als {1} Ebenen tief auf, das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : les sous-programmes s'appellent sur plus de {1} niveaux, le programme n'est donc pas développé",
+            "Riga {0}: le subroutine si chiamano a più di {1} livelli, quindi il programma non viene espanso",
+            "{0} 行目：サブルーチンの呼び出しが {1} 階層を超えるため、プログラムは展開されません",
+            "第 {0} 行：子程序相互调用超过 {1} 层，因此不展开程序",
+            "Linha {0}: as sub-rotinas chamam-se umas às outras a mais de {1} níveis, por isso o programa não é expandido",
+        ],
+        Msg::ParamLimit => [
+            "Line {0}: the program would pass {1} lines or {2} steps (a loop that never ends?), so it is not flattened",
+            "Línea {0}: el programa pasaría de {1} líneas o {2} pasos (¿un bucle que no termina?), así que no se aplana",
+            "Zeile {0}: das Programm würde {1} Zeilen oder {2} Schritte überschreiten (eine Schleife ohne Ende?), es wird daher nicht aufgelöst",
+            "Ligne {0} : le programme dépasserait {1} lignes ou {2} pas (une boucle sans fin ?), il n'est donc pas développé",
+            "Riga {0}: il programma supererebbe {1} righe o {2} passi (un ciclo che non finisce?), quindi non viene espanso",
+            "{0} 行目：プログラムが {1} 行または {2} ステップを超えます（終わらないループ？）。展開されません",
+            "第 {0} 行：程序将超过 {1} 行或 {2} 步（循环不会结束？），因此不展开",
+            "Linha {0}: o programa passaria de {1} linhas ou {2} passos (um ciclo que não termina?), por isso não é expandido",
+        ],
+        Msg::ParamForeign => [
+            "Line {0}: {1} calls a subroutine or macro in the way of another controller, which this tool does not follow, so the program is not flattened",
+            "Línea {0}: {1} llama a una subrutina o macro a la manera de otro controlador, que esta herramienta no sigue, así que el programa no se aplana",
+            "Zeile {0}: {1} ruft ein Unterprogramm oder ein Makro nach Art einer anderen Steuerung auf, dem dieses Werkzeug nicht folgt, das Programm wird daher nicht aufgelöst",
+            "Ligne {0} : {1} appelle un sous-programme ou une macro à la manière d'un autre contrôleur, que cet outil ne suit pas, le programme n'est donc pas développé",
+            "Riga {0}: {1} richiama una subroutine o una macro alla maniera di un altro controller, che questo strumento non segue, quindi il programma non viene espanso",
+            "{0} 行目：{1} は他のコントローラ方式のサブルーチンまたはマクロを呼び出しますが、このツールは対応しないため、プログラムは展開されません",
+            "第 {0} 行：{1} 以另一种控制器的方式调用子程序或宏，本工具不支持，因此不展开程序",
+            "Linha {0}: {1} chama uma sub-rotina ou macro à maneira de outro controlador, que esta ferramenta não segue, por isso o programa não é expandido",
+        ],
         Msg::CompOnNotLinear => [
             "Line {0}: {1} is turned on by a move that is not a straight cutting move; a controller may refuse it (use G1)",
             "Línea {0}: {1} se activa con un movimiento que no es un corte recto; un controlador puede rechazarlo (usa G1)",
@@ -5866,7 +5962,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 482);
+        assert_eq!(seen.len(), 490);
     }
 
     #[test]

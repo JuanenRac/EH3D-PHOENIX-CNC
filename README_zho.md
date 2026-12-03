@@ -277,6 +277,7 @@ EH3D-PHOENIX-CNC/
 │   ├── motioncfg.rs                             运动文件：规划器、守卫、导入器、对刀仪和 Klipper 链路的数值
 │   ├── panels.rs                                窗口的面板、工作区和菜单数据
 │   ├── paneltext.rs                             新面板和菜单项的八种语言文字
+│   ├── params.rs                                把参数、表达式、子程序和循环展开为普通行
 │   ├── workflow.rs                              面板的判断：有无前瞻的时间、图纸导入、对刀仪规则
 │   ├── notes.rs                                 导入器和规划器工具的文字，八种语言
 │   ├── problem.rs                               运动文件或后处理文件某一行的问题，八种语言

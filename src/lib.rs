@@ -47,6 +47,7 @@ pub mod notes;
 pub mod offsets;
 pub mod panels;
 pub mod paneltext;
+pub mod params;
 pub mod pcb;
 pub mod plan;
 pub mod pockets;

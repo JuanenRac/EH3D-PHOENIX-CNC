@@ -277,6 +277,7 @@ EH3D-PHOENIX-CNC/
 │   ├── motioncfg.rs                             il file di movimento: pianificatore, guardia, importatori, sensore e collegamento Klipper
 │   ├── panels.rs                                pannelli, aree di lavoro e menu della finestra come dati
 │   ├── paneltext.rs                             le parole dei nuovi pannelli e voci di menu in otto lingue
+│   ├── params.rs                                parametri, espressioni, subroutine e cicli espansi in righe semplici
 │   ├── workflow.rs                              ciò che decidono i pannelli: tempo con/senza anticipo, importazione, regole del sensore
 │   ├── notes.rs                                 testi degli importatori e dello strumento del pianificatore in otto lingue
 │   ├── problem.rs                               cosa non va in una riga di un file di movimento o di post, in otto lingue

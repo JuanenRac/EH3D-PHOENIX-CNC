@@ -277,6 +277,7 @@ EH3D-PHOENIX-CNC/
 │   ├── motioncfg.rs                             die Bewegungsdatei: Planer, Wächter, Importer, Werkzeugsensor und Klipper-Verbindung
 │   ├── panels.rs                                Panels, Arbeitsbereiche und Menüs des Fensters als Daten
 │   ├── paneltext.rs                             die Wörter der neuen Panels und Menüeinträge in acht Sprachen
+│   ├── params.rs                                Parameter, Ausdrücke, Unterprogramme und Schleifen zu einfachen Zeilen aufgelöst
 │   ├── workflow.rs                              was die Panels entscheiden: Zeit mit/ohne Vorausschau, Zeichnungsimport, Sensorregeln
 │   ├── notes.rs                                 Texte der Importer und des Planerwerkzeugs in acht Sprachen
 │   ├── problem.rs                               was an einer Zeile einer Bewegungs- oder Postdatei falsch ist, in acht Sprachen

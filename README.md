@@ -277,6 +277,7 @@ EH3D-PHOENIX-CNC/
 │   ├── motioncfg.rs                             the motion file: planner, guard, importers, tool setter and Klipper link values
 │   ├── panels.rs                                the panels, workspaces and menus of the window as data
 │   ├── paneltext.rs                             the words of the new panels and menu entries in eight languages
+│   ├── params.rs                                parameters, expressions, subroutines and loops worked out into plain lines
 │   ├── workflow.rs                              what the panels decide: time with and without look-ahead, drawing import, setter rules
 │   ├── notes.rs                                 words of the importers and the planner tool in eight languages
 │   ├── problem.rs                               what is wrong with a line of a motion or post file, said in eight languages

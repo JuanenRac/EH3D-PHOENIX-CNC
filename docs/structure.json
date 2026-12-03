@@ -983,6 +983,19 @@
           }
         },
         {
+          "name": "params.rs",
+          "desc": {
+            "en": "parameters, expressions, subroutines and loops worked out into plain lines",
+            "es": "parámetros, expresiones, subrutinas y bucles resueltos en líneas simples",
+            "de": "Parameter, Ausdrücke, Unterprogramme und Schleifen zu einfachen Zeilen aufgelöst",
+            "fr": "paramètres, expressions, sous-programmes et boucles développés en lignes simples",
+            "it": "parametri, espressioni, subroutine e cicli espansi in righe semplici",
+            "ja": "パラメータ・式・サブルーチン・ループを単純な行に展開",
+            "zh": "把参数、表达式、子程序和循环展开为普通行",
+            "pt": "parâmetros, expressões, sub-rotinas e ciclos expandidos em linhas simples"
+          }
+        },
+        {
           "name": "workflow.rs",
           "desc": {
             "en": "what the panels decide: time with and without look-ahead, drawing import, setter rules",

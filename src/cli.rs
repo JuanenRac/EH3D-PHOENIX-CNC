@@ -99,6 +99,8 @@ pub struct Options {
     pub pocket_round: bool,
     /// Prints the time of the program with the look-ahead of the planner and leaves (`--lookahead`, with the file).
     pub lookahead: bool,
+    /// Prints the program with its parameters, expressions, subroutines and loops worked out into plain lines, and leaves (`--flatten`, with the file).
+    pub flatten: bool,
     /// The file is a drawing (HPGL, DXF or SVG) to turn into a program that is printed, and leaves (`--import`, with the file).
     pub import: bool,
     /// The post-processor (its name beside the settings, or the path of its file) the program printed by `--import`, or the program of the
@@ -183,6 +185,7 @@ pub fn help_text() -> String {
          \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave\n\
          \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave\n\
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
+         \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 2 refused with the line and the reason)\n\
          \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
          \x20 --layer KIND       with --import of a board file: cut it as isolation, profile or drill (auto: what the file says)\n\
          \x20 --mirror           with --import of a board file: mirror the layer about the Y axis\n\
@@ -359,6 +362,7 @@ impl Options {
                     });
                 }
                 "--lookahead" => o.lookahead = true,
+                "--flatten" => o.flatten = true,
                 "--import" => o.import = true,
                 "--post" => {
                     let v = value("--post")?;
@@ -438,6 +442,7 @@ impl Options {
             (o.life, "--life"),
             (o.restart.is_some(), "--restart"),
             (o.lookahead, "--lookahead"),
+            (o.flatten, "--flatten"),
             (o.import, "--import"),
             (o.post.is_some(), "--post"),
         ] {
@@ -447,7 +452,7 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials)"
                     .to_string(),
             );
         }
