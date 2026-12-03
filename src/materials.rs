@@ -215,13 +215,19 @@ pub fn library_path(settings: &Path) -> PathBuf {
 
 /// The library to use: the file of the operator when there is one (empty if it cannot be read or is too big), or the one shipped.
 pub fn load(settings: &Path) -> Vec<Material> {
+    read(settings).unwrap_or_default()
+}
+
+/// As [`load`], with the code of the refusal (`gcode::config_text`: `utf16` for a file in UTF-16, `nul` for one with a zero byte) instead of an empty library.
+pub fn read(settings: &Path) -> Result<Vec<Material>, &'static str> {
     let path = library_path(settings);
     match std::fs::metadata(&path) {
-        Err(_) => parse_library(SHIPPED),
-        Ok(m) if m.len() > MAX_FILE_BYTES => Vec::new(),
-        Ok(_) => std::fs::read_to_string(&path)
-            .map(|t| parse_library(&t))
-            .unwrap_or_default(),
+        Err(_) => Ok(parse_library(SHIPPED)),
+        Ok(m) if m.len() > MAX_FILE_BYTES => Ok(Vec::new()),
+        Ok(_) => match std::fs::read(&path) {
+            Ok(bytes) => crate::gcode::config_text(&bytes).map(|t| parse_library(&t)),
+            Err(_) => Ok(Vec::new()),
+        },
     }
 }
 

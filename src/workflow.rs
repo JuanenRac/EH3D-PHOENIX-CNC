@@ -249,7 +249,9 @@ pub fn write_tool_length(
         std::io::ErrorKind::NotFound => WriteError::NoTable,
         _ => WriteError::Other(format!("{}: {e}", path.display())),
     })?;
-    let text = String::from_utf8_lossy(&bytes).to_string();
+    // a table in UTF-16 is refused, never rewritten from a lossy reading of its bytes
+    let text = crate::gcode::config_text(&bytes)
+        .map_err(|code| WriteError::Other(crate::problem::refusal(&path, code, "en")))?;
     if crate::tools::ToolTable::parse(&text).find(number).is_none() {
         return Err(WriteError::NoTool);
     }

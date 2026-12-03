@@ -430,6 +430,47 @@ pub fn program_lines(bytes: &[u8]) -> Result<Vec<String>, &'static str> {
     Ok(lines_of_bytes(bytes))
 }
 
+/// The code of the refusal of a file of settings that holds a zero byte and is not text in UTF-16 (a binary file, or one cut in the middle).
+pub const REFUSED_NUL: &str = "nul";
+
+/// Whether the bytes are text in UTF-16: they start with the byte order mark of either order, or (with no mark) the head of the file is made of
+/// pairs of bytes where the same one of the two is zero, as the letters of a Latin text are.
+fn looks_utf16(bytes: &[u8]) -> bool {
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return true;
+    }
+    let head = &bytes[..bytes.len().min(64)];
+    let pairs = head.len() / 2;
+    if pairs < 2 {
+        return false;
+    }
+    let (mut low, mut high) = (0usize, 0usize);
+    for at in 0..pairs {
+        let (first, second) = (head[2 * at], head[2 * at + 1]);
+        if second == 0 && first != 0 {
+            low += 1;
+        }
+        if first == 0 && second != 0 {
+            high += 1;
+        }
+    }
+    low * 4 >= pairs * 3 || high * 4 >= pairs * 3
+}
+
+/// The text of a file of settings, tools, rack, post-processor, macros or motion: UTF-8 with the mark at the start taken off. A file in UTF-16 (by its
+/// byte order mark or by the zero bytes between its letters) is refused with [`REFUSED_UTF16`], and one with any other zero byte with [`REFUSED_NUL`], so
+/// neither is read as an empty file. An empty file is empty text: the values of the program stay as they are.
+pub fn config_text(bytes: &[u8]) -> Result<String, &'static str> {
+    if looks_utf16(bytes) {
+        return Err(REFUSED_UTF16);
+    }
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    if body.contains(&0) {
+        return Err(REFUSED_NUL);
+    }
+    Ok(String::from_utf8_lossy(body).into_owned())
+}
+
 /// A program seen before it is opened: its path and how big it is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preview {

@@ -78,11 +78,28 @@ fn print_macros_check(o: &Options) -> i32 {
             return 2;
         }
     };
-    let file = std::fs::read_to_string(settings::settings_path()).unwrap_or_default();
-    let s = settings::Settings::parse(&file);
+    let s = match settings::Settings::read(&settings::settings_path()) {
+        Ok(s) => s,
+        Err(code) => {
+            eprintln!(
+                "phoenix-cnc: {}",
+                eh3d_phoenix_cnc::problem::refusal(&settings::settings_path(), code, "en")
+            );
+            return 2;
+        }
+    };
     let lang = o.lang.unwrap_or(s.lang).code();
-    let (text, problems) =
-        macrocheck::validate_text(&String::from_utf8_lossy(&bytes), &s.tuning, lang);
+    let text = match eh3d_phoenix_cnc::gcode::config_text(&bytes) {
+        Ok(text) => text,
+        Err(code) => {
+            eprintln!(
+                "phoenix-cnc: {}",
+                eh3d_phoenix_cnc::problem::refusal(path, code, lang)
+            );
+            return 2;
+        }
+    };
+    let (text, problems) = macrocheck::validate_text(&text, &s.tuning, lang);
     print!("{text}");
     i32::from(problems > 0)
 }
@@ -116,8 +133,16 @@ fn print_report(o: &Options) -> i32 {
             return 2;
         }
     };
-    let file = std::fs::read_to_string(settings::settings_path()).unwrap_or_default();
-    let mut s = settings::Settings::parse(&file);
+    let mut s = match settings::Settings::read(&settings::settings_path()) {
+        Ok(s) => s,
+        Err(code) => {
+            eprintln!(
+                "phoenix-cnc: {}",
+                eh3d_phoenix_cnc::problem::refusal(&settings::settings_path(), code, "en")
+            );
+            return 2;
+        }
+    };
     if let Some(name) = o.profile.as_ref() {
         if !s.use_profile(name) {
             eprintln!("phoenix-cnc: no machine profile is named '{name}'");

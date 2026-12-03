@@ -315,7 +315,10 @@ pub fn read(path: &Path) -> Option<(Post, Vec<Problem>)> {
         return None;
     }
     let b = std::fs::read(path).ok()?;
-    Some(Post::parse(&String::from_utf8_lossy(&b)))
+    match crate::gcode::config_text(&b) {
+        Ok(text) => Some(Post::parse(&text)),
+        Err(code) => Some((Post::default(), vec![crate::problem::refused(code)])),
+    }
 }
 
 #[cfg(test)]

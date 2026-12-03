@@ -359,7 +359,19 @@ impl Profile {
             return Err(unreadable());
         }
         let bytes = std::fs::read(path).map_err(|_| unreadable())?;
-        Profile::from_text(&String::from_utf8_lossy(&bytes), default_name)
+        match crate::gcode::config_text(&bytes) {
+            Ok(text) => Profile::from_text(&text, default_name),
+            Err(code) => Err(vec![Finding {
+                line: None,
+                level: Level::Danger,
+                msg: if code == crate::gcode::REFUSED_UTF16 {
+                    Msg::FmtProfileUtf16
+                } else {
+                    Msg::FmtProfileUnreadable
+                },
+                args: vec![path.display().to_string()],
+            }]),
+        }
     }
 }
 

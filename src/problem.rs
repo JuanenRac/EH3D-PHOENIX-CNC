@@ -33,10 +33,12 @@ pub enum Why {
     SecretRefused,
     /// A script of G-code would be cut off before the controller gives up on it.
     WaitShorter,
+    /// The file is text in UTF-16: it is refused (code `utf16`) and not read as an empty one.
+    Utf16,
 }
 
 impl Why {
-    pub const ALL: [Why; 16] = [
+    pub const ALL: [Why; 17] = [
         Why::NotKeyValue,
         Why::UnknownKey,
         Why::NotANumber,
@@ -53,6 +55,7 @@ impl Why {
         Why::HostRefused,
         Why::SecretRefused,
         Why::WaitShorter,
+        Why::Utf16,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
@@ -217,9 +220,43 @@ impl Why {
                 "klipper.response_wait_ms 短于 klipper.busy_limit_s：运动会被中途切断",
                 "klipper.response_wait_ms é mais curto do que klipper.busy_limit_s: um movimento seria cortado",
             ],
+            Why::Utf16 => [
+                "the file is text in UTF-16 (utf16) and was not read: save it as UTF-8",
+                "el archivo es texto en UTF-16 (utf16) y no se ha leído: guárdelo como UTF-8",
+                "die Datei ist Text in UTF-16 (utf16) und wurde nicht gelesen: speichern Sie sie als UTF-8",
+                "le fichier est du texte en UTF-16 (utf16) et n'a pas été lu : enregistrez-le en UTF-8",
+                "il file è testo in UTF-16 (utf16) e non è stato letto: salvarlo come UTF-8",
+                "ファイルは UTF-16 のテキスト (utf16) のため読み込まれませんでした。UTF-8 で保存してください",
+                "该文件是 UTF-16 文本 (utf16)，未读取：请另存为 UTF-8",
+                "o ficheiro é texto em UTF-16 (utf16) e não foi lido: guarde-o como UTF-8",
+            ],
         };
         row[column(lang)]
     }
+}
+
+/// The fault of a file that was not read, said in the language with its path: `path: the file is text in UTF-16 (utf16) and was not read: ...`. The code is the
+/// one of `gcode::config_text`: `utf16` has its own words, any other one is the file that cannot be read, with the code after it.
+pub fn refusal(path: &std::path::Path, code: &str, lang: &str) -> String {
+    if code == crate::gcode::REFUSED_UTF16 {
+        format!("{}: {}", path.display(), Why::Utf16.text(lang))
+    } else {
+        format!(
+            "{}: {} ({code})",
+            path.display(),
+            Why::Unreadable.text(lang)
+        )
+    }
+}
+
+/// The problem of the whole file for the code of `gcode::config_text`.
+pub fn refused(code: &str) -> Problem {
+    let why = if code == crate::gcode::REFUSED_UTF16 {
+        Why::Utf16
+    } else {
+        Why::Unreadable
+    };
+    Problem::new(0, why, "")
 }
 
 /// A line of a text file of the motion layer that could not be used: its number (from 1; 0 for the whole file), what is wrong, and a detail.
@@ -278,6 +315,21 @@ mod tests {
             Problem::new(0, Why::TooBig, "").text("es"),
             "0: el archivo es demasiado grande"
         );
+    }
+
+    #[test]
+    fn a_file_that_was_not_read_says_its_code_and_a_zero_byte_is_a_file_that_cannot_be_read() {
+        let utf16 = refused(crate::gcode::REFUSED_UTF16);
+        assert_eq!((utf16.line, utf16.why), (0, Why::Utf16));
+        assert!(utf16.text("en").contains("utf16"));
+        let nul = refused(crate::gcode::REFUSED_NUL);
+        assert_eq!(nul.why, Why::Unreadable);
+        let said = refusal(
+            std::path::Path::new("a.cfg"),
+            crate::gcode::REFUSED_NUL,
+            "en",
+        );
+        assert_eq!(said, "a.cfg: the file cannot be read (nul)");
     }
 
     #[test]

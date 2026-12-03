@@ -284,6 +284,20 @@ fn post_of(
         settings_file.and_then(|f| crate::post::post_path(f, name))
     };
     match path.as_deref().and_then(crate::post::read) {
+        // a file that is text in UTF-16 (or has a zero byte) is refused, not run as a post-processor that does nothing
+        Some((_, problems))
+            if problems.iter().any(|p| {
+                p.line == 0
+                    && matches!(
+                        p.why,
+                        crate::problem::Why::Utf16 | crate::problem::Why::Unreadable
+                    )
+            }) =>
+        {
+            Err(Outcome::failed(
+                problems_text(name, &problems, lang).trim_end().to_string(),
+            ))
+        }
         Some((post, problems)) => Ok(Some((post, problems_text(name, &problems, lang)))),
         None => Err(Outcome::failed(
             crate::notes::Label::NoPost.text(lang).to_string(),
@@ -337,10 +351,19 @@ pub fn dialect_check(name: &str, settings_file: Option<&Path>, lang: &str) -> Ou
     let Some(d) = crate::link::Dialect::from_key(name) else {
         return Outcome::failed(format!("unknown dialect '{name}'"));
     };
-    let wire = settings_file
+    let motion = settings_file
         .map(crate::motioncfg::motion_path)
-        .map(|p| crate::motioncfg::MotionCfg::read(&p).0.wire)
-        .unwrap_or_default();
+        .map(|p| crate::motioncfg::MotionCfg::read(&p));
+    // a motion file in UTF-16 is refused, not read as a file that says nothing
+    if let Some((_, problems)) = &motion {
+        if let Some(p) = problems
+            .iter()
+            .find(|p| p.line == 0 && p.why == crate::problem::Why::Utf16)
+        {
+            return Outcome::failed(p.text(lang));
+        }
+    }
+    let wire = motion.map(|(cfg, _)| cfg.wire).unwrap_or_default();
     let report = crate::dialcheck::run(d, &wire);
     Outcome {
         out: report.text(lang),
@@ -605,6 +628,19 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
         .map(crate::motioncfg::motion_path)
         .map(|p| crate::motioncfg::MotionCfg::read(&p))
         .unwrap_or_default();
+    // a motion file in UTF-16 is refused (exit code 2), not run as one that says nothing
+    if cfg_problems
+        .iter()
+        .any(|p| p.line == 0 && p.why == crate::problem::Why::Utf16)
+    {
+        if let Some(f) = settings_file {
+            return Outcome::failed(crate::problem::refusal(
+                &crate::motioncfg::motion_path(f),
+                crate::gcode::REFUSED_UTF16,
+                lang,
+            ));
+        }
+    }
     let mut r = run_on_file(o, s, settings_file, lang, path, &cfg);
     if !cfg_problems.is_empty() {
         let name = settings_file.map_or_else(String::new, |f| {
@@ -685,8 +721,14 @@ fn run_on_file(
 
 /// Runs the tool the options ask for with the settings of the settings file, prints what it makes and gives the exit code.
 pub fn run(o: &Options) -> i32 {
-    let file = std::fs::read_to_string(crate::settings::settings_path()).unwrap_or_default();
-    let mut s = Settings::parse(&file);
+    let mut s = match Settings::read(&crate::settings::settings_path()) {
+        Ok(s) => s,
+        Err(code) => {
+            let said = crate::problem::refusal(&crate::settings::settings_path(), code, "en");
+            eprintln!("phoenix-cnc: {said}");
+            return 2;
+        }
+    };
     if let Some(name) = o.profile.as_ref() {
         if !s.use_profile(name) {
             eprintln!("phoenix-cnc: no machine profile is named '{name}'");

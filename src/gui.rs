@@ -307,6 +307,8 @@ impl App {
     /// The window over the controller that is given (the simulator, or the one the options asked for).
     pub fn with_controller(o: &Options, controller: crate::session::BoxedController) -> App {
         let path = settings_path();
+        // a settings file or a library of materials that is text in UTF-16 is not read as an empty one: the usual values stay and the log says why
+        let settings_refused = Settings::read(&path).err();
         let mut settings = Settings::load(&path);
         let (motion, motion_problems) = MotionCfg::read(&motion_path(&path));
         if let Some(l) = o.lang {
@@ -324,6 +326,7 @@ impl App {
         if let Some(v) = o.view_3d {
             settings.view_3d = v;
         }
+        let materials_refused = crate::materials::read(&path).err();
         let materials = crate::materials::load(&path);
         settings.resolve_material(&materials);
         settings.resolve_atc_table(crate::atc::load_table(&path));
@@ -332,6 +335,15 @@ impl App {
         let mut session = Session::new(controller);
         // before anything is said: the first lines of the log are in the language of the window too
         session.set_lang(settings.lang.code());
+        for (file, code) in [
+            (path.clone(), settings_refused),
+            (crate::materials::library_path(&path), materials_refused),
+        ] {
+            if let Some(code) = code {
+                let said = crate::problem::refusal(&file, code, settings.lang.code());
+                session.log.push(said);
+            }
+        }
         session.step_mm = settings.step_mm;
         session.feed_mm_min = settings.feed_mm_min;
         session.cancel_crossing_jog = motion.guard.jog_cancel_crossing;

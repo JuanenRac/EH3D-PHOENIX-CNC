@@ -64,6 +64,8 @@ pub enum TableError {
     TooBig,
     /// The file could not be read (line 0).
     Unreadable,
+    /// The file is text in UTF-16 and was refused, not read as an empty table (line 0, code `utf16`).
+    Utf16,
 }
 
 /// A line of the table that was left out, with the reason. `line` counts from 1; 0 is the whole file.
@@ -176,7 +178,11 @@ pub fn load_table(settings: &std::path::Path) -> RackTable {
         Err(_) => RackTable::default(),
         Ok(m) if m.len() > MAX_FILE_BYTES => whole(TableError::TooBig),
         Ok(_) => match std::fs::read(&path) {
-            Ok(b) => RackTable::parse(&String::from_utf8_lossy(&b)),
+            Ok(b) => match crate::gcode::config_text(&b) {
+                Ok(text) => RackTable::parse(&text),
+                Err(code) if code == crate::gcode::REFUSED_UTF16 => whole(TableError::Utf16),
+                Err(_) => whole(TableError::Unreadable),
+            },
             Err(_) => whole(TableError::Unreadable),
         },
     }
@@ -554,6 +560,7 @@ impl TableError {
             TableError::Full => Msg::AtcErrFull,
             TableError::TooBig => Msg::AtcErrTooBig,
             TableError::Unreadable => Msg::AtcErrUnreadable,
+            TableError::Utf16 => Msg::FileUtf16,
         }
     }
 }
