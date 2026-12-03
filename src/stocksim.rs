@@ -519,4 +519,28 @@ mod tests {
         moved[arc].from.0 += 1.0;
         assert_eq!(follow_arcs(&moved, &lines, 0.25), moved);
     }
+
+    #[test]
+    fn a_full_circle_cuts_the_whole_ring_and_not_nothing() {
+        // the same circle as above, all the way round: the ring between the radii 4 and 6 is about 63 mm2 of cells, 1 mm deep
+        for circle in [
+            "G2 X10 Y5 I0 J5 F100",
+            "G2 I0 J5 F100",
+            "G3 X10 Y5 I0 J5 F100",
+        ] {
+            let text = format!(
+                "G0 Z5
+G0 X10 Y5
+G1 Z-1 F100
+{circle}
+G0 Z5"
+            );
+            let r = run(&text, &cfg()).unwrap();
+            assert!(
+                r.removed_mm3 > 50.0 && r.removed_mm3 < 80.0,
+                "{circle}: {}",
+                r.removed_mm3
+            );
+        }
+    }
 }

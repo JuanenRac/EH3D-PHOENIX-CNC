@@ -370,7 +370,14 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                 _ => {}
             }
         }
-        if target.iter().any(Option::is_some) {
+        // a full circle may be written with no end at all (`G2 I5`): the end is the start
+        let centre_given = match plane {
+            18 => off[2].is_some() || off[0].is_some(),
+            19 => off[1].is_some() || off[2].is_some(),
+            _ => off[0].is_some() || off[1].is_some(),
+        };
+        let full_circle_word = arc && radius.is_none() && centre_given;
+        if target.iter().any(Option::is_some) || full_circle_word {
             let pick = |t: Option<f64>, now: f64| match (t, absolute) {
                 (Some(v), true) => v,
                 (Some(v), false) => now + v,
@@ -381,18 +388,20 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                 pick(target[1], pos.1),
                 pick(target[2], pos.2),
             );
-            if to != pos {
+            // an arc by its centre that ends where it starts is a full circle (a radius cannot say which circle, so it makes no move)
+            let rec = ArcRec {
+                line: n,
+                from: pos,
+                to,
+                plane,
+                cw,
+                off,
+                radius,
+                centre_absolute,
+            };
+            if to != pos || (full_circle_word && arc_geo(&rec).is_some()) {
                 if arc {
-                    arcs.push(ArcRec {
-                        line: n,
-                        from: pos,
-                        to,
-                        plane,
-                        cw,
-                        off,
-                        radius,
-                        centre_absolute,
-                    });
+                    arcs.push(rec);
                 }
                 out.push(Segment {
                     from: pos,
@@ -909,10 +918,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_circle_that_ends_where_it_starts_has_no_move_and_an_arc_with_no_centre_has_no_length()
-    {
-        // the path has no segment for a move that ends where it is
-        assert!(arc_lengths(&lines("G1 X10 F100\nG2 X10 Y0 I-5 J0")).is_empty());
+    fn an_arc_with_no_centre_has_no_length_and_a_full_circle_by_its_radius_has_no_move() {
         // no centre and no radius, or a centre on the start
         assert!(arc_lengths(&lines("G2 X10 Y0")).is_empty());
         assert!(arc_lengths(&lines("G2 X10 Y0 I0 J0")).is_empty());
@@ -920,6 +926,50 @@ mod tests {
         assert!(arc_lengths(&lines("G0 X1\nG1 X5 F10")).is_empty());
         // the path itself did not change
         assert_eq!(toolpath(&lines("G2 X10 Y0 I5 J0")).len(), 1);
+        // a radius cannot say which circle goes through one point: that move stays out of the path
+        assert!(toolpath(&lines("G1 X10 F100\nG2 X10 Y0 R5")).len() == 1);
+        assert!(arc_lengths(&lines("G1 X10 F100\nG2 X10 Y0 R5")).is_empty());
+    }
+
+    #[test]
+    fn a_full_circle_that_ends_where_it_starts_is_an_arc_of_360_degrees() {
+        let tau = std::f64::consts::TAU;
+        for text in [
+            // the end written as the start, or not written at all, or incremental with no step
+            "G1 X10 F100\nG2 X10 Y0 I-5 J0",
+            "G1 X10 F100\nG2 I-5",
+            "G1 X10 F100\nG91\nG2 X0 Y0 I-5 J0",
+            "G90.1\nG1 X10 F100\nG2 X10 Y0 I5 J0",
+        ] {
+            let p = toolpath(&lines(text));
+            let arc = p.iter().filter(|s| s.arc).collect::<Vec<_>>();
+            assert_eq!(arc.len(), 1, "{text}");
+            assert_eq!(arc[0].from, arc[0].to, "{text}");
+            let len = arc_lengths(&lines(text));
+            assert!(near(len[0].1, 5.0 * tau), "{text}: {len:?}");
+            let curve = arc_curves(&lines(text), 0.5);
+            let pts = &curve[0].1;
+            assert!(on_circle(pts, (5.0, 0.0), 5.0), "{text}");
+            assert!(pts.len() > 60, "{text}: {}", pts.len());
+            // it goes all the way round: points on both sides of the centre
+            assert!(pts.iter().any(|p| p.1 > 4.9) && pts.iter().any(|p| p.1 < -4.9));
+        }
+        // counter-clockwise and in another plane
+        let ccw = arc_lengths(&lines("G1 X10 F100\nG3 I-5 J0"));
+        assert!(near(ccw[0].1, 5.0 * tau), "{ccw:?}");
+        let xz = arc_lengths(&lines("G18\nG1 X10 F100\nG2 I-5 K0"));
+        assert!(near(xz[0].1, 5.0 * tau), "{xz:?}");
+        // the offset of the other plane is not a centre for this one
+        assert!(toolpath(&lines("G1 X10 F100\nG2 K-5")).len() == 1);
+        // a helix that rises is a move that was already in the path
+        let helix = arc_lengths(&lines("G2 X0 Y0 Z-2 I5"));
+        assert!(near(helix[0].1, (5.0 * tau).hypot(2.0)), "{helix:?}");
+    }
+
+    #[test]
+    fn a_full_circle_with_a_centre_on_its_start_stays_out_of_the_arcs_that_can_be_measured() {
+        assert!(arc_lengths(&lines("G2 I0 J0")).is_empty());
+        assert!(arc_curves(&lines("G2 I0 J0"), 0.5).is_empty());
     }
 
     fn on_circle(pts: &[Point], c: (f64, f64), r: f64) -> bool {
