@@ -1,14 +1,18 @@
 //! What the panels of the window do that has no window in it: the time of a program with and without the look-ahead and when that time is out
-//! of date, the reading of a drawing with its post-processor, the rule that lets the machine go to the tool setter, and the writing of the
-//! length of a tool into the table of tools. The panels (`gui`) show these and ask the operator; nothing here moves a machine.
+//! of date, the reading of a drawing with its post-processor, the rule that lets the machine go to the tool setter, the writing of the
+//! length of a tool into the table of tools, and what the panels of the simulation of the stock and of the flattening of the parameters show.
+//! The panels (`gui`) show these and ask the operator; nothing here moves a machine.
 
 use std::path::{Path, PathBuf};
 
 use crate::lookahead::{plan_lines, Plan};
 use crate::motioncfg::{MotionCfg, PlannerCfg, SetterCfg};
 use crate::post::Post;
+use crate::progcheck::Finding;
 use crate::settings::Settings;
 use crate::sim::Rates;
+use crate::tools::ToolTable;
+use crate::words::Msg;
 
 /// The speeds of the estimate from the settings.
 pub fn rates(s: &Settings) -> Rates {
@@ -97,6 +101,127 @@ pub fn time_compare(lines: &[String], s: &Settings, cfg: &MotionCfg) -> TimeComp
     let planner = planner_for(s, cfg);
     let p = plan_lines(lines, rates(s), &planner, change_s);
     TimeCompare::from_plan(&p, program_key(lines))
+}
+
+/// What the simulation of the stock found, for the panel: the volume, its share of the block, the deepest cut and what is dangerous.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StockSummary {
+    /// The volume taken away, in mm³, and its share of the block, in percent.
+    pub removed_mm3: f64,
+    pub percent: f64,
+    /// How deep the deepest cut is below the top, in mm.
+    pub deepest_mm: f64,
+    /// How many rapid moves go through material and how many moves take the tool below the bottom of the block.
+    pub rapid_through: usize,
+    pub below_bottom: usize,
+    /// Everything the simulation said, ordered by line (the ones with a line can be jumped to).
+    pub findings: Vec<Finding>,
+}
+
+/// The simulation of the stock as the panel shows it: what it found, or why nothing was simulated (it is off, a number cannot be used, the model
+/// or the path is over the limits), and the number of the program it was run for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StockView {
+    pub result: Result<StockSummary, crate::stocksim::Fail>,
+    /// The number of the program it was calculated for (see [`program_key`]).
+    pub key: u64,
+}
+
+impl StockView {
+    /// The program is not the one this was calculated for.
+    pub fn is_stale(&self, lines: &[String]) -> bool {
+        self.key != program_key(lines)
+    }
+}
+
+/// Runs the simulation of the stock for the panel, with the same reading as `--stock-sim` (the canned cycles worked out, the table of tools, the
+/// `stock_*` keys of the motion file). It only reads the path; it moves nothing and sends nothing.
+pub fn stock_view(lines: &[String], table: &ToolTable, cfg: &MotionCfg) -> StockView {
+    let path = crate::cycles::toolpath_expanded(lines);
+    let result = crate::stocksim::simulate(&path, lines, table, &cfg.stock).map(|r| StockSummary {
+        removed_mm3: r.removed_mm3,
+        percent: if r.block_mm3 > 0.0 {
+            100.0 * r.removed_mm3 / r.block_mm3
+        } else {
+            0.0
+        },
+        deepest_mm: r.deepest_mm,
+        rapid_through: r
+            .findings
+            .iter()
+            .filter(|f| f.msg == Msg::StockRapid)
+            .count(),
+        below_bottom: r
+            .findings
+            .iter()
+            .filter(|f| f.msg == Msg::StockBelow)
+            .count(),
+        findings: r.findings,
+    });
+    StockView {
+        result,
+        key: program_key(lines),
+    }
+}
+
+/// The most lines of the flat program the panel lists (the others are counted, not drawn).
+pub const FLAT_ROWS_MAX: usize = 1000;
+
+/// A line of the flat program and the line of the program it comes from (from 0).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlatRow {
+    pub origin: usize,
+    pub text: String,
+}
+
+/// The program worked out, for the panel: the first lines of it with their origin, and how many there are in all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlatRows {
+    /// The lines of the program as it was and of the flat one.
+    pub source_lines: usize,
+    pub total: usize,
+    pub rows: Vec<FlatRow>,
+}
+
+impl FlatRows {
+    /// How many lines of the flat program are not in `rows`.
+    pub fn hidden(&self) -> usize {
+        self.total - self.rows.len()
+    }
+}
+
+/// The flattening of the program as the panel shows it: the lines, or the finding that says the line and the reason it cannot be done, and the
+/// number of the program it was done for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlatView {
+    pub result: Result<FlatRows, Finding>,
+    pub key: u64,
+}
+
+impl FlatView {
+    /// The program is not the one this was done for.
+    pub fn is_stale(&self, lines: &[String]) -> bool {
+        self.key != program_key(lines)
+    }
+}
+
+/// Works the program out into plain lines for the panel (the same work as `--flatten`). It changes nothing in the program and sends nothing.
+pub fn flat_view(lines: &[String]) -> FlatView {
+    let result = crate::params::flatten(lines).map(|f| FlatRows {
+        source_lines: lines.len(),
+        total: f.lines.len(),
+        rows: f
+            .lines
+            .into_iter()
+            .zip(f.origin)
+            .take(FLAT_ROWS_MAX)
+            .map(|(text, origin)| FlatRow { origin, text })
+            .collect(),
+    });
+    FlatView {
+        result,
+        key: program_key(lines),
+    }
 }
 
 /// Why a post-processor could not be taken, or what it said when it was.
@@ -620,5 +745,130 @@ mod tests {
         let e = import_file(&mask, &cfg, None, "pt").unwrap_err();
         assert!(e.contains("não é uma camada"), "{e}");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A motion file with the simulation of the stock on: a block of 20 x 20 x 5 mm with its corner at the origin, cells of 1 mm and a tool of 2 mm.
+    fn stock_cfg() -> MotionCfg {
+        MotionCfg {
+            stock: crate::motioncfg::StockCfg {
+                enabled: true,
+                size_x_mm: 20.0,
+                size_y_mm: 20.0,
+                thickness_mm: 5.0,
+                origin_x_mm: 0.0,
+                origin_y_mm: 0.0,
+                cell_mm: 1.0,
+                tool_mm: 2.0,
+                max_cells: 100_000,
+            },
+            ..MotionCfg::default()
+        }
+    }
+
+    #[test]
+    fn the_stock_panel_gives_the_volume_its_share_and_the_depth_and_nothing_dangerous_for_a_channel(
+    ) {
+        let p = lines("G21 G90\nG0 Z5\nG0 X5 Y5\nG1 Z-1 F100\nG1 X15\nG0 X5\nG0 Z5");
+        let v = stock_view(&p, &ToolTable::default(), &stock_cfg());
+        let s = v.result.clone().unwrap();
+        assert!((s.removed_mm3 - 24.0).abs() < 1e-9, "{}", s.removed_mm3);
+        assert!((s.percent - 1.2).abs() < 1e-9, "{}", s.percent);
+        assert_eq!(s.deepest_mm, 1.0);
+        assert_eq!((s.rapid_through, s.below_bottom), (0, 0));
+        assert_eq!(s.findings.len(), 1);
+        assert!(!v.is_stale(&p));
+        // the same numbers as the tool of the command line says
+        let said = crate::cli_tools::stock_sim(&p, &Settings::default(), &stock_cfg(), "en");
+        assert_eq!(said.code, 0);
+        assert_eq!(said.out.trim_end(), s.findings[0].text("en"));
+    }
+
+    #[test]
+    fn the_stock_panel_counts_a_rapid_move_through_material_and_a_cut_below_the_bottom() {
+        let rapid = lines("G0 Z5\nG0 X5 Y5\nG0 Z-1\nG0 Z5");
+        let s = stock_view(&rapid, &ToolTable::default(), &stock_cfg())
+            .result
+            .unwrap();
+        assert!(s.rapid_through >= 1, "{s:?}");
+        let deep = lines("G0 Z5\nG0 X5 Y5\nG1 Z-9 F100\nG0 Z5");
+        let s = stock_view(&deep, &ToolTable::default(), &stock_cfg())
+            .result
+            .unwrap();
+        assert!(s.below_bottom >= 1, "{s:?}");
+        assert!(s.findings.iter().any(|f| f.line.is_some()));
+    }
+
+    #[test]
+    fn the_stock_panel_says_why_nothing_was_simulated_and_when_it_is_out_of_date() {
+        let p = lines("G0 Z5\nG1 Z-1 F100");
+        // off by default
+        let off = stock_view(&p, &ToolTable::default(), &MotionCfg::default());
+        assert_eq!(off.result, Err(crate::stocksim::Fail::Off));
+        // a number that cannot be used
+        let mut bad = stock_cfg();
+        bad.stock.cell_mm = 0.0;
+        assert_eq!(
+            stock_view(&p, &ToolTable::default(), &bad).result,
+            Err(crate::stocksim::Fail::Numbers)
+        );
+        // a model over the limit of cells
+        let mut big = stock_cfg();
+        big.stock.max_cells = 4;
+        assert!(matches!(
+            stock_view(&p, &ToolTable::default(), &big).result,
+            Err(crate::stocksim::Fail::TooBig { .. })
+        ));
+        // another program is not the one it was run for
+        let mut other = p.clone();
+        other.push("G0 Z5".to_string());
+        assert!(off.is_stale(&other));
+        // a program with nothing in it takes nothing
+        let none = stock_view(&[], &ToolTable::default(), &stock_cfg())
+            .result
+            .unwrap();
+        assert_eq!((none.removed_mm3, none.percent), (0.0, 0.0));
+    }
+
+    #[test]
+    fn the_flat_panel_lists_the_flat_lines_with_the_line_each_one_comes_from() {
+        let p = lines("#1 = 4\no1 sub\nG1 X#1 F100\no1 endsub\no1 call [2]\no1 call [3]\nM30");
+        let v = flat_view(&p);
+        let f = v.result.clone().unwrap();
+        let rows: Vec<(usize, &str)> = f.rows.iter().map(|r| (r.origin, r.text.as_str())).collect();
+        assert_eq!(rows, [(2, "G1 X2 F100"), (2, "G1 X3 F100"), (6, "M30")]);
+        assert_eq!((f.source_lines, f.total, f.hidden()), (7, 3, 0));
+        assert!(!v.is_stale(&p));
+        // the same lines as the tool of the command line prints
+        let said = crate::cli_tools::flatten(&p, "en");
+        assert_eq!(said.out, "G1 X2 F100\nG1 X3 F100\nM30\n");
+        // a program with nothing to work out is listed as it is
+        let plain = flat_view(&lines("G21 G90\nG1 X1 F100")).result.unwrap();
+        assert_eq!(plain.rows[1].text, "G1 X1 F100");
+        assert_eq!(plain.rows[1].origin, 1);
+    }
+
+    #[test]
+    fn the_flat_panel_gives_the_line_and_the_reason_when_the_program_cannot_be_worked_out() {
+        let p = lines("G21\nG1 X#7 F100");
+        let v = flat_view(&p);
+        let why = v.result.clone().unwrap_err();
+        assert_eq!(why.line, Some(1));
+        assert!(why.text("es").contains("Línea 2:"), "{}", why.text("es"));
+        assert!(why.text("en").contains("#7"), "{}", why.text("en"));
+        // a program changed since is not the one it was done for
+        let mut other = p.clone();
+        other.push("M30".to_string());
+        assert!(v.is_stale(&other));
+    }
+
+    #[test]
+    fn the_flat_panel_lists_only_the_first_lines_of_a_long_program_and_counts_the_rest() {
+        let n = FLAT_ROWS_MAX + 25;
+        let p: Vec<String> = (0..n).map(|i| format!("G1 X{i} F100")).collect();
+        let f = flat_view(&p).result.unwrap();
+        assert_eq!((f.source_lines, f.total), (n, n));
+        assert_eq!(f.rows.len(), FLAT_ROWS_MAX);
+        assert_eq!(f.hidden(), 25);
+        assert_eq!(f.rows.last().unwrap().origin, FLAT_ROWS_MAX - 1);
     }
 }

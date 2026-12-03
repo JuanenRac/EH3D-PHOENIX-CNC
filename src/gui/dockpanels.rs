@@ -864,6 +864,131 @@ impl App {
             });
     }
 
+    // ------------------------------------------------------------------------------------------------------------ the stock and the flat program
+
+    /// A finding of a tool of the program with the line to jump to, in the colour of its level.
+    fn finding_row(
+        &self,
+        ui: &mut egui::Ui,
+        f: &crate::progcheck::Finding,
+        jump: &mut Option<usize>,
+    ) {
+        let color = match f.level {
+            Level::Danger => self.theme.danger,
+            Level::Warning => self.theme.warn,
+            Level::Info => self.theme.ok,
+        };
+        ui.horizontal(|ui| {
+            if let Some(l) = f.line {
+                let tip = self.ws(Msg::CheckJump, &[(l + 1).to_string()]);
+                if ui
+                    .small_button(format!("{:>5}", l + 1))
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    *jump = Some(l);
+                }
+            }
+            ui.colored_label(col(color), f.text(self.lang.code()));
+        });
+    }
+
+    /// What the program takes away from a block of stock, and where the tool meets material it should not. Read only: the simulation looks at the
+    /// path of the program (the block and the model are the `stock_*` keys of the motion file, and it is off until the file says so); nothing is
+    /// sent to the machine.
+    pub(super) fn panel_stock(&mut self, ui: &mut egui::Ui) {
+        let mut jump: Option<usize> = None;
+        egui::ScrollArea::vertical()
+            .id_salt("stockscroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.label(RichText::new(self.pt(Pt::ReadOnlyNote)).color(col(self.theme.dim)));
+                if self.session.program.is_empty() {
+                    ui.label(RichText::new(self.pt(Pt::PlanEmpty)).color(col(self.theme.dim)));
+                    return;
+                }
+                if ui.button(self.pt(Pt::StockRun)).clicked() {
+                    self.stock_ui = Some(workflow::stock_view(
+                        &self.session.program,
+                        &self.settings.tuning.tools,
+                        &self.motion,
+                    ));
+                }
+                let Some(v) = self.stock_ui.clone() else {
+                    return;
+                };
+                if v.is_stale(&self.session.program) {
+                    ui.label(RichText::new(self.pt(Pt::PlanStale)).color(col(self.theme.warn)));
+                }
+                match &v.result {
+                    Err(why) => {
+                        ui.label(
+                            RichText::new(why.text(self.lang.code())).color(col(self.theme.warn)),
+                        );
+                    }
+                    Ok(s) => {
+                        for f in &s.findings {
+                            self.finding_row(ui, f, &mut jump);
+                        }
+                    }
+                }
+            });
+        if let Some(l) = jump {
+            self.show_line(l);
+        }
+    }
+
+    /// The program with its parameters, expressions, subroutines and loops worked out into plain lines, each with the number of the line it comes
+    /// from, or the line and the reason it cannot be done. Read only: the program that is loaded stays as it is and nothing is sent to the machine.
+    pub(super) fn panel_flatten(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang.code();
+        let mut jump: Option<usize> = None;
+        egui::ScrollArea::vertical()
+            .id_salt("flatscroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.label(RichText::new(self.pt(Pt::ReadOnlyNote)).color(col(self.theme.dim)));
+                if self.session.program.is_empty() {
+                    ui.label(RichText::new(self.pt(Pt::PlanEmpty)).color(col(self.theme.dim)));
+                    return;
+                }
+                if ui.button(self.pt(Pt::FlatRun)).clicked() {
+                    self.flat_ui = Some(workflow::flat_view(&self.session.program));
+                }
+                let Some(v) = self.flat_ui.clone() else {
+                    return;
+                };
+                if v.is_stale(&self.session.program) {
+                    ui.label(RichText::new(self.pt(Pt::PlanStale)).color(col(self.theme.warn)));
+                }
+                match &v.result {
+                    Err(why) => self.finding_row(ui, why, &mut jump),
+                    Ok(f) => {
+                        ui.label(fill(
+                            lang,
+                            Pt::FlatCount,
+                            &[f.source_lines.to_string(), f.total.to_string()],
+                        ));
+                        for r in &f.rows {
+                            ui.label(
+                                RichText::new(format!("{:>5}  {}", r.origin + 1, r.text))
+                                    .monospace(),
+                            );
+                        }
+                        if f.hidden() > 0 {
+                            ui.label(
+                                RichText::new(fill(lang, Pt::WizMore, &[f.hidden().to_string()]))
+                                    .color(col(self.theme.dim)),
+                            );
+                        }
+                    }
+                }
+            });
+        if let Some(l) = jump {
+            self.show_line(l);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------ the report
 
     /// What looks wrong in the program, with the line of each finding to jump to.

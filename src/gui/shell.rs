@@ -32,7 +32,7 @@ impl Shell {
         let (lang, recent) = (app.lang, app.settings.recent.clone());
         let app = Rc::new(RefCell::new(app));
         let mut dock = Dock::new(panels::defs(), panels::workspaces());
-        let draw: [(&str, PanelDraw); 14] = [
+        let draw: [(&str, PanelDraw); 16] = [
             (pid::VIEWER, App::panel_viewer),
             (pid::JOG, App::panel_jog),
             (pid::POSITION, App::panel_position),
@@ -45,6 +45,8 @@ impl Shell {
             (pid::WIZARDS, App::panel_wizards),
             (pid::PLAN, App::panel_plan),
             (pid::REPORT, App::panel_report),
+            (pid::STOCK, App::panel_stock),
+            (pid::FLATTEN, App::panel_flatten),
             (pid::CONSOLE, App::panel_console),
             (pid::ATTACHMENTS, App::panel_attachments),
         ];
@@ -253,6 +255,8 @@ impl App {
             Cmd::KeepOut => self.open_window("keepout"),
             Cmd::Stats => self.open_window("stats"),
             Cmd::LookAhead => self.show_panel(pid::PLAN),
+            Cmd::StockSim => self.show_panel(pid::STOCK),
+            Cmd::Flatten => self.show_panel(pid::FLATTEN),
             Cmd::Macros => self.open_window("macros"),
             Cmd::EmergencyStop => self.emergency_stop(),
             Cmd::Unlock => self.session.unlock(),
@@ -419,6 +423,28 @@ mod tests {
         let again = Shell::new(a);
         assert!(!again.dock.core().layout().is_shown(pid::CONSOLE));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_entries_of_the_stock_and_the_flat_program_only_show_their_panels() {
+        let ctx = egui::Context::default();
+        let mut a = App::isolated();
+        a.session.load("G21\nG1 X5 F100\nM30");
+        let (lines, log) = (a.session.program.clone(), a.session.log.len());
+        a.run_cmd(Cmd::StockSim, &ctx);
+        a.run_cmd(Cmd::Flatten, &ctx);
+        assert_eq!(
+            a.pending_dock,
+            vec![
+                DockAction::ShowPanel(pid::STOCK.to_string()),
+                DockAction::ShowPanel(pid::FLATTEN.to_string()),
+            ]
+        );
+        // looking sends nothing and changes nothing
+        assert_eq!(a.session.program, lines);
+        assert_eq!(a.session.log.len(), log);
+        assert!(!a.session.running);
+        assert!(a.stock_ui.is_none() && a.flat_ui.is_none());
     }
 
     #[test]

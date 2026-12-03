@@ -279,6 +279,9 @@ pub struct App {
     /// The state of the panels of the import, the time and the tool setter.
     import_ui: dockpanels::ImportUi,
     plan_ui: Option<crate::workflow::TimeCompare>,
+    /// What the panels of the simulation of the stock and of the flat program showed the last time they were asked (read only).
+    stock_ui: Option<crate::workflow::StockView>,
+    flat_ui: Option<crate::workflow::FlatView>,
     setter_ui: dockpanels::SetterUi,
     /// The panel of the wizards: the one chosen, the program that was made and the confirmation.
     wizard_ui: dockpanels::WizardUi,
@@ -420,6 +423,8 @@ impl App {
             )),
             import_ui: dockpanels::ImportUi::default(),
             plan_ui: None,
+            stock_ui: None,
+            flat_ui: None,
             setter_ui: dockpanels::SetterUi::default(),
             wizard_ui: dockpanels::WizardUi::default(),
             settings_notes: std::cell::RefCell::new(Vec::new()),

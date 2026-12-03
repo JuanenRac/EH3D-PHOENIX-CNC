@@ -45,12 +45,16 @@ pub mod id {
     pub const REPORT: &str = "report";
     /// The commands typed by the operator and the log.
     pub const CONSOLE: &str = "console";
+    /// The simulation of the stock: what the program takes away from a block and where the tool meets material it should not (read only).
+    pub const STOCK: &str = "stock";
+    /// The program worked out into plain lines, each with the line it comes from (read only).
+    pub const FLATTEN: &str = "flatten";
 
     /// The attachments of the project of the suite: data sheets, manuals and other files, with their viewer.
     pub const ATTACHMENTS: &str = eh3d_attachpanel::PANEL_ID;
 
     /// Every panel, in the order of the View menu.
-    pub const ALL: [&str; 14] = [
+    pub const ALL: [&str; 16] = [
         VIEWER,
         JOG,
         POSITION,
@@ -63,6 +67,8 @@ pub mod id {
         WIZARDS,
         PLAN,
         REPORT,
+        STOCK,
+        FLATTEN,
         CONSOLE,
         ATTACHMENTS,
     ];
@@ -157,6 +163,16 @@ pub fn defs() -> Vec<PanelDef> {
             .icon("R")
             .min(240.0, 140.0),
     );
+    v.push(
+        PanelDef::new(id::STOCK, text8(Pt::PanelStock))
+            .icon("M")
+            .min(240.0, 140.0),
+    );
+    v.push(
+        PanelDef::new(id::FLATTEN, text8(Pt::PanelFlatten))
+            .icon("F")
+            .min(240.0, 140.0),
+    );
     v.push(eh3d_attachpanel::panel_def());
     // the order of the View menu
     let order = |p: &PanelDef| {
@@ -216,7 +232,11 @@ pub fn workspaces() -> Vec<Workspace> {
             Node::row(
                 0.6,
                 Node::column(0.78, t(&[id::VIEWER]), t(&[id::CONSOLE])),
-                Node::column(0.5, t(&[id::REPORT, id::PLAN]), t(&[id::JOB, id::PROBE])),
+                Node::column(
+                    0.5,
+                    t(&[id::REPORT, id::PLAN, id::STOCK, id::FLATTEN]),
+                    t(&[id::JOB, id::PROBE]),
+                ),
             ),
         ),
         Workspace::new(
@@ -286,6 +306,9 @@ pub enum Cmd {
     Stats,
     /// The panel of the time with and without the look-ahead.
     LookAhead,
+    /// The panel of the simulation of the stock, and the one of the program worked out into plain lines (both read only).
+    StockSim,
+    Flatten,
     /// The panel of the post-processor.
     Post,
     /// The list of macros.
@@ -500,6 +523,8 @@ pub fn menu_bar() -> MenuBar<Cmd> {
             text8(Pt::MenuLookAhead),
             Cmd::LookAhead,
         ))
+        .entry(own("program.stock", text8(Pt::MenuStock), Cmd::StockSim))
+        .entry(own("program.flatten", text8(Pt::MenuFlatten), Cmd::Flatten))
         .sep()
         .entry(own(
             "program.import",
@@ -648,6 +673,8 @@ pub fn disabled_entries(f: &MenuFacts) -> Vec<String> {
             "program.keepout",
             "program.stats",
             "program.lookahead",
+            "program.stock",
+            "program.flatten",
             "program.post",
             "edit.transform",
             "edit.bookmarks",
@@ -782,7 +809,7 @@ mod tests {
     #[test]
     fn the_panels_have_names_that_hold_and_titles_in_the_eight_languages() {
         let d = defs();
-        assert_eq!(d.len(), 14);
+        assert_eq!(d.len(), 16);
         let names: Vec<&str> = d.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(names, id::ALL.to_vec());
         for p in &d {
@@ -856,7 +883,15 @@ mod tests {
         }
         assert!(!shown(WS_RUN, id::IMPORT));
         // Review: the checks, the time and the probe
-        for p in [id::REPORT, id::PLAN, id::PROBE, id::JOB, id::VIEWER] {
+        for p in [
+            id::REPORT,
+            id::PLAN,
+            id::STOCK,
+            id::FLATTEN,
+            id::PROBE,
+            id::JOB,
+            id::VIEWER,
+        ] {
             assert!(shown(WS_REVIEW, p), "Review: {p}");
         }
         // Compact: only the path on show; the console, the jog and the state are folded
@@ -904,6 +939,8 @@ mod tests {
             "file.suite.branches",
             "file.suite.attachments",
             "program.lookahead",
+            "program.stock",
+            "program.flatten",
             "program.post",
             "machine.toolsetter",
             "machine.reset_guard",
@@ -956,6 +993,8 @@ mod tests {
             "program.send",
             "program.check",
             "program.lookahead",
+            "program.stock",
+            "program.flatten",
             "file.export",
             "edit.bookmark_toggle",
             "machine.use_map",
