@@ -50,6 +50,7 @@ pub fn wanted(o: &Options) -> bool {
         || o.life
         || o.restart.is_some()
         || o.lookahead
+        || o.flatten
         || o.import
         || o.post.is_some()
         || o.template.is_some()
@@ -221,6 +222,27 @@ fn problems_text(file: &str, problems: &[crate::problem::Problem], lang: &str) -
         .iter()
         .map(|p| format!("{file}: {}\n", p.text(lang)))
         .collect()
+}
+
+/// `--flatten`: the program with its parameters, expressions, subroutines and loops worked out into plain lines. A program that cannot be
+/// worked out prints nothing, says the line and the reason, and gives the exit code 2.
+pub fn flatten(lines: &[String], lang: &str) -> Outcome {
+    match crate::params::flatten(lines) {
+        Ok(f) => {
+            let mut out = f.lines.join("\n");
+            out.push('\n');
+            Outcome {
+                out,
+                err: String::new(),
+                code: 0,
+            }
+        }
+        Err(why) => Outcome {
+            out: String::new(),
+            err: format!("phoenix-cnc: {}\n", why.text(lang)),
+            code: 2,
+        },
+    }
 }
 
 /// `--lookahead`: the time of the program with the look-ahead of the planner, next to the time of the same moves stopping at each one.
@@ -709,6 +731,9 @@ fn run_on_file(
     }
     if o.lookahead {
         return lookahead(&lines, s, cfg, lang);
+    }
+    if o.flatten {
+        return flatten(&lines, lang);
     }
     if let Some(p) = post.as_ref() {
         return post_program(p, cfg, &lines, lang);
@@ -1362,7 +1387,43 @@ mod tests {
         }
     }
 
-    const BOARD_COPPER: &str = "%FSLAX34Y34*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%ADD10C,0.500*%\nD10*\nX0Y0D02*\nX100000Y0D01*\nM02*\n";
+    #[test]
+    fn flatten_prints_the_program_worked_out_and_refuses_what_it_cannot_work_out() {
+        let s = Settings::default();
+        let ok = Temp::new(
+            "flat.nc",
+            "#1 = 4\no1 sub\nG1 X#1 F100\no1 endsub\no1 call [2]\no1 call [3]\nM30\n",
+        );
+        let o = options(&["--flatten", &ok.arg()]);
+        assert!(o.flatten && wanted(&o));
+        let r = run_in(&o, &s);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, "G1 X2 F100\nG1 X3 F100\nM30\n")
+        );
+        assert!(r.err.is_empty(), "{}", r.err);
+        // a program with nothing to work out is printed as it is
+        let plain = Temp::new("plain.nc", "G21 G90\nG1 X1 F100\n");
+        assert_eq!(
+            run_in(&options(&["--flatten", &plain.arg()]), &s).out,
+            "G21 G90\nG1 X1 F100\n"
+        );
+        // a parameter that was never given a value: nothing is printed, the line and the reason are told in the language
+        let bad = Temp::new("flatbad.nc", "G21\nG1 X#7 F100\n");
+        let e = run_in(&options(&["--flatten", "--lang", "es", &bad.arg()]), &s);
+        assert_eq!(e.code, 2);
+        assert!(e.out.is_empty(), "{}", e.out);
+        assert!(
+            e.err.contains("Línea 2:") && e.err.contains("#7"),
+            "{}",
+            e.err
+        );
+        // it needs a file and is in the help
+        assert!(Options::parse(["--flatten".to_string()]).is_err());
+        assert!(crate::cli::help_text().contains("--flatten"));
+    }
+
+    const BOARD_COPPER: &str ="%FSLAX34Y34*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%ADD10C,0.500*%\nD10*\nX0Y0D02*\nX100000Y0D01*\nM02*\n";
     const BOARD_DRILL: &str =
         "M48\nMETRIC,TZ\nT1C0.800\nT2C1.000\n%\nT1\nX5.0Y5.0\nX10.0Y5.0\nT2\nX20.0Y10.0\nM30\n";
 
