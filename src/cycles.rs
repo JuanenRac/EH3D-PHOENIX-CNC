@@ -4,8 +4,10 @@
 //! the straight line from hole to hole that a program without cycle codes would draw. The cycles of the retract plane `G98` (back to the
 //! level the cycle started from) and `G99` (back to the R plane) are both followed.
 //!
-//! Only absolute distances (`G90`) in the plane `G17` are expanded; a cycle in relative mode, in another plane, a boring-out cycle
-//! (`G87`, `G88`) or one with a missing depth or R plane is left as it is and said. Nothing here moves a machine.
+//! Only the plane `G17` is expanded. In absolute mode (`G90`) the R plane and the depth are heights; in relative mode (`G91`, with `G98`)
+//! R is a distance above the level the cycle started from, the depth a distance below R, X and Y are steps from the last hole, and `L`
+//! repeats the hole that many times. A cycle in another plane, in relative mode with `G99`, a boring-out cycle (`G87`, `G88`) or one with
+//! a missing depth or R plane is left as it is and said. `G74` (left-hand tapping) is worked out as `G84` is. Nothing here moves a machine.
 
 use crate::gcode::{toolpath, words, Segment};
 use crate::progcheck::{Finding, Level};
@@ -14,6 +16,12 @@ use crate::words::Msg;
 /// How far above the last depth of a peck the tool goes back down to by a rapid move before it cuts again (`G83`), and how far it
 /// backs off to break the chip (`G73`), in mm.
 pub const PECK_CLEARANCE_MM: f64 = 0.5;
+
+/// The most holes one line of a cycle in relative mode makes with its `L` word.
+pub const MAX_REPEATS: usize = 200;
+
+/// The most lines a program may grow to while the repeats of a cycle in relative mode are worked out; past it the repeats stop and it is said.
+pub const MAX_OUTPUT_LINES: usize = 300_000;
 
 /// The most pecks one hole is cut in; a smaller step is made bigger so a mistaken step cannot write a program that never ends.
 pub const MAX_PECKS: usize = 1000;
@@ -67,7 +75,7 @@ fn num(v: f64) -> String {
 }
 
 fn is_cycle(tenths: i32) -> bool {
-    tenths == 730 || ((810..=890).contains(&tenths) && tenths % 10 == 0)
+    tenths == 730 || tenths == 740 || ((810..=890).contains(&tenths) && tenths % 10 == 0)
 }
 
 /// Whether the program has any canned cycle code.
@@ -135,6 +143,7 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
         let mut motion = false;
         let mut cancel = false;
         let mut target = [None; 3];
+        let mut repeat_word: Option<f64> = None;
         for &(c, v) in &ws {
             let t = (v * 10.0).round() as i32;
             match c {
@@ -157,6 +166,7 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
                 'Q' => params.q = Some(v),
                 'P' => params.p = Some(v),
                 'F' if v > 0.0 => params.f = Some(v),
+                'L' => repeat_word = Some(v),
                 _ => {}
             }
         }
@@ -211,17 +221,26 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
                 args: vec![gname(code)],
             });
         };
+        // the R plane and the depth as heights: in relative mode R is above the level the cycle started from and the depth below R
+        let levels = match (params.z, params.r) {
+            (Some(zv), Some(rv)) if absolute => Some((zv, rv)),
+            (Some(zv), Some(rv)) => {
+                let r_abs = a.initial_z + rv;
+                Some((r_abs + zv, r_abs))
+            }
+            _ => None,
+        };
         let refused = if a.left_alone {
             Some(None)
         } else if matches!(code, 870 | 880) || plane != 17 {
             Some(Some(Msg::CycleUnsupported))
-        } else if !absolute {
+        } else if !absolute && !back_to_initial {
             Some(Some(Msg::CycleRelative))
         } else if params.z.is_none() {
             Some(Some(Msg::CycleNoZ))
         } else if params.r.is_none() {
             Some(Some(Msg::CycleNoR))
-        } else if params.r.zip(params.z).is_some_and(|(r, z)| r <= z) {
+        } else if levels.is_some_and(|(z, r)| r <= z) {
             Some(Some(Msg::CycleRBelowZ))
         } else {
             None
@@ -239,7 +258,7 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
             }
             continue;
         }
-        let (Some(z), Some(r)) = (params.z, params.r) else {
+        let Some((z, r)) = levels else {
             continue;
         };
         let mut q = params.q.unwrap_or(0.0);
@@ -252,88 +271,121 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
             out.lines.push(line);
             out.origin.push(n);
         }
-        let mut emit = |text: String| {
-            out.lines.push(text);
-            out.origin.push(n);
-        };
         let feed = params
             .f
             .map(|f| format!(" F{}", num(f)))
             .unwrap_or_default();
-        let (x, y) = (target[0].unwrap_or(pos.0), target[1].unwrap_or(pos.1));
+        // in relative mode X and Y are steps from the last hole and L repeats the hole; in absolute mode L means nothing here
+        let repeats = if absolute {
+            1
+        } else {
+            match repeat_word {
+                Some(l) if l.is_finite() && l >= 1.0 => (l.round() as usize).min(MAX_REPEATS),
+                _ => 1,
+            }
+        };
+        let (step_x, step_y) = if absolute {
+            (0.0, 0.0)
+        } else {
+            (target[0].unwrap_or(0.0), target[1].unwrap_or(0.0))
+        };
+        let (mut x, mut y) = if absolute {
+            (target[0].unwrap_or(pos.0), target[1].unwrap_or(pos.1))
+        } else {
+            (pos.0, pos.1)
+        };
         let retract = if back_to_initial && a.initial_z > r {
             a.initial_z
         } else {
             r
         };
-        if pos.2 < r {
-            emit(format!("G0 Z{}", num(r)));
-        }
-        emit(format!("G0 X{} Y{}", num(x), num(y)));
-        if pos.2 > r {
-            emit(format!("G0 Z{}", num(r)));
-        }
-        match code {
-            810 | 840 | 860 => {
-                emit(format!("G1 Z{}{feed}", num(z)));
-                if code == 860 && matches!(spindle, 3 | 4) {
-                    emit("M5".to_string());
+        for rep in 0..repeats {
+            if rep > 0 && out.lines.len() > MAX_OUTPUT_LINES {
+                out.findings.push(Finding {
+                    line: Some(n),
+                    level: Level::Warning,
+                    msg: Msg::CycleUnsupported,
+                    args: vec![gname(code)],
+                });
+                break;
+            }
+            if !absolute {
+                x += step_x;
+                y += step_y;
+            }
+            let mut emit = |text: String| {
+                out.lines.push(text);
+                out.origin.push(n);
+            };
+            if pos.2 < r {
+                emit(format!("G0 Z{}", num(r)));
+            }
+            emit(format!("G0 X{} Y{}", num(x), num(y)));
+            if pos.2 > r {
+                emit(format!("G0 Z{}", num(r)));
+            }
+            match code {
+                740 | 810 | 840 | 860 => {
+                    emit(format!("G1 Z{}{feed}", num(z)));
+                    if code == 860 && matches!(spindle, 3 | 4) {
+                        emit("M5".to_string());
+                        emit(format!("G0 Z{}", num(retract)));
+                        emit(format!("M{spindle}"));
+                    } else if code == 840 || code == 740 {
+                        emit(format!("G1 Z{}{feed}", num(r)));
+                        if retract > r {
+                            emit(format!("G0 Z{}", num(retract)));
+                        }
+                    } else {
+                        emit(format!("G0 Z{}", num(retract)));
+                    }
+                }
+                820 => {
+                    emit(format!("G1 Z{}{feed}", num(z)));
+                    emit(format!("G4 P{}", num(params.p.unwrap_or(0.0))));
                     emit(format!("G0 Z{}", num(retract)));
-                    emit(format!("M{spindle}"));
-                } else if code == 840 {
+                }
+                850 | 890 => {
+                    emit(format!("G1 Z{}{feed}", num(z)));
+                    if code == 890 {
+                        emit(format!("G4 P{}", num(params.p.unwrap_or(0.0))));
+                    }
                     emit(format!("G1 Z{}{feed}", num(r)));
                     if retract > r {
                         emit(format!("G0 Z{}", num(retract)));
                     }
-                } else {
+                }
+                _ => {
+                    // G73 and G83: the hole is cut in pecks of q
+                    let depth = r - z;
+                    let step = q.max(depth / MAX_PECKS as f64);
+                    let mut at = r;
+                    let mut first = true;
+                    while at > z + 1e-9 {
+                        let next = (at - step).max(z);
+                        emit(format!(
+                            "G1 Z{}{}",
+                            num(next),
+                            if first { feed.clone() } else { String::new() }
+                        ));
+                        first = false;
+                        if next <= z + 1e-9 {
+                            break;
+                        }
+                        if code == 830 {
+                            emit(format!("G0 Z{}", num(r)));
+                            emit(format!("G0 Z{}", num(next + clearance)));
+                        } else {
+                            emit(format!("G0 Z{}", num((next + clearance).min(r))));
+                        }
+                        at = next;
+                    }
                     emit(format!("G0 Z{}", num(retract)));
                 }
             }
-            820 => {
-                emit(format!("G1 Z{}{feed}", num(z)));
-                emit(format!("G4 P{}", num(params.p.unwrap_or(0.0))));
-                emit(format!("G0 Z{}", num(retract)));
-            }
-            850 | 890 => {
-                emit(format!("G1 Z{}{feed}", num(z)));
-                if code == 890 {
-                    emit(format!("G4 P{}", num(params.p.unwrap_or(0.0))));
-                }
-                emit(format!("G1 Z{}{feed}", num(r)));
-                if retract > r {
-                    emit(format!("G0 Z{}", num(retract)));
-                }
-            }
-            _ => {
-                // G73 and G83: the hole is cut in pecks of q
-                let depth = r - z;
-                let step = q.max(depth / MAX_PECKS as f64);
-                let mut at = r;
-                let mut first = true;
-                while at > z + 1e-9 {
-                    let next = (at - step).max(z);
-                    emit(format!(
-                        "G1 Z{}{}",
-                        num(next),
-                        if first { feed.clone() } else { String::new() }
-                    ));
-                    first = false;
-                    if next <= z + 1e-9 {
-                        break;
-                    }
-                    if code == 830 {
-                        emit(format!("G0 Z{}", num(r)));
-                        emit(format!("G0 Z{}", num(next + clearance)));
-                    } else {
-                        emit(format!("G0 Z{}", num((next + clearance).min(r))));
-                    }
-                    at = next;
-                }
-                emit(format!("G0 Z{}", num(retract)));
-            }
+            out.holes += 1;
+            pos = (x, y, retract);
         }
-        out.holes += 1;
-        pos = (x, y, retract);
     }
     if let Some(a) = active {
         out.findings.push(Finding {
@@ -538,13 +590,63 @@ mod tests {
 
     #[test]
     fn relative_mode_other_planes_and_the_cycles_that_are_not_expanded_are_said() {
-        let rel = exp("G91\nG81 X1 Y1 Z-1 R1 F10\nG80");
+        let rel = exp("G91 G99\nG81 X1 Y1 Z-1 R1 F10\nG80");
         assert_eq!(msgs(&rel), vec![Msg::CycleRelative]);
         let g18 = exp("G18\nG81 X1 Y1 Z-1 R2 F10\nG80");
         assert_eq!(msgs(&g18), vec![Msg::CycleUnsupported]);
         let g87 = exp("G87 X1 Y1 Z-1 R2 F10\nG80");
         assert_eq!(msgs(&g87), vec![Msg::CycleUnsupported]);
         assert_eq!(g87.holes, 0);
+    }
+
+    #[test]
+    fn a_cycle_in_relative_mode_takes_r_above_the_start_and_the_depth_below_r() {
+        let e = exp("G90\nG0 Z10\nG91 G98\nG81 X5 Y0 Z-4 R-5 F50\nG80");
+        assert!(e.findings.is_empty(), "{:?}", e.findings);
+        assert_eq!(e.holes, 1);
+        // R is 5 below the level of the start (5), the depth 4 below R (1), the hole is 5 from where the tool was
+        assert!(e.lines.contains(&"G0 X5 Y0".to_string()), "{:?}", e.lines);
+        assert!(e.lines.contains(&"G0 Z5".to_string()));
+        assert!(e.lines.contains(&"G1 Z1 F50".to_string()));
+        // G98: back to the level of the start
+        assert_eq!(e.lines.iter().filter(|l| l.as_str() == "G0 Z10").count(), 2);
+    }
+
+    #[test]
+    fn l_repeats_a_hole_in_relative_mode_by_steps_and_means_nothing_in_absolute_mode() {
+        let e = exp("G0 Z5\nG91 G98\nG81 X2 Y1 Z-1 R1 L3 F10\nG80");
+        assert_eq!(e.holes, 3);
+        let at: Vec<&String> = e.lines.iter().filter(|l| l.starts_with("G0 X")).collect();
+        assert_eq!(at, ["G0 X2 Y1", "G0 X4 Y2", "G0 X6 Y3"]);
+        // a later line takes its steps from the last hole
+        let m = exp("G0 Z5\nG91 G98\nG81 X1 Z-1 R1 F10\nX1\nG80");
+        let at: Vec<&String> = m.lines.iter().filter(|l| l.starts_with("G0 X")).collect();
+        assert_eq!(at, ["G0 X1 Y0", "G0 X2 Y0"]);
+        let abs = exp("G0 Z5\nG81 X2 Y1 Z-1 R1 L3 F10\nG80");
+        assert_eq!(abs.holes, 1);
+        // a count that is not a number above zero is one hole, and a huge one is cut short
+        assert_eq!(exp("G0 Z5\nG91 G98\nG81 X1 Z-1 R1 L0 F10\nG80").holes, 1);
+        assert_eq!(exp("G0 Z5\nG91 G98\nG81 X1 Z-1 R1 L-4 F10\nG80").holes, 1);
+        let big = exp("G0 Z5\nG91 G98\nG81 X1 Z-1 R1 L99999 F10\nG80");
+        assert_eq!(big.holes, MAX_REPEATS);
+    }
+
+    #[test]
+    fn relative_mode_still_says_when_the_depth_is_not_below_r() {
+        let e = exp("G0 Z5\nG91 G98\nG81 X1 Y1 Z1 R1 F10\nG80");
+        assert_eq!(msgs(&e), vec![Msg::CycleRBelowZ]);
+        assert_eq!(e.holes, 0);
+    }
+
+    #[test]
+    fn g74_taps_like_g84_with_the_cut_going_in_and_out_at_the_feed() {
+        let t = exp("G0 Z5\nG74 X0 Y0 Z-2 R1 F40\nG80");
+        let d = exp("G0 Z5\nG84 X0 Y0 Z-2 R1 F40\nG80");
+        assert_eq!(t.holes, 1);
+        assert_eq!(t.lines.len(), d.lines.len());
+        assert_eq!(t.lines.iter().filter(|l| l.starts_with("G1 Z")).count(), 2);
+        assert!(has_cycles(&prog("G74 X1 Z-1 R1")));
+        assert!(t.findings.is_empty());
     }
 
     #[test]
