@@ -382,6 +382,8 @@ pub enum Msg {
     CompArcSmall,
     CompGouge,
     CompNoDiameter,
+    CompLeadIn,
+    CompLeadOut,
     CompPath,
     WcsWrite,
     WcsWriteHere,
@@ -511,7 +513,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 498] = [
+pub const ALL: [Msg; 500] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -886,6 +888,8 @@ pub const ALL: [Msg; 498] = [
     Msg::CompArcSmall,
     Msg::CompGouge,
     Msg::CompNoDiameter,
+    Msg::CompLeadIn,
+    Msg::CompLeadOut,
     Msg::CompPath,
     Msg::WcsWrite,
     Msg::WcsWriteHere,
@@ -4755,6 +4759,26 @@ fn table(m: Msg) -> [&'static str; 8] {
             "第 {0} 行：{1} 已开启，但刀具 {2} 在刀具表中没有直径，因此不计算补偿后的路径",
             "Linha {0}: {1} está ativo e a ferramenta {2} não tem diâmetro na tabela de ferramentas, por isso o caminho compensado não é calculado",
         ],
+        Msg::CompLeadIn => [
+            "Line {0}: the first move after {1} is {2} mm long, shorter than the radius of the tool ({3} mm), so a controller may refuse it or cut into the part",
+            "Línea {0}: el primer movimiento tras {1} mide {2} mm, menos que el radio de la herramienta ({3} mm), así que un controlador puede rechazarlo o cortar en la pieza",
+            "Zeile {0}: die erste Bewegung nach {1} ist {2} mm lang, kürzer als der Werkzeugradius ({3} mm), eine Steuerung kann sie daher ablehnen oder ins Werkstück schneiden",
+            "Ligne {0} : le premier déplacement après {1} mesure {2} mm, moins que le rayon de l'outil ({3} mm), un contrôleur peut donc le refuser ou entamer la pièce",
+            "Riga {0}: il primo movimento dopo {1} è lungo {2} mm, meno del raggio dell'utensile ({3} mm), quindi un controller può rifiutarlo o tagliare nel pezzo",
+            "{0} 行目：{1} の後の最初の移動は {2} mm で、工具半径（{3} mm）より短いため、コントローラが拒否するか、部品に食い込む可能性があります",
+            "第 {0} 行：{1} 之后的第一次移动长 {2} mm，短于刀具半径（{3} mm），控制器可能拒绝执行或切入工件",
+            "Linha {0}: o primeiro movimento depois de {1} tem {2} mm, menos do que o raio da ferramenta ({3} mm), por isso um controlador pode recusá-lo ou cortar a peça",
+        ],
+        Msg::CompLeadOut => [
+            "Line {0}: the move that ends {1} is {2} mm long, shorter than the radius of the tool ({3} mm), so the tool may cut into the part on its way out",
+            "Línea {0}: el movimiento que termina {1} mide {2} mm, menos que el radio de la herramienta ({3} mm), así que la herramienta puede cortar en la pieza al salir",
+            "Zeile {0}: die Bewegung, die {1} beendet, ist {2} mm lang, kürzer als der Werkzeugradius ({3} mm), das Werkzeug kann beim Ausfahren ins Werkstück schneiden",
+            "Ligne {0} : le déplacement qui termine {1} mesure {2} mm, moins que le rayon de l'outil ({3} mm), l'outil peut donc entamer la pièce en sortant",
+            "Riga {0}: il movimento che termina {1} è lungo {2} mm, meno del raggio dell'utensile ({3} mm), quindi l'utensile può tagliare nel pezzo in uscita",
+            "{0} 行目：{1} を終える移動は {2} mm で、工具半径（{3} mm）より短いため、退出時に工具が部品に食い込む可能性があります",
+            "第 {0} 行：结束 {1} 的移动长 {2} mm，短于刀具半径（{3} mm），刀具退出时可能切入工件",
+            "Linha {0}: o movimento que termina {1} tem {2} mm, menos do que o raio da ferramenta ({3} mm), por isso a ferramenta pode cortar a peça ao sair",
+        ],
         Msg::CompPath => [
             "Cutter compensation: the path of the centre of the tool is {1} mm long against {2} mm programmed ({0} stretches with it on)",
             "Compensación de herramienta: el camino del centro de la herramienta mide {1} mm frente a {2} mm programados ({0} tramos con ella activa)",
@@ -6058,7 +6082,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 498);
+        assert_eq!(seen.len(), 500);
     }
 
     #[test]
