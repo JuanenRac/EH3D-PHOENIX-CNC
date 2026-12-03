@@ -368,6 +368,7 @@ pub enum Msg {
     ParamDepth,
     ParamLimit,
     ParamForeign,
+    FlatRead,
     StockOff,
     StockNumbers,
     StockTooBig,
@@ -510,7 +511,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 497] = [
+pub const ALL: [Msg; 498] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -871,6 +872,7 @@ pub const ALL: [Msg; 497] = [
     Msg::ParamDepth,
     Msg::ParamLimit,
     Msg::ParamForeign,
+    Msg::FlatRead,
     Msg::StockOff,
     Msg::StockNumbers,
     Msg::StockTooBig,
@@ -4613,6 +4615,16 @@ fn table(m: Msg) -> [&'static str; 8] {
             "第 {0} 行：{1} 以另一种控制器的方式调用子程序或宏，本工具不支持，因此不展开程序",
             "Linha {0}: {1} chama uma sub-rotina ou macro à maneira de outro controlador, que esta ferramenta não segue, por isso o programa não é expandido",
         ],
+        Msg::FlatRead => [
+            "The parameters, expressions, subroutines and loops were worked out first: this reads {0} plain lines made from the {1} lines of the program",
+            "Los parámetros, expresiones, subrutinas y bucles se calcularon antes: esto lee {0} líneas simples hechas a partir de las {1} líneas del programa",
+            "Parameter, Ausdrücke, Unterprogramme und Schleifen wurden zuerst aufgelöst: hier werden {0} einfache Zeilen gelesen, die aus den {1} Zeilen des Programms entstanden sind",
+            "Les paramètres, expressions, sous-programmes et boucles ont d'abord été développés : ceci lit {0} lignes simples issues des {1} lignes du programme",
+            "Parametri, espressioni, subroutine e cicli sono stati espansi prima: questo legge {0} righe semplici ricavate dalle {1} righe del programma",
+            "パラメータ、式、サブルーチン、ループを先に展開しました：プログラムの {1} 行から作った {0} 行の単純な行を読みます",
+            "已先展开参数、表达式、子程序和循环：此处读取由程序 {1} 行生成的 {0} 行普通程序行",
+            "Os parâmetros, expressões, sub-rotinas e ciclos foram expandidos primeiro: isto lê {0} linhas simples feitas a partir das {1} linhas do programa",
+        ],
         Msg::StockOff => [
             "The stock simulation is off: set stock_sim = on in the motion file to run it",
             "La simulación del material está apagada: pon stock_sim = on en el fichero de movimiento para ejecutarla",
@@ -6046,7 +6058,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 497);
+        assert_eq!(seen.len(), 498);
     }
 
     #[test]

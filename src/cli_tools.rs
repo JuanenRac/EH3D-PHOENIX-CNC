@@ -10,6 +10,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::cli::Options;
+use crate::params::Effective;
 use crate::progcheck::{Finding, Level};
 use crate::settings::Settings;
 use crate::sim::Rates;
@@ -122,23 +123,25 @@ pub fn convert(lines: &[String], to_inches: bool, lang: &str) -> Outcome {
 
 /// `--times`: the time of the program by kind of move.
 pub fn times(lines: &[String], s: &Settings, lang: &str) -> Outcome {
+    let eff = Effective::of(lines);
     let change_s = s.tuning.change_seconds(s.rapid_mm_min);
-    let split = crate::timesplit::split(lines, rates(s), change_s, s.tuning.accel_mm_s2);
+    let split = crate::timesplit::split(eff.lines(), rates(s), change_s, s.tuning.accel_mm_s2);
     let mut out = split.lines(lang).join("\n");
     out.push('\n');
     Outcome {
         out,
-        err: String::new(),
+        err: eff.remark_text(lang),
         code: 0,
     }
 }
 
 /// `--offsets`: the `H` and `D` words and the length offsets against the table of tools of the settings.
 pub fn offsets(lines: &[String], s: &Settings, lang: &str) -> Outcome {
-    let found = crate::offsets::check(lines, &s.tuning.tools);
+    let eff = Effective::of(lines);
+    let found = eff.map_findings(crate::offsets::check(eff.lines(), &s.tuning.tools));
     Outcome {
         out: texts(&found, lang),
-        err: String::new(),
+        err: eff.remark_text(lang),
         code: i32::from(to_read(&found)),
     }
 }
@@ -176,10 +179,11 @@ pub fn format_check_in(
 
 /// `--holder`: the tool holder against the material.
 pub fn holder(lines: &[String], s: &Settings, lang: &str) -> Outcome {
-    let found = crate::holder::check(lines, &s.tuning.tools);
+    let eff = Effective::of(lines);
+    let found = eff.map_findings(crate::holder::check(eff.lines(), &s.tuning.tools));
     Outcome {
         out: texts(&found, lang),
-        err: String::new(),
+        err: eff.remark_text(lang),
         code: i32::from(to_read(&found)),
     }
 }
@@ -187,8 +191,9 @@ pub fn holder(lines: &[String], s: &Settings, lang: &str) -> Outcome {
 /// `--life`: the wear of the tools pass by pass. The material of the settings sets how fast it uses a tool up (the wood of the table when it is not known).
 pub fn life(lines: &[String], s: &Settings, lang: &str) -> Outcome {
     let factor = crate::consumption::factor(&s.material).unwrap_or(1.0);
+    let eff = Effective::of(lines);
     let wear = crate::life::passes(
-        lines,
+        eff.lines(),
         &s.tuning.tools,
         rates(s),
         s.tuning.accel_mm_s2,
@@ -198,7 +203,7 @@ pub fn life(lines: &[String], s: &Settings, lang: &str) -> Outcome {
     out.push('\n');
     Outcome {
         out,
-        err: String::new(),
+        err: eff.remark_text(lang),
         code: i32::from(!wear.worn_out.is_empty()),
     }
 }
@@ -255,27 +260,28 @@ pub fn stock_sim(
     cfg: &crate::motioncfg::MotionCfg,
     lang: &str,
 ) -> Outcome {
-    let path = crate::cycles::toolpath_expanded(lines);
-    match crate::stocksim::simulate(&path, lines, &s.tuning.tools, &cfg.stock) {
+    let eff = Effective::of(lines);
+    let path = crate::cycles::toolpath_expanded(eff.lines());
+    match crate::stocksim::simulate(&path, eff.lines(), &s.tuning.tools, &cfg.stock) {
         Ok(r) => {
+            let found = eff.map_findings(r.findings);
             let mut out = String::new();
-            for f in &r.findings {
+            for f in &found {
                 out.push_str(&f.text(lang));
                 out.push('\n');
             }
-            let danger = r
-                .findings
+            let danger = found
                 .iter()
                 .any(|f| f.level == crate::progcheck::Level::Danger);
             Outcome {
                 out,
-                err: String::new(),
+                err: eff.remark_text(lang),
                 code: i32::from(danger),
             }
         }
         Err(why) => Outcome {
             out: String::new(),
-            err: format!("phoenix-cnc: {}\n", why.text(lang)),
+            err: format!("phoenix-cnc: {}\n{}", why.text(lang), eff.remark_text(lang)),
             code: 2,
         },
     }
@@ -297,7 +303,8 @@ pub fn lookahead(
         // the acceleration of the settings is used for the three axes when the motion file says nothing of its own
         planner.accel_mm_s2 = [s.tuning.accel_mm_s2; 3];
     }
-    let p = crate::lookahead::plan_lines(lines, rates(s), &planner, change_s);
+    let eff = Effective::of(lines);
+    let p = crate::lookahead::plan_lines(eff.lines(), rates(s), &planner, change_s);
     let line = |label: Label, v: String| format!("{}: {v}\n", label.text(lang));
     let mut out = String::new();
     out.push_str(&line(
@@ -320,7 +327,7 @@ pub fn lookahead(
     }
     Outcome {
         out,
-        err: String::new(),
+        err: eff.remark_text(lang),
         code: 0,
     }
 }
@@ -875,6 +882,42 @@ mod tests {
             crate::tools::ToolTable::parse("tool = 2 | diameter=3\ntool = 7 | diameter=3\n");
         let quiet = offsets(&lines("T7 M6\nG43 H7\nG1 Z-1 F100"), &s, "en");
         assert_eq!((quiet.out.as_str(), quiet.code), ("", 0));
+    }
+
+    #[test]
+    fn the_tools_read_the_flat_program_and_say_so_or_say_why_they_could_not() {
+        let s = Settings::default();
+        let looped = lines("#1 = 10\no1 repeat [3]\nG1 X#1 F600\nG1 X0\no1 endrepeat\nM30");
+        let plain = lines("G1 X10 F600\nG1 X0\nG1 X10 F600\nG1 X0\nG1 X10 F600\nG1 X0\nM30");
+        let (a, b) = (times(&looped, &s, "en"), times(&plain, &s, "en"));
+        assert_eq!((a.out.as_str(), a.code), (b.out.as_str(), 0));
+        assert!(
+            a.err.starts_with("The parameters, expressions"),
+            "{}",
+            a.err
+        );
+        assert!(b.err.is_empty());
+        // a program that cannot be worked out is read as written, with the reason on the standard error
+        let bad = times(&lines("G1 X#9 F600"), &s, "en");
+        assert_eq!(bad.code, 0);
+        assert!(bad.err.starts_with("Line 1: the parameter"), "{}", bad.err);
+        // what a tool finds is said with the line of the program, not of the flat one
+        let r = offsets(&lines("#1 = 7\nT2 M6\nG43 H#1\nG1 Z-1 F100"), &s, "en");
+        assert_eq!(r.code, 1);
+        assert!(r.out.contains("Line 3: G43 asks for H7"), "{}", r.out);
+        assert!(
+            r.err.starts_with("The parameters, expressions"),
+            "{}",
+            r.err
+        );
+        for out in [
+            life(&looped, &s, "en"),
+            holder(&looped, &s, "en"),
+            lookahead(&looped, &s, &crate::motioncfg::MotionCfg::default(), "en"),
+            stock_sim(&looped, &s, &crate::motioncfg::MotionCfg::default(), "en"),
+        ] {
+            assert!(out.err.contains("made from the 6 lines"), "{}", out.err);
+        }
     }
 
     #[test]
