@@ -137,27 +137,29 @@ impl StockView {
 /// Runs the simulation of the stock for the panel, with the same reading as `--stock-sim` (the canned cycles worked out, the table of tools, the
 /// `stock_*` keys of the motion file). It only reads the path; it moves nothing and sends nothing.
 pub fn stock_view(lines: &[String], table: &ToolTable, cfg: &MotionCfg) -> StockView {
-    let path = crate::cycles::toolpath_expanded(lines);
-    let result = crate::stocksim::simulate(&path, lines, table, &cfg.stock).map(|r| StockSummary {
-        removed_mm3: r.removed_mm3,
-        percent: if r.block_mm3 > 0.0 {
-            100.0 * r.removed_mm3 / r.block_mm3
-        } else {
-            0.0
-        },
-        deepest_mm: r.deepest_mm,
-        rapid_through: r
-            .findings
-            .iter()
-            .filter(|f| f.msg == Msg::StockRapid)
-            .count(),
-        below_bottom: r
-            .findings
-            .iter()
-            .filter(|f| f.msg == Msg::StockBelow)
-            .count(),
-        findings: r.findings,
-    });
+    let eff = crate::params::Effective::of(lines);
+    let path = crate::cycles::toolpath_expanded(eff.lines());
+    let result =
+        crate::stocksim::simulate(&path, eff.lines(), table, &cfg.stock).map(|r| StockSummary {
+            removed_mm3: r.removed_mm3,
+            percent: if r.block_mm3 > 0.0 {
+                100.0 * r.removed_mm3 / r.block_mm3
+            } else {
+                0.0
+            },
+            deepest_mm: r.deepest_mm,
+            rapid_through: r
+                .findings
+                .iter()
+                .filter(|f| f.msg == Msg::StockRapid)
+                .count(),
+            below_bottom: r
+                .findings
+                .iter()
+                .filter(|f| f.msg == Msg::StockBelow)
+                .count(),
+            findings: eff.map_findings(r.findings),
+        });
     StockView {
         result,
         key: program_key(lines),

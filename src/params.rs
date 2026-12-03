@@ -1009,6 +1009,93 @@ pub fn needs_flattening(lines: &[String]) -> bool {
     })
 }
 
+/// The program as the tools that measure it read it: the flat program when it has parameters, expressions, subroutines or loops that can be worked out,
+/// and the program as it is otherwise. A program that has them and cannot be worked out is read as it is, and `failed` says the line and the reason, so
+/// that a tool can warn that what it measured is only part of the program.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Effective<'a> {
+    source: &'a [String],
+    flat: Option<Flat>,
+    /// Why the program could not be worked out (a warning with the line of the program), when it has something to work out and could not be.
+    pub failed: Option<Finding>,
+}
+
+impl<'a> Effective<'a> {
+    /// Works the program out when it needs it.
+    pub fn of(lines: &'a [String]) -> Effective<'a> {
+        if !needs_flattening(lines) {
+            return Effective {
+                source: lines,
+                flat: None,
+                failed: None,
+            };
+        }
+        match flatten(lines) {
+            Ok(f) => Effective {
+                source: lines,
+                flat: Some(f),
+                failed: None,
+            },
+            Err(mut why) => {
+                why.level = Level::Warning;
+                Effective {
+                    source: lines,
+                    flat: None,
+                    failed: Some(why),
+                }
+            }
+        }
+    }
+
+    /// The lines to read: the flat program, or the program as it is.
+    pub fn lines(&self) -> &[String] {
+        self.flat
+            .as_ref()
+            .map_or(self.source, |f| f.lines.as_slice())
+    }
+
+    /// Whether the lines to read are the flat program.
+    pub fn is_flat(&self) -> bool {
+        self.flat.is_some()
+    }
+
+    /// The line of the program (from 0) that a line of `lines()` comes from; a line that is not known is returned as it is.
+    pub fn origin(&self, line: usize) -> usize {
+        self.flat
+            .as_ref()
+            .and_then(|f| f.origin.get(line).copied())
+            .unwrap_or(line)
+    }
+
+    /// The findings of a tool that read `lines()`, with their lines turned into lines of the program.
+    pub fn map_findings(&self, mut found: Vec<Finding>) -> Vec<Finding> {
+        for f in &mut found {
+            f.line = f.line.map(|l| self.origin(l));
+        }
+        found
+    }
+
+    /// What to say about the reading: that the program was worked out first (information), or why it could not be (a warning). Nothing when it had
+    /// nothing to work out.
+    pub fn remark(&self) -> Option<Finding> {
+        if let Some(why) = &self.failed {
+            return Some(why.clone());
+        }
+        self.flat.as_ref().map(|f| Finding {
+            line: None,
+            level: Level::Info,
+            msg: Msg::FlatRead,
+            args: vec![f.lines.len().to_string(), self.source.len().to_string()],
+        })
+    }
+
+    /// The remark as a line of text in the language, with its line break, or nothing.
+    pub fn remark_text(&self, lang: &str) -> String {
+        self.remark()
+            .map_or_else(String::new, |f| format!("{}\n", f.text(lang)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1267,5 +1354,63 @@ mod tests {
         let path = crate::gcode::toolpath(&f.lines);
         assert!(!path.is_empty());
         assert_eq!(path.last().map(|s| s.to.1), Some(5.0));
+    }
+
+    #[test]
+    fn a_program_with_nothing_to_work_out_is_read_as_it_is() {
+        let p = prog("G21\nG1 X5 F100\nM30");
+        let e = Effective::of(&p);
+        assert!(!e.is_flat() && e.failed.is_none() && e.remark().is_none());
+        assert_eq!(e.lines(), p.as_slice());
+        assert_eq!((e.origin(1), e.origin(40)), (1, 40));
+        assert_eq!(e.remark_text("en"), "");
+    }
+
+    #[test]
+    fn a_program_with_parameters_is_read_flat_and_its_lines_go_back_to_the_program() {
+        let p = prog("#1 = 5\nG0 X0 Y0\no10 repeat [2]\nG1 X#1 F100\nG1 Y#1\no10 endrepeat\nM30");
+        let e = Effective::of(&p);
+        assert!(e.is_flat() && e.failed.is_none());
+        assert_eq!(e.lines().len(), 6);
+        assert_eq!(e.lines()[1], "G0 X0 Y0");
+        // the second pass of the loop comes from the same lines of the program as the first
+        assert_eq!((e.origin(1), e.origin(2), e.origin(4)), (1, 3, 3));
+        let found = e.map_findings(vec![
+            Finding {
+                line: Some(4),
+                level: Level::Info,
+                msg: Msg::FlatRead,
+                args: vec![],
+            },
+            Finding {
+                line: None,
+                level: Level::Info,
+                msg: Msg::FlatRead,
+                args: vec![],
+            },
+        ]);
+        assert_eq!((found[0].line, found[1].line), (Some(3), None));
+        let r = e.remark().expect("a remark");
+        assert_eq!((r.msg, r.level, r.line), (Msg::FlatRead, Level::Info, None));
+        assert_eq!(r.args, ["6", "7"]);
+        assert!(e
+            .remark_text("en")
+            .starts_with("The parameters, expressions"));
+        assert!(e.remark_text("es").ends_with('\n'));
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_worked_out_is_read_as_it_is_with_a_warning() {
+        let p = prog("G1 X#2 F100\nM30");
+        let e = Effective::of(&p);
+        assert!(!e.is_flat());
+        assert_eq!(e.lines(), p.as_slice());
+        let why = e.failed.as_ref().expect("the reason");
+        assert_eq!(
+            (why.msg, why.level, why.line),
+            (Msg::ParamUnset, Level::Warning, Some(0))
+        );
+        assert_eq!(e.remark().as_ref(), Some(why));
+        assert!(e.remark_text("en").starts_with("Line 1: the parameter"));
     }
 }

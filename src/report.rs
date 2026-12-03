@@ -5,6 +5,7 @@
 use crate::boxes::{arcs_by_chord, hits_curved, travel_excess};
 use crate::gcode::arc_curves;
 use crate::lint::{lint, Kind as LintKind, LintCfg};
+use crate::params::Effective;
 use crate::progcheck::{check, Level};
 use crate::sim::{hms, Extras, Rates, Timeline};
 use crate::stats::measure_accel;
@@ -45,7 +46,8 @@ pub struct Note {
 
 /// What the canned cycles, the cutter compensation and the work coordinate systems of the program have to say, as notes. The program
 /// with none of them has none.
-fn program_notes(lines: &[String], tuning: &Tuning, lang: &str) -> Vec<Note> {
+fn program_notes(eff: &Effective, tuning: &Tuning, lang: &str) -> Vec<Note> {
+    let lines = eff.lines();
     let mut found = Vec::new();
     if crate::cycles::has_cycles(lines) {
         found.extend(crate::cycles::expand(lines).findings);
@@ -56,7 +58,7 @@ fn program_notes(lines: &[String], tuning: &Tuning, lang: &str) -> Vec<Note> {
             .into_iter()
             .filter(|f| f.msg != Msg::WcsUsed),
     );
-    found
+    eff.map_findings(found)
         .into_iter()
         .map(|f| Note {
             line: f.line,
@@ -71,6 +73,9 @@ fn program_notes(lines: &[String], tuning: &Tuning, lang: &str) -> Vec<Note> {
 /// curve), the arcs that could only be tested by their chord and the travel. A program with nothing to say gives an empty list.
 pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -> Vec<Note> {
     let lang = cfg.lang.as_str();
+    // a program with parameters, subroutines or loops is read after they are worked out; the lines said are those of the program
+    let eff = Effective::of(lines);
+    let lines = eff.lines();
     // the moves of the canned cycles are in the path, each one carrying the line of its cycle
     let path = crate::cycles::toolpath_expanded(lines);
     // the curve of the arcs matters only to the keep-out boxes
@@ -80,9 +85,18 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         arc_curves(lines, KEEPOUT_STEP_MM)
     };
     let mut out: Vec<Note> = Vec::new();
-    for f in lint(lines, lint_cfg) {
+    if let Some(why) = eff.failed.as_ref() {
         out.push(Note {
-            line: Some(f.line.saturating_sub(1)),
+            line: why.line,
+            level: why.level,
+            problem: false,
+            text: why.text(lang),
+        });
+    }
+    for mut f in lint(lines, lint_cfg) {
+        f.line = eff.origin(f.line.saturating_sub(1)) + 1;
+        out.push(Note {
+            line: Some(f.line - 1),
             level: if f.kind == LintKind::RapidDown {
                 Level::Danger
             } else {
@@ -92,7 +106,7 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
             text: f.message(lang),
         });
     }
-    for f in check(lines, tuning) {
+    for f in eff.map_findings(check(lines, tuning)) {
         out.push(Note {
             line: f.line,
             level: f.level,
@@ -101,7 +115,7 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         });
     }
     if tuning.progcheck {
-        out.extend(program_notes(lines, tuning, lang));
+        out.extend(program_notes(&eff, tuning, lang));
     }
     for h in hits_curved(
         &path,
@@ -110,15 +124,12 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         &tuning.keepouts,
         tuning.keepout_margin,
     ) {
+        let at = eff.origin(h.line);
         out.push(Note {
-            line: Some(h.line),
+            line: Some(at),
             level: Level::Danger,
             problem: true,
-            text: say(
-                lang,
-                Msg::BoxHit,
-                &[(h.line + 1).to_string(), h.name.clone()],
-            ),
+            text: say(lang, Msg::BoxHit, &[(at + 1).to_string(), h.name.clone()]),
         });
     }
     for c in crate::atc::collisions(
@@ -128,18 +139,20 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         &tuning.keepouts,
         tuning.keepout_margin,
     ) {
+        let at = eff.origin(c.line);
         out.push(Note {
-            line: Some(c.line),
+            line: Some(at),
             level: Level::Danger,
             problem: true,
             text: say(
                 lang,
                 Msg::AtcBoxHit,
-                &[(c.line + 1).to_string(), c.tool.to_string(), c.name],
+                &[(at + 1).to_string(), c.tool.to_string(), c.name],
             ),
         });
     }
     for (line, tool) in crate::tools::missing(lines, &tuning.tools) {
+        let line = eff.origin(line);
         out.push(Note {
             line: Some(line),
             level: Level::Warning,
@@ -165,14 +178,15 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         });
     }
     for e in travel_excess(&path, cfg.offset, cfg.travel) {
+        let at = eff.origin(e.line);
         out.push(Note {
-            line: Some(e.line),
+            line: Some(at),
             level: Level::Danger,
             problem: true,
             text: say(
                 lang,
                 Msg::TravelOut,
-                &[(e.line + 1).to_string(), e.axis.to_string()],
+                &[(at + 1).to_string(), e.axis.to_string()],
             ),
         });
     }
@@ -180,8 +194,11 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
 }
 
 /// Reads the program and writes the report.
-pub fn build(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -> Report {
+pub fn build(source: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -> Report {
     let lang = cfg.lang.as_str();
+    // the statistics and the times read the program with its parameters, subroutines and loops worked out
+    let eff = Effective::of(source);
+    let lines = eff.lines();
     let rates = Rates {
         rapid: cfg.rapid_mm_min,
         default_feed: cfg.default_feed,
@@ -224,7 +241,10 @@ pub fn build(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         Msg::ReportMoves,
         &[path.len().to_string(), hms(timeline.total_s)],
     ));
-    let found = notes(lines, tuning, lint_cfg, cfg);
+    if let Some(read) = eff.remark().filter(|_| eff.is_flat()) {
+        out.push(read.text(lang));
+    }
+    let found = notes(source, tuning, lint_cfg, cfg);
     let problems = found.iter().filter(|n| n.problem).count();
     if found.is_empty() {
         out.push(format!("- {}", say(lang, Msg::ReportClean, &[] as &[&str])));
@@ -569,5 +589,38 @@ mod tests {
         let gouge = n.iter().find(|x| x.text.contains("turned round")).unwrap();
         assert_eq!(gouge.line, Some(8));
         assert!(gouge.problem && gouge.level == Level::Danger);
+    }
+
+    #[test]
+    fn a_program_with_parameters_is_read_flat_and_its_notes_name_the_lines_of_the_program() {
+        // a loop of two passes comes first, so the move that leaves the travel is the fourth flat line and the sixth line of the program
+        let p = prog("G21 G90\n#1 = 3\no10 repeat [2]\nG0 Y#1\no10 endrepeat\nG0 X[#1 * 200]\nM30");
+        let n = notes(&p, &Tuning::default(), &LintCfg::default(), &cfg("en"));
+        let out: Vec<&Note> = n.iter().filter(|x| x.text.contains("travel")).collect();
+        assert_eq!(out.len(), 1, "{n:?}");
+        assert_eq!(out[0].line, Some(5));
+        assert!(out[0].text.starts_with("Line 6:"), "{}", out[0].text);
+        assert!(out[0].problem);
+        let r = build(&p, &Tuning::default(), &LintCfg::default(), &cfg("en"));
+        assert!(
+            r.text
+                .contains("this reads 5 plain lines made from the 7 lines"),
+            "{}",
+            r.text
+        );
+        assert!(r.text.contains("Line 6: the move leaves the travel"));
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_worked_out_is_checked_as_written_and_says_so() {
+        let p = prog("G21 G90\nG0 X#7\nM30");
+        let n = notes(&p, &Tuning::default(), &LintCfg::default(), &cfg("en"));
+        let warn = n.iter().find(|x| x.text.contains("not flattened")).unwrap();
+        assert_eq!(
+            (warn.line, warn.level, warn.problem),
+            (Some(1), Level::Warning, false)
+        );
+        let r = build(&p, &Tuning::default(), &LintCfg::default(), &cfg("es"));
+        assert!(r.text.contains("no se aplana"), "{}", r.text);
     }
 }
