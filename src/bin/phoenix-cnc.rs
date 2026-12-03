@@ -106,8 +106,16 @@ fn print_report(o: &Options) -> i32 {
         }
     };
     // the same reading as the program: every byte is a character, so a file in any code page is read
-    let text: String = bytes.iter().map(|&b| b as char).collect();
-    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let lines = match eh3d_phoenix_cnc::gcode::program_lines(&bytes) {
+        Ok(lines) => lines,
+        Err(code) => {
+            eprintln!(
+                "phoenix-cnc: {}: not read ({code}: the file is text in UTF-16)",
+                path.display()
+            );
+            return 2;
+        }
+    };
     let file = std::fs::read_to_string(settings::settings_path()).unwrap_or_default();
     let mut s = settings::Settings::parse(&file);
     if let Some(name) = o.profile.as_ref() {

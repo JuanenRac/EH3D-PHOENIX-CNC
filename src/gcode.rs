@@ -409,6 +409,27 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
     (out, arcs)
 }
 
+/// The code of the refusal of a program file that is text in UTF-16 (it starts with the byte order mark of either order): read byte by byte it would be a program
+/// with a zero byte between every two characters, which looks like an empty one and reports nothing wrong.
+pub const REFUSED_UTF16: &str = "utf16";
+
+/// The lines of the bytes of a program: every byte is a character, so a file in any code page is read, and the mark of a UTF-8 file (three bytes at the start) is
+/// not a character of the first line. A file in UTF-16 is not refused here; see [`program_lines`].
+pub fn lines_of_bytes(bytes: &[u8]) -> Vec<String> {
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    let text: String = body.iter().map(|&b| b as char).collect();
+    text.lines().map(str::to_string).collect()
+}
+
+/// The lines of the bytes of a program, or the stable code of why it is not read: [`REFUSED_UTF16`] for a file in UTF-16. An empty file has no lines and is not
+/// refused; a file cut short or with zero bytes in it is read as far as it goes.
+pub fn program_lines(bytes: &[u8]) -> Result<Vec<String>, &'static str> {
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return Err(REFUSED_UTF16);
+    }
+    Ok(lines_of_bytes(bytes))
+}
+
 /// A program seen before it is opened: its path and how big it is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preview {
@@ -429,8 +450,7 @@ pub fn read_preview(path: &std::path::Path) -> Option<Preview> {
     }
     let bytes = std::fs::read(path).ok()?;
     // the same reading as the program: every byte is a character, so a file in any code page is read
-    let text: String = bytes.iter().map(|&b| b as char).collect();
-    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let lines = program_lines(&bytes).ok()?;
     let segments = toolpath(&lines);
     let mut bounds: Option<[f64; 4]> = None;
     for s in &segments {

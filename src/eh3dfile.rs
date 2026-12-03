@@ -140,8 +140,7 @@ fn artifact_of(name: &str) -> &'static str {
 
 /// The lines of a program: every byte is a character, so a file in any code page is read (as the report reads it).
 fn lines_of(bytes: &[u8]) -> Vec<String> {
-    let text: String = bytes.iter().map(|&b| b as char).collect();
-    text.lines().map(str::to_string).collect()
+    crate::gcode::lines_of_bytes(bytes)
 }
 
 fn read_drawing(name: &str, bytes: &[u8], cfg: &ImportCfg) -> Result<import::Drawing, String> {
