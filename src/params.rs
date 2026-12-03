@@ -1372,12 +1372,12 @@ mod tests {
         let e = Effective::of(&p);
         assert!(e.is_flat() && e.failed.is_none());
         assert_eq!(e.lines().len(), 6);
-        assert_eq!(e.lines()[1], "G0 X0 Y0");
-        // the second pass of the loop comes from the same lines of the program as the first
-        assert_eq!((e.origin(1), e.origin(2), e.origin(4)), (1, 3, 3));
+        // the line that sets the parameter is gone, and the second pass of the loop comes from the same lines of the program as the first
+        assert_eq!(e.lines()[0], "G0 X0 Y0");
+        assert_eq!((e.origin(0), e.origin(1), e.origin(3)), (1, 3, 3));
         let found = e.map_findings(vec![
             Finding {
-                line: Some(4),
+                line: Some(2),
                 level: Level::Info,
                 msg: Msg::FlatRead,
                 args: vec![],
@@ -1389,7 +1389,7 @@ mod tests {
                 args: vec![],
             },
         ]);
-        assert_eq!((found[0].line, found[1].line), (Some(3), None));
+        assert_eq!((found[0].line, found[1].line), (Some(4), None));
         let r = e.remark().expect("a remark");
         assert_eq!((r.msg, r.level, r.line), (Msg::FlatRead, Level::Info, None));
         assert_eq!(r.args, ["6", "7"]);
