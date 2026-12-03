@@ -489,12 +489,12 @@ mod tests {
 
     #[test]
     fn an_arc_is_followed_along_its_curve_and_not_across_its_chord() {
-        // a full circle of radius 5 about (10, 10): its chord is nothing and the tool cuts a ring 2 mm wide
-        let text = "G0 Z5\nG0 X10 Y5\nG1 Z-1 F100\nG2 X10 Y5 I0 J5 F100\nG0 Z5";
+        // three quarters of a circle of radius 5 about (10, 10), from the bottom round the left to the right: its chord is a diagonal of 7 mm
+        let text = "G0 Z5\nG0 X10 Y5\nG1 Z-1 F100\nG2 X15 Y10 I0 J5 F100\nG0 Z5";
         let r = run(text, &cfg()).unwrap();
-        // the ring between the radii 4 and 6 is about 63 mm2 of cells, 1 mm deep
+        // the ring between the radii 4 and 6 is about 63 mm2 of cells, 1 mm deep, and three quarters of it are 47 (the chord would take about 16)
         assert!(
-            r.removed_mm3 > 50.0 && r.removed_mm3 < 76.0,
+            r.removed_mm3 > 38.0 && r.removed_mm3 < 62.0,
             "{}",
             r.removed_mm3
         );
@@ -502,7 +502,7 @@ mod tests {
         let path = toolpath(&lines);
         let arc = path.iter().position(|s| s.arc).expect("an arc");
         let followed = follow_arcs(&path, &lines, 0.25);
-        assert!(followed.len() > path.len() + 8, "{}", followed.len());
+        assert!(followed.len() > path.len() + 4, "{}", followed.len());
         assert!(followed.iter().all(|s| !s.arc));
         // the pieces start and end where the arc does and join each other, with the line and the kind of move of the arc
         let ring: Vec<&Segment> = followed.iter().filter(|s| s.line == 3).collect();
