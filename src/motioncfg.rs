@@ -520,6 +520,10 @@ pub struct AutolevelCfg {
     pub segment_mm: f64,
     /// The most the map may move a Z, in mm (the biggest height of the map, up or down); a map that moves more makes nothing.
     pub max_reach_mm: f64,
+    /// An arc is cut into straight pieces and corrected (off: a program with an arc is refused).
+    pub arcs: bool,
+    /// The most a straight piece of an arc may leave its curve, in mm.
+    pub arc_tolerance_mm: f64,
 }
 
 impl Default for AutolevelCfg {
@@ -528,6 +532,8 @@ impl Default for AutolevelCfg {
             enabled: false,
             segment_mm: 2.0,
             max_reach_mm: 1.0,
+            arcs: false,
+            arc_tolerance_mm: 0.01,
         }
     }
 }
@@ -885,6 +891,8 @@ impl MotionCfg {
             "autolevel" => al.enabled = flag(v)?,
             "autolevel_segment" => al.segment_mm = ranged(v, 0.05, 1000.0)?,
             "autolevel_max_reach" => al.max_reach_mm = ranged(v, 0.001, 50.0)?,
+            "autolevel_arcs" => al.arcs = flag(v)?,
+            "autolevel_arc_tolerance" => al.arc_tolerance_mm = ranged(v, 0.001, 1.0)?,
             _ => return Err((Why::UnknownKey, String::new())),
         }
         Ok(())
@@ -1064,6 +1072,11 @@ impl MotionCfg {
         t.push_str(&format!("autolevel = {}\n", f(al.enabled)));
         t.push_str(&format!("autolevel_segment = {}\n", al.segment_mm));
         t.push_str(&format!("autolevel_max_reach = {}\n", al.max_reach_mm));
+        t.push_str(&format!("autolevel_arcs = {}\n", f(al.arcs)));
+        t.push_str(&format!(
+            "autolevel_arc_tolerance = {}\n",
+            al.arc_tolerance_mm
+        ));
         t.push_str(&self.klipper.lines());
         t
     }
@@ -1427,7 +1440,7 @@ mod tests {
         let d = MotionCfg::default().autolevel;
         assert!(!d.enabled, "the autolevel starts off");
         let (c, p) = MotionCfg::parse(
-            "autolevel = on\nautolevel_segment = 0.5\nautolevel_max_reach = 2.5\n",
+            "autolevel = on\nautolevel_segment = 0.5\nautolevel_max_reach = 2.5\nautolevel_arcs = on\nautolevel_arc_tolerance = 0.05\n",
         );
         assert!(p.is_empty(), "{p:?}");
         assert_eq!(
@@ -1435,7 +1448,9 @@ mod tests {
             AutolevelCfg {
                 enabled: true,
                 segment_mm: 0.5,
-                max_reach_mm: 2.5
+                max_reach_mm: 2.5,
+                arcs: true,
+                arc_tolerance_mm: 0.05
             }
         );
         assert_eq!(MotionCfg::parse(&c.to_text()).0, c);
@@ -1448,6 +1463,9 @@ mod tests {
             "autolevel_max_reach = nan",
             "autolevel_segment = inf",
             "autolevel = maybe",
+            "autolevel_arcs = maybe",
+            "autolevel_arc_tolerance = 0",
+            "autolevel_arc_tolerance = 2",
         ] {
             let (c, p) = MotionCfg::parse(&format!("{bad}\n"));
             assert_eq!(p.len(), 1, "{bad}: {p:?}");

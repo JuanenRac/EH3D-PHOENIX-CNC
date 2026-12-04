@@ -381,6 +381,7 @@ pub enum Msg {
     AutolevelReach,
     AutolevelDone,
     AutolevelMove,
+    AutolevelArcs,
     CompOnNotLinear,
     CompOffNotLinear,
     CompStillOn,
@@ -518,7 +519,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 505] = [
+pub const ALL: [Msg; 506] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -892,6 +893,7 @@ pub const ALL: [Msg; 505] = [
     Msg::AutolevelReach,
     Msg::AutolevelDone,
     Msg::AutolevelMove,
+    Msg::AutolevelArcs,
     Msg::CompOnNotLinear,
     Msg::CompOffNotLinear,
     Msg::CompStillOn,
@@ -4748,6 +4750,16 @@ fn table(m: Msg) -> [&'static str; 8] {
             "オートレベル：{0} 行が {1} 行になり、{2} 件の移動で Z が変わります（最大で上へ {3} mm、下へ {4} mm）",
             "自动调平：{0} 行变为 {1} 行；{2} 个移动的 Z 发生变化，最多向上 {3} mm、向下 {4} mm",
             "Autonivelamento: {0} linhas passam a {1}; {2} movimentos mudam em Z, até {3} mm para cima e {4} mm para baixo",
+        ],
+        Msg::AutolevelArcs => [
+            "Arcs cut into straight pieces: {0}; no piece leaves its curve by more than {1} mm",
+            "Arcos cortados en tramos rectos: {0}; ningún tramo se separa de su curva más de {1} mm",
+            "In gerade Stücke zerlegte Bögen: {0}; kein Stück weicht mehr als {1} mm von seiner Kurve ab",
+            "Arcs découpés en segments droits : {0} ; aucun segment ne s'écarte de sa courbe de plus de {1} mm",
+            "Archi divisi in tratti retti: {0}; nessun tratto si scosta dalla sua curva più di {1} mm",
+            "直線の区間に分割した円弧：{0}。どの区間も曲線から {1} mm を超えて離れません",
+            "已切分为直线段的圆弧：{0}；任何线段偏离其曲线不超过 {1} mm",
+            "Arcos cortados em troços retos: {0}; nenhum troço se afasta da sua curva mais de {1} mm",
         ],
         Msg::AutolevelMove => [
             "Line {0}: the Z changes by {1} mm at the start and {2} mm at the end",
