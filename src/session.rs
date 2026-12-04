@@ -797,6 +797,10 @@ impl Session {
         if self.refuse_busy("mdi") {
             return false;
         }
+        if let Some(code) = crate::cycles::spindle_cycle(line) {
+            self.tell(Lg::SpindleCycle, &["1".to_string(), code.to_string()]);
+            return false;
+        }
         let r = self.ctl().send_line(line);
         let taken = r.is_ok();
         match r {
@@ -1475,6 +1479,10 @@ impl Session {
             self.tell(Lg::StartUntrusted, &[line.to_string()]);
             return;
         }
+        if let Some((n, code)) = crate::cycles::first_spindle_cycle(&self.program) {
+            self.tell(Lg::SpindleCycle, &[(n + 1).to_string(), code.to_string()]);
+            return;
+        }
         self.next = 0;
         self.running = true;
     }
@@ -1581,6 +1589,15 @@ impl Session {
             if code.trim_start().starts_with('$') && !self.allow_system_lines {
                 let n = at + 1;
                 self.tell(Lg::SystemLine, &[n.to_string(), trimmed.to_string()]);
+                self.running = false;
+                self.paused = false;
+                stopped_here = true;
+                break;
+            }
+            // the same for a program that was gone on with in the middle
+            if let Some(cycle) = crate::cycles::spindle_cycle(trimmed) {
+                let n = at + 1;
+                self.tell(Lg::SpindleCycle, &[n.to_string(), cycle.to_string()]);
                 self.running = false;
                 self.paused = false;
                 stopped_here = true;
@@ -1731,6 +1748,20 @@ mod tests {
             "{:?}",
             allowed.log
         );
+    }
+
+    #[test]
+    fn a_program_or_a_typed_line_with_g76_g87_or_g88_is_not_sent_and_the_reason_is_said() {
+        for code in ["G76", "G87", "G88"] {
+            let mut s = session();
+            s.load(&format!("G21\nG0 X1\n{code} Z-1 R1\n"));
+            s.start();
+            s.pump(10);
+            assert!(!s.running && s.next == 0, "{code}: nothing is sent");
+            assert!(!s.mdi_checked(&format!("{code} Z-1")), "{code}");
+            let said = format!("{code} is not sent to a machine");
+            assert!(s.log.iter().any(|l| l.contains(&said)), "{:?}", s.log);
+        }
     }
 
     #[test]

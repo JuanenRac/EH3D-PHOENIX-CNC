@@ -89,10 +89,11 @@ pub enum Lg {
     SetterUntracked,
     JogUntrusted,
     StartUntrusted,
+    SpindleCycle,
 }
 
 impl Lg {
-    pub const ALL: [Lg; 81] = [
+    pub const ALL: [Lg; 82] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -174,6 +175,7 @@ impl Lg {
         Lg::SetterUntracked,
         Lg::JogUntrusted,
         Lg::StartUntrusted,
+        Lg::SpindleCycle,
     ];
 
     fn row(self) -> [&'static str; 8] {
@@ -977,6 +979,16 @@ impl Lg {
                 "手動送り：移動範囲の制限は機械座標で定義されていますが、コントローラーはこの軸の位置を示せない（原点復帰をしていないか、その後に位置が失われた）ため、軸は動きません。先に軸を原点復帰してください（設定ファイルの guard_refuse_untrusted_position）",
                 "手动移动：行程限位以机床坐标表示，而控制器无法给出该轴的位置（未回原点，或之后丢失了位置），因此该轴不移动。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
                 "movimento manual: os limites do curso estão em coordenadas de máquina e o controlador não consegue dizer onde está este eixo (não foi feita a referenciação, ou algo fez perder a posição), por isso o eixo não se move. Faça primeiro a referenciação dos eixos (guard_refuse_untrusted_position no ficheiro de definições)",
+            ],
+            Lg::SpindleCycle => [
+                "line {0}: {1} is not sent to a machine: it needs the spindle synchronised, oriented, stopped or reversed in a way this program cannot command safely",
+                "línea {0}: {1} no se envía a una máquina: necesita el husillo sincronizado, orientado, parado o invertido de un modo que este programa no puede mandar con seguridad",
+                "Zeile {0}: {1} wird an keine Maschine gesendet: Die Spindel müsste auf eine Weise synchronisiert, orientiert, angehalten oder umgekehrt werden, die dieses Programm nicht sicher befehlen kann",
+                "ligne {0} : {1} n'est pas envoyé à une machine : il faut une broche synchronisée, orientée, arrêtée ou inversée d'une façon que ce programme ne peut pas commander sans risque",
+                "riga {0}: {1} non viene inviato a una macchina: richiede il mandrino sincronizzato, orientato, fermato o invertito in un modo che questo programma non può comandare in sicurezza",
+                "{0} 行目：{1} は機械に送信しません。このプログラムでは安全に指令できない主軸の同期・定位置停止・停止・逆転が必要です",
+                "第 {0} 行：{1} 不发送到机器：它需要本程序无法安全指令的主轴同步、定向、停止或反转",
+                "linha {0}: {1} não é enviado para uma máquina: precisa da árvore sincronizada, orientada, parada ou invertida de um modo que este programa não consegue comandar com segurança",
             ],
             Lg::StartUntrusted => [
                 "program not started: line {0} moves in machine coordinates (G53) over an axis whose position the controller cannot say (it was not homed, or something since lost the place). Home the axes first (guard_refuse_untrusted_position in the settings file)",

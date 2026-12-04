@@ -316,6 +316,7 @@ impl App {
         let settings_refused = Settings::read(&path).err();
         let mut settings = Settings::load(&path);
         let (motion, motion_problems) = MotionCfg::read(&motion_path(&path));
+        crate::cycles::configure(motion.cycles);
         if let Some(l) = o.lang {
             settings.lang = l;
         }
