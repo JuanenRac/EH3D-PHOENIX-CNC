@@ -634,13 +634,12 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
             Some(Some(Msg::CycleNoZ))
         } else if params.r.is_none() {
             Some(Some(Msg::CycleNoR))
-        } else if boring
+        } else if (boring
             && (!matches!(spindle, 3 | 4)
-                || (code != 880 && (cfg.shift == Shift::None || params.q.is_none_or(|q| q <= 0.0))))
-        {
-            Some(Some(Msg::CycleWords))
-        } else if code == 870
-            && (!back_to_initial || levels.is_some_and(|(z, r)| r >= z || a.initial_z <= z))
+                || (code != 880
+                    && (cfg.shift == Shift::None || params.q.is_none_or(|q| q <= 0.0)))))
+            || (code == 870
+                && (!back_to_initial || levels.is_some_and(|(z, r)| r >= z || a.initial_z <= z)))
         {
             Some(Some(Msg::CycleWords))
         } else if code != 870 && levels.is_some_and(|(z, r)| r <= z) {
