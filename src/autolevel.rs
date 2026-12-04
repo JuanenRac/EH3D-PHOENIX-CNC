@@ -479,7 +479,11 @@ mod tests {
         ));
         let d = level(&slope(), &p, &with_arcs()).unwrap();
         assert_eq!((d.arcs, d.read), (1, 6));
-        assert!(d.lines.iter().all(|l| !l.contains("G2")), "{:?}", d.lines);
+        assert!(
+            d.lines.iter().all(|l| !words(l).contains(&('G', 2.0))),
+            "{:?}",
+            d.lines
+        );
         let mut top = 0.0f64;
         let mut on_arc = 0;
         for l in d.lines.iter().filter(|l| l.starts_with("G1 X")) {
