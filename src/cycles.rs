@@ -6,8 +6,15 @@
 //!
 //! Only the plane `G17` is expanded. In absolute mode (`G90`) the R plane and the depth are heights; in relative mode (`G91`, with `G98`)
 //! R is a distance above the level the cycle started from, the depth a distance below R, X and Y are steps from the last hole, and `L`
-//! repeats the hole that many times. A cycle in another plane, in relative mode with `G99`, a boring-out cycle (`G87`, `G88`) or one with
-//! a missing depth or R plane is left as it is and said. `G74` (left-hand tapping) is worked out as `G84` is. Nothing here moves a machine.
+//! repeats the hole that many times. A cycle in another plane, in relative mode with `G99` or one with a missing depth or R plane is left
+//! as it is and said. `G74` (left-hand tapping) is worked out as `G84` is.
+//!
+//! `G76`, `G87` and `G88` mean different things on different controllers, so they are left as written and said until a dialect is chosen
+//! (`cycle_dialect` in the motion file, see [`CycleDialect`]). What is worked out is for the path and the time only: the oriented stop,
+//! the synchronisation of the spindle and the hand retraction cannot be written as lines that are safe to send, so a program with one of
+//! these codes is not sent to a machine ([`first_spindle_cycle`]). Nothing here moves a machine.
+
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::gcode::{toolpath, words, Segment};
 use crate::progcheck::{Finding, Level};
@@ -25,6 +32,149 @@ pub const MAX_OUTPUT_LINES: usize = 300_000;
 
 /// The most pecks one hole is cut in; a smaller step is made bigger so a mistaken step cannot write a program that never ends.
 pub const MAX_PECKS: usize = 1000;
+
+/// The controller whose meaning of `G76`, `G87` and `G88` is followed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CycleDialect {
+    /// No meaning is chosen: the three cycles are left as written and said.
+    #[default]
+    None,
+    /// LinuxCNC: `G76` is the threading cycle of a lathe; `G87` and `G88` are documented as not implemented.
+    LinuxCnc,
+    /// Fanuc milling: `G76` fine boring, `G87` back boring, `G88` boring with a hand retraction.
+    FanucMill,
+    /// Fanuc turning: `G76` the two-line threading cycle; `G87` and `G88` use a driven tool and are not worked out.
+    FanucLathe,
+}
+
+impl CycleDialect {
+    pub const ALL: [CycleDialect; 4] = [
+        CycleDialect::None,
+        CycleDialect::LinuxCnc,
+        CycleDialect::FanucMill,
+        CycleDialect::FanucLathe,
+    ];
+
+    /// The word of the motion file.
+    pub fn name(self) -> &'static str {
+        match self {
+            CycleDialect::None => "none",
+            CycleDialect::LinuxCnc => "linuxcnc",
+            CycleDialect::FanucMill => "fanuc-mill",
+            CycleDialect::FanucLathe => "fanuc-lathe",
+        }
+    }
+
+    pub fn from_setting(v: &str) -> Option<CycleDialect> {
+        let v = v.trim().to_ascii_lowercase();
+        CycleDialect::ALL.into_iter().find(|d| d.name() == v)
+    }
+}
+
+/// The side the boring bar steps away to after its oriented stop (`G76` and `G87` of a Fanuc mill). The control takes it from one of its
+/// own parameters, which a program does not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shift {
+    #[default]
+    None,
+    XPlus,
+    XMinus,
+    YPlus,
+    YMinus,
+}
+
+impl Shift {
+    pub const ALL: [Shift; 5] = [
+        Shift::None,
+        Shift::XPlus,
+        Shift::XMinus,
+        Shift::YPlus,
+        Shift::YMinus,
+    ];
+
+    /// The word of the motion file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Shift::None => "none",
+            Shift::XPlus => "+x",
+            Shift::XMinus => "-x",
+            Shift::YPlus => "+y",
+            Shift::YMinus => "-y",
+        }
+    }
+
+    pub fn from_setting(v: &str) -> Option<Shift> {
+        let v = v.trim().to_ascii_lowercase();
+        Shift::ALL.into_iter().find(|s| s.name() == v)
+    }
+
+    fn step(self, q: f64) -> Option<(f64, f64)> {
+        match self {
+            Shift::None => None,
+            Shift::XPlus => Some((q, 0.0)),
+            Shift::XMinus => Some((-q, 0.0)),
+            Shift::YPlus => Some((0.0, q)),
+            Shift::YMinus => Some((0.0, -q)),
+        }
+    }
+}
+
+/// What the motion file says about the cycles whose meaning depends on the controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CycleCfg {
+    pub dialect: CycleDialect,
+    pub shift: Shift,
+}
+
+/// The choice the program was started with (dialect in the low half, shift in the high half).
+static CONFIGURED: AtomicU8 = AtomicU8::new(0);
+
+/// Sets the choice that [`expand`] follows. The program calls it once it has read the motion file.
+pub fn configure(cfg: CycleCfg) {
+    let d = CycleDialect::ALL.iter().position(|d| *d == cfg.dialect);
+    let s = Shift::ALL.iter().position(|s| *s == cfg.shift);
+    let packed = d.unwrap_or(0) as u8 | ((s.unwrap_or(0) as u8) << 4);
+    CONFIGURED.store(packed, Ordering::Relaxed);
+}
+
+/// The choice in force (none until [`configure`] says otherwise).
+pub fn configured() -> CycleCfg {
+    let v = CONFIGURED.load(Ordering::Relaxed);
+    CycleCfg {
+        dialect: CycleDialect::ALL
+            .get(usize::from(v & 0x0f))
+            .copied()
+            .unwrap_or_default(),
+        shift: Shift::ALL
+            .get(usize::from(v >> 4))
+            .copied()
+            .unwrap_or_default(),
+    }
+}
+
+/// The `G76`, `G87` or `G88` of a line, if it has one.
+pub fn spindle_cycle(line: &str) -> Option<&'static str> {
+    words(line).iter().find_map(|&(c, v)| {
+        if c != 'G' {
+            return None;
+        }
+        match (v * 10.0).round() as i32 {
+            760 => Some("G76"),
+            870 => Some("G87"),
+            880 => Some("G88"),
+            _ => None,
+        }
+    })
+}
+
+/// The first line (from 0) with a cycle that needs the spindle synchronised, oriented, stopped or reversed in a way this program cannot
+/// command safely, so the program that has it is not sent to a machine.
+pub fn first_spindle_cycle(lines: &[String]) -> Option<(usize, &'static str)> {
+    lines
+        .iter()
+        .enumerate()
+        .find_map(|(n, l)| spindle_cycle(l).map(|g| (n, g)))
+}
 
 /// A program with its cycles expanded.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +225,7 @@ fn num(v: f64) -> String {
 }
 
 fn is_cycle(tenths: i32) -> bool {
-    tenths == 730 || tenths == 740 || ((810..=890).contains(&tenths) && tenths % 10 == 0)
+    matches!(tenths, 730 | 740 | 760) || ((810..=890).contains(&tenths) && tenths % 10 == 0)
 }
 
 /// Whether the program has any canned cycle code.
@@ -108,6 +258,177 @@ fn kept_words(ws: &[(char, f64)]) -> Option<String> {
     }
 }
 
+/// What the first line of the two-line `G76` of a Fanuc lathe says for the second.
+#[derive(Debug, Clone, Copy)]
+struct ThreadSetup {
+    finishing: usize,
+    min_cut: f64,
+    allowance: f64,
+}
+
+/// What is in force when a threading line is read.
+struct ThreadState {
+    pos: (f64, f64, f64),
+    absolute: bool,
+    plane: i32,
+    spindle: i32,
+    rpm: f64,
+    inches: bool,
+}
+
+/// One threading block.
+enum Thread {
+    /// The first line of the two-line form: it moves nothing.
+    Setup(ThreadSetup),
+    /// The moves of the passes and where the tool ends (X, Z).
+    Passes(Vec<String>, (f64, f64)),
+}
+
+fn word(ws: &[(char, f64)], letter: char) -> Option<f64> {
+    ws.iter()
+        .rev()
+        .find(|&&(c, v)| c == letter && v.is_finite())
+        .map(|&(_, v)| v)
+}
+
+fn whole(v: f64) -> bool {
+    (0.0..=1e9).contains(&v) && (v - v.round()).abs() < 1e-9
+}
+
+/// One pass: in to the depth, along the thread, out and back to the start.
+fn pass(out: &mut Vec<String>, x: f64, from: (f64, f64), z_end: f64, feed: f64) {
+    out.push(format!("G0 X{}", num(x)));
+    out.push(format!("G1 Z{} F{}", num(z_end), num(feed)));
+    out.push(format!("G0 X{}", num(from.0)));
+}
+
+/// `G76 P Z I J K R Q H E L` of LinuxCNC. The depth of pass n is J times the n-th root of degree R of n (R 1 gives equal depths and R 2
+/// equal areas, as its documentation says), never past K. The compound angle Q does not move the path drawn here.
+fn thread_linuxcnc(ws: &[(char, f64)], s: &ThreadState) -> Option<Thread> {
+    if s.plane != 18 || !s.absolute || !matches!(s.spindle, 3 | 4) || s.rpm <= 0.0 {
+        return None;
+    }
+    if word(ws, 'X').is_some() || word(ws, 'Y').is_some() {
+        return None;
+    }
+    let (pitch, z_end) = (word(ws, 'P')?, word(ws, 'Z')?);
+    let (peak, first, full) = (word(ws, 'I')?, word(ws, 'J')?, word(ws, 'K')?);
+    let degression = word(ws, 'R').unwrap_or(1.0);
+    let springs = word(ws, 'H').unwrap_or(0.0);
+    let taper = word(ws, 'L').unwrap_or(0.0);
+    if pitch <= 0.0 || peak == 0.0 || first <= 0.0 || full <= 0.0 || degression < 1.0 {
+        return None;
+    }
+    if !whole(springs) || springs > 100.0 || taper != 0.0 {
+        return None;
+    }
+    let (x0, z0) = (s.pos.0, s.pos.2);
+    let side = peak.signum();
+    let feed = pitch * s.rpm;
+    let mut moves = Vec::new();
+    let mut depths = Vec::new();
+    for n in 1..=MAX_PECKS {
+        let d = (first * (n as f64).powf(1.0 / degression)).min(full);
+        depths.push(d);
+        if d >= full - 1e-9 {
+            break;
+        }
+    }
+    if depths.last().is_none_or(|d| *d < full - 1e-9) {
+        return None;
+    }
+    depths.extend(std::iter::repeat_n(full, springs as usize));
+    let count = depths.len();
+    for (i, d) in depths.into_iter().enumerate() {
+        pass(&mut moves, x0 + peak + side * d, (x0, z0), z_end, feed);
+        // the cycle ends at the far end of the drive line
+        if i + 1 < count {
+            moves.push(format!("G0 Z{}", num(z0)));
+        }
+    }
+    Some(Thread::Passes(moves, (x0, z_end)))
+}
+
+/// The two-line `G76` of a Fanuc lathe: `P(mmrraa) Q R`, then `X Z P Q F`. X is a diameter, P (thread height) and Q (cuts) of the
+/// second line and Q of the first are whole thousandths of a millimetre of radius. The passes take equal areas (depth of the first cut
+/// times the square root of n), none thinner than the least cut, up to the finishing allowance; then the finishing passes at full depth.
+fn thread_fanuc(ws: &[(char, f64)], s: &ThreadState, setup: Option<ThreadSetup>) -> Option<Thread> {
+    if s.plane != 18 || !s.absolute || s.inches || word(ws, 'U').is_some() {
+        return None;
+    }
+    if word(ws, 'Y').is_some() || word(ws, 'W').is_some() {
+        return None;
+    }
+    let (p, q) = (word(ws, 'P')?, word(ws, 'Q')?);
+    if !whole(p) || !whole(q) {
+        return None;
+    }
+    let (x, z) = (word(ws, 'X'), word(ws, 'Z'));
+    if x.is_none() && z.is_none() {
+        let code = p.round() as u64;
+        let (finishing, angle) = ((code / 10_000) as usize, code % 100);
+        let allowance = word(ws, 'R')?;
+        if !(1..=99).contains(&finishing)
+            || !matches!(angle, 80 | 60 | 55 | 30 | 29 | 0)
+            || allowance < 0.0
+        {
+            return None;
+        }
+        return Some(Thread::Setup(ThreadSetup {
+            finishing,
+            min_cut: q / 1000.0,
+            allowance,
+        }));
+    }
+    let (x_end, z_end, lead) = (x?, z?, word(ws, 'F')?);
+    let setup = setup?;
+    // a tapered thread is not worked out
+    if word(ws, 'R').is_some_and(|r| r != 0.0) {
+        return None;
+    }
+    if !matches!(s.spindle, 3 | 4) || s.rpm <= 0.0 || lead <= 0.0 {
+        return None;
+    }
+    let (height, first) = (p / 1000.0, q / 1000.0);
+    let rough = height - setup.allowance;
+    if height <= 0.0 || first <= 0.0 || rough <= 0.0 {
+        return None;
+    }
+    let (x0, z0) = (s.pos.0, s.pos.2);
+    // outside when the start is clear of the crest above the end diameter, inside when it is clear below it
+    let side = if x0 >= x_end + 2.0 * height {
+        1.0
+    } else if x0 <= x_end - 2.0 * height {
+        -1.0
+    } else {
+        return None;
+    };
+    let mut depths: Vec<f64> = Vec::new();
+    let mut done = 0.0f64;
+    for n in 1..=MAX_PECKS {
+        let d = (first * (n as f64).sqrt())
+            .max(done + setup.min_cut)
+            .min(rough);
+        depths.push(d);
+        done = d;
+        if d >= rough - 1e-9 {
+            break;
+        }
+    }
+    if done < rough - 1e-9 {
+        return None;
+    }
+    depths.extend(std::iter::repeat_n(height, setup.finishing));
+    let feed = lead * s.rpm;
+    let mut moves = Vec::new();
+    for d in depths {
+        let at = x_end + side * 2.0 * (height - d);
+        pass(&mut moves, at, (x0, z0), z_end, feed);
+        moves.push(format!("G0 Z{}", num(z0)));
+    }
+    Some(Thread::Passes(moves, (x0, z0)))
+}
+
 /// Reads the program and writes it again with every cycle that can be expanded replaced by its moves.
 pub fn expand(lines: &[String]) -> Expanded {
     expand_with(lines, PECK_CLEARANCE_MM)
@@ -115,6 +436,11 @@ pub fn expand(lines: &[String]) -> Expanded {
 
 /// `expand` with the clearance of the pecks given (mm, not below 0).
 pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
+    expand_as(lines, clearance_mm, configured())
+}
+
+/// `expand_with` with the meaning of `G76`, `G87` and `G88` given.
+pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded {
     let clearance = if clearance_mm.is_finite() {
         clearance_mm.max(0.0)
     } else {
@@ -129,6 +455,8 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
     let (mut absolute, mut plane, mut back_to_initial) = (true, 17, true);
     let mut spindle = 5;
+    let (mut rpm, mut inches) = (0.0f64, false);
+    let mut thread_setup: Option<ThreadSetup> = None;
     let mut params = Params::default();
     let mut active: Option<Active> = None;
     for (n, raw) in lines.iter().enumerate() {
@@ -149,7 +477,11 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
             match c {
                 'G' if is_cycle(t) => cycle_code = Some(t),
                 'G' if t == 800 => cancel = true,
-                'G' if matches!(t, 0 | 10 | 20 | 30) => motion = true,
+                'G' if t == 20 => motion = true,
+                'G' if t == 200 => inches = true,
+                'G' if t == 210 => inches = false,
+                'S' if v.is_finite() => rpm = v,
+                'G' if matches!(t, 0 | 10 | 30) => motion = true,
                 'G' if t == 900 => absolute = true,
                 'G' if t == 910 => absolute = false,
                 'G' if t == 980 => back_to_initial = true,
@@ -198,6 +530,62 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
                 params.z = Some(z);
             }
         }
+        // the threading cycles are one block, not a cycle that stays on
+        if cycle_code == Some(760) && cfg.dialect != CycleDialect::FanucMill && !cancel {
+            active = None;
+            let state = ThreadState {
+                pos,
+                absolute,
+                plane,
+                spindle,
+                rpm,
+                inches,
+            };
+            let (done, why) = match cfg.dialect {
+                CycleDialect::LinuxCnc => (thread_linuxcnc(&ws, &state), Msg::CycleWords),
+                CycleDialect::FanucLathe => {
+                    (thread_fanuc(&ws, &state, thread_setup), Msg::CycleWords)
+                }
+                _ => (None, Msg::CycleUnsupported),
+            };
+            let other: Vec<(char, f64)> = ws
+                .iter()
+                .copied()
+                .filter(|&(c, _)| !matches!(c, 'H' | 'E'))
+                .collect();
+            let kept = kept_words(&other);
+            match done {
+                Some(Thread::Setup(s)) => {
+                    thread_setup = Some(s);
+                    if let Some(line) = kept {
+                        out.lines.push(line);
+                        out.origin.push(n);
+                    }
+                }
+                Some(Thread::Passes(moves, end)) => {
+                    for text in kept.into_iter().chain(moves) {
+                        out.lines.push(text);
+                        out.origin.push(n);
+                    }
+                    out.holes += 1;
+                    pos = (end.0, pos.1, end.1);
+                }
+                None => {
+                    out.findings.push(Finding {
+                        line: Some(n),
+                        level: Level::Warning,
+                        msg: why,
+                        args: vec![gname(760)],
+                    });
+                    out.lines.push(raw.clone());
+                    out.origin.push(n);
+                    if let Some(next) = move_to(pos, target, absolute) {
+                        pos = next;
+                    }
+                }
+            }
+            continue;
+        }
         // the cycle runs on the line that names it and on each later line that has an X or a Y
         let runs = active.is_some()
             && !motion
@@ -230,17 +618,31 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
             }
             _ => None,
         };
+        // the boring cycles whose meaning is the one of a Fanuc mill
+        let boring = matches!(code, 760 | 870 | 880);
         let refused = if a.left_alone {
             Some(None)
-        } else if matches!(code, 870 | 880) || plane != 17 {
+        } else if boring && cfg.dialect == CycleDialect::None {
             Some(Some(Msg::CycleUnsupported))
-        } else if !absolute && !back_to_initial {
+        } else if boring && cfg.dialect != CycleDialect::FanucMill {
+            Some(Some(Msg::CycleDialect))
+        } else if plane != 17 {
+            Some(Some(Msg::CycleUnsupported))
+        } else if (boring && !absolute) || (!absolute && !back_to_initial) {
             Some(Some(Msg::CycleRelative))
         } else if params.z.is_none() {
             Some(Some(Msg::CycleNoZ))
         } else if params.r.is_none() {
             Some(Some(Msg::CycleNoR))
-        } else if levels.is_some_and(|(z, r)| r <= z) {
+        } else if (boring
+            && (!matches!(spindle, 3 | 4)
+                || (code != 880
+                    && (cfg.shift == Shift::None || params.q.is_none_or(|q| q <= 0.0)))))
+            || (code == 870
+                && (!back_to_initial || levels.is_some_and(|(z, r)| r >= z || a.initial_z <= z)))
+        {
+            Some(Some(Msg::CycleWords))
+        } else if code != 870 && levels.is_some_and(|(z, r)| r <= z) {
             Some(Some(Msg::CycleRBelowZ))
         } else {
             None
@@ -294,6 +696,9 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
         } else {
             (pos.0, pos.1)
         };
+        // the step away from the wall, and the dwell (P is in milliseconds on a Fanuc)
+        let (dx, dy) = cfg.shift.step(q).unwrap_or((0.0, 0.0));
+        let dwell = params.p.unwrap_or(0.0) / 1000.0;
         let retract = if back_to_initial && a.initial_z > r {
             a.initial_z
         } else {
@@ -317,6 +722,30 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
                 out.lines.push(text);
                 out.origin.push(n);
             };
+            if code == 870 {
+                // back boring: down beside the hole, up to the depth cutting, out beside the hole again
+                let top = a.initial_z;
+                let aside = format!("G0 X{} Y{}", num(x + dx), num(y + dy));
+                let centre = format!("G0 X{} Y{}", num(x), num(y));
+                if pos.2 < top {
+                    emit(format!("G0 Z{}", num(top)));
+                }
+                emit("M5".to_string());
+                emit(aside.clone());
+                emit(format!("G0 Z{}", num(r)));
+                emit(centre.clone());
+                emit(format!("M{spindle}"));
+                emit(format!("G1 Z{}{feed}", num(z)));
+                emit(format!("G4 P{}", num(dwell)));
+                emit("M5".to_string());
+                emit(aside);
+                emit(format!("G0 Z{}", num(top)));
+                emit(centre);
+                emit(format!("M{spindle}"));
+                out.holes += 1;
+                pos = (x, y, top);
+                continue;
+            }
             if pos.2 < r {
                 emit(format!("G0 Z{}", num(r)));
             }
@@ -325,6 +754,22 @@ pub fn expand_with(lines: &[String], clearance_mm: f64) -> Expanded {
                 emit(format!("G0 Z{}", num(r)));
             }
             match code {
+                760 | 880 => {
+                    emit(format!("G1 Z{}{feed}", num(z)));
+                    emit(format!("G4 P{}", num(dwell)));
+                    emit("M5".to_string());
+                    if code == 760 {
+                        emit(format!("G0 X{} Y{}", num(x + dx), num(y + dy)));
+                    } else {
+                        // the operator takes the tool out by hand
+                        emit("M0".to_string());
+                    }
+                    emit(format!("G0 Z{}", num(retract)));
+                    if code == 760 {
+                        emit(format!("G0 X{} Y{}", num(x), num(y)));
+                    }
+                    emit(format!("M{spindle}"));
+                }
                 740 | 810 | 840 | 860 => {
                     emit(format!("G1 Z{}{feed}", num(z)));
                     if code == 860 && matches!(spindle, 3 | 4) {
@@ -448,6 +893,159 @@ mod tests {
 
     fn msgs(e: &Expanded) -> Vec<Msg> {
         e.findings.iter().map(|f| f.msg).collect()
+    }
+
+    fn run(text: &str, dialect: CycleDialect, shift: Shift) -> Expanded {
+        expand_as(&prog(text), PECK_CLEARANCE_MM, CycleCfg { dialect, shift })
+    }
+
+    #[test]
+    fn without_a_dialect_the_three_cycles_are_left_as_written_and_said() {
+        for code in ["G76", "G87", "G88"] {
+            let line = format!("{code} X1 Y1 Z-1 R2 Q1 P1 F10");
+            let e = run(
+                &format!("M3 S100\n{line}\nG80"),
+                CycleDialect::None,
+                Shift::XPlus,
+            );
+            assert_eq!(e.holes, 0, "{code}");
+            assert_eq!(e.lines[1], line);
+            assert_eq!(msgs(&e), vec![Msg::CycleUnsupported], "{code}");
+        }
+    }
+
+    #[test]
+    fn fine_boring_of_a_fanuc_mill_stops_the_spindle_and_steps_aside_before_it_comes_out() {
+        let text = "M3 S800\nG0 Z10\nG98 G76 X5 Y5 Z-4 R2 Q0.5 P500 F60\nG80";
+        let e = run(text, CycleDialect::FanucMill, Shift::XMinus);
+        assert_eq!(e.findings, []);
+        assert_eq!(e.holes, 1);
+        assert_eq!(
+            e.lines[2..e.lines.len() - 1],
+            [
+                "G98",
+                "G0 X5 Y5",
+                "G0 Z2",
+                "G1 Z-4 F60",
+                "G4 P0.5",
+                "M5",
+                "G0 X4.5 Y5",
+                "G0 Z10",
+                "G0 X5 Y5",
+                "M3",
+            ]
+        );
+        // with no side chosen, no Q or the spindle off it is left as written
+        for (text, shift) in [
+            (text.to_string(), Shift::None),
+            (text.replace(" Q0.5", ""), Shift::XPlus),
+            (text.replace("M3 ", ""), Shift::XPlus),
+        ] {
+            let e = run(&text, CycleDialect::FanucMill, shift);
+            assert_eq!((e.holes, msgs(&e)), (0, vec![Msg::CycleWords]), "{text}");
+        }
+    }
+
+    #[test]
+    fn back_boring_of_a_fanuc_mill_cuts_upwards_and_needs_the_initial_level() {
+        let text = "M3 S800\nG0 Z20\nG98 G87 X5 Y0 Z-6 R-12 Q1 F60\nG80";
+        let e = run(text, CycleDialect::FanucMill, Shift::YPlus);
+        assert_eq!(e.findings, []);
+        let has = |a: &str, b: &str| e.lines.windows(2).any(|w| w[0] == a && w[1] == b);
+        assert!(
+            has("G0 X5 Y1", "G0 Z-12") && has("M3", "G1 Z-6 F60"),
+            "{:?}",
+            e.lines
+        );
+        assert!(has("G0 X5 Y1", "G0 Z20"), "{:?}", e.lines);
+        let r = run(
+            &text.replace("G98", "G99"),
+            CycleDialect::FanucMill,
+            Shift::YPlus,
+        );
+        assert_eq!(msgs(&r), vec![Msg::CycleWords]);
+    }
+
+    #[test]
+    fn boring_with_a_hand_retraction_stops_the_program_at_the_bottom() {
+        let text = "M3 S800\nG0 Z10\nG99 G88 X1 Y1 Z-3 R2 P1000 F60\nG80";
+        let e = run(text, CycleDialect::FanucMill, Shift::None);
+        assert_eq!(e.findings, []);
+        let stop = e.lines.iter().position(|l| l == "M0").unwrap();
+        assert_eq!(e.lines[stop - 3..stop], ["G1 Z-3 F60", "G4 P1", "M5"]);
+        for dialect in [CycleDialect::LinuxCnc, CycleDialect::FanucLathe] {
+            let e = run(text, dialect, Shift::None);
+            assert_eq!((e.holes, msgs(&e)), (0, vec![Msg::CycleDialect]));
+        }
+    }
+
+    #[test]
+    fn the_linuxcnc_threading_cycle_cuts_pass_after_pass_to_the_full_depth() {
+        let text = "G18\nM3 S100\nG0 X10 Z2\nG76 P1.5 Z-10 I-1 J0.5 K1 R1 H1";
+        let e = run(text, CycleDialect::LinuxCnc, Shift::None);
+        assert_eq!(e.findings, []);
+        let cuts: Vec<&String> = e.lines.iter().filter(|l| l.starts_with("G0 X8")).collect();
+        assert_eq!(cuts, ["G0 X8.5", "G0 X8", "G0 X8"]);
+        assert!(e.lines.contains(&"G1 Z-10 F150".to_string()));
+        assert_eq!(e.lines.last().map(String::as_str), Some("G0 X10"));
+        for bad in [
+            text.replace("G18", "G17"),
+            text.replace("M3 S100", "M5"),
+            text.replace(" H1", " L1"),
+            text.replace(" J0.5", ""),
+        ] {
+            let e = run(&bad, CycleDialect::LinuxCnc, Shift::None);
+            assert_eq!((e.holes, msgs(&e)), (0, vec![Msg::CycleWords]), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_two_line_threading_cycle_of_a_fanuc_lathe_takes_equal_areas_then_finishes() {
+        let text =
+            "G21 G18\nM3 S200\nG0 X14 Z5\nG76 P020060 Q100 R0.1\nG76 X8 Z-10 P1000 Q500 F1.5";
+        let e = run(text, CycleDialect::FanucLathe, Shift::None);
+        assert_eq!(e.findings, []);
+        assert_eq!(e.holes, 1);
+        let at: Vec<&String> = e
+            .lines
+            .iter()
+            .filter(|l| l.starts_with("G0 X") && !l.starts_with("G0 X14"))
+            .collect();
+        // depths 0.5, 0.707, 0.866, 0.9 and then two finishing passes at 1
+        assert_eq!(
+            at,
+            [
+                "G0 X9",
+                "G0 X8.5858",
+                "G0 X8.2679",
+                "G0 X8.2",
+                "G0 X8",
+                "G0 X8"
+            ]
+        );
+        // the second line without the first one, or a taper, is left as written
+        for bad in [
+            text.replace("G76 P020060 Q100 R0.1\n", ""),
+            text.replace("F1.5", "R0.5 F1.5"),
+        ] {
+            let e = run(&bad, CycleDialect::FanucLathe, Shift::None);
+            assert_eq!((e.holes, msgs(&e)), (0, vec![Msg::CycleWords]), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_cycles_that_cannot_be_commanded_safely_are_found_in_any_dialect() {
+        assert_eq!(
+            first_spindle_cycle(&prog("G0 X1\n(G76)\nN5 g87 X1\nG88")),
+            Some((2, "G87"))
+        );
+        assert_eq!(first_spindle_cycle(&prog("G81 Z-1 R1\nG76.1\n; G88")), None);
+        for d in CycleDialect::ALL {
+            assert_eq!(CycleDialect::from_setting(d.name()), Some(d));
+        }
+        for s in Shift::ALL {
+            assert_eq!(Shift::from_setting(s.name()), Some(s));
+        }
     }
 
     #[test]

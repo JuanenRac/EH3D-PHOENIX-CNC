@@ -358,6 +358,8 @@ pub enum Msg {
     CycleNoQ,
     CycleRelative,
     CycleUnsupported,
+    CycleDialect,
+    CycleWords,
     CycleOpen,
     CycleHoles,
     ParamUnset,
@@ -519,7 +521,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 506] = [
+pub const ALL: [Msg; 508] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -870,6 +872,8 @@ pub const ALL: [Msg; 506] = [
     Msg::CycleNoQ,
     Msg::CycleRelative,
     Msg::CycleUnsupported,
+    Msg::CycleDialect,
+    Msg::CycleWords,
     Msg::CycleOpen,
     Msg::CycleHoles,
     Msg::ParamUnset,
@@ -4531,6 +4535,26 @@ fn table(m: Msg) -> [&'static str; 8] {
             "第 {0} 行：此处无法展开 {1}（G17 以外的平面，或不展开的循环），其移动不在路径中",
             "Linha {0}: {1} não pode ser calculado aqui (outro plano que não o G17, ou um ciclo que não é expandido), por isso os seus movimentos não estão no caminho",
         ],
+        Msg::CycleDialect => [
+            "Line {0}: the chosen cycle dialect does not work out {1} (not defined there, or it needs a driven tool), so its moves are not in the path",
+            "Línea {0}: el dialecto de ciclos elegido no calcula {1} (no está definido en él o necesita una herramienta motorizada), así que sus movimientos no están en el camino",
+            "Zeile {0}: Der gewählte Zyklendialekt berechnet {1} nicht (dort nicht definiert oder ein angetriebenes Werkzeug ist nötig), seine Bewegungen fehlen daher in der Bahn",
+            "Ligne {0} : le dialecte de cycles choisi ne calcule pas {1} (non défini dans ce dialecte ou outil tournant nécessaire), ses mouvements ne sont donc pas dans la trajectoire",
+            "Riga {0}: il dialetto dei cicli scelto non calcola {1} (non è definito oppure richiede un utensile motorizzato), quindi i suoi movimenti non sono nel percorso",
+            "{0} 行目：選択したサイクル方言では {1} を展開しません（未定義、または回転工具が必要）。その移動は経路に含まれません",
+            "第 {0} 行：所选循环方言不展开 {1}（该方言未定义，或需要动力刀具），其移动不在路径中",
+            "Linha {0}: o dialeto de ciclos escolhido não calcula {1} (não está definido nele ou precisa de uma ferramenta motorizada), por isso os seus movimentos não estão no caminho",
+        ],
+        Msg::CycleWords => [
+            "Line {0}: {1} lacks something the chosen dialect needs (a word, the plane, the spindle on, G98 or cycle_shift) or has a form that is not worked out, so its moves are not in the path",
+            "Línea {0}: a {1} le falta algo que pide el dialecto elegido (una palabra, el plano, el husillo en marcha, G98 o cycle_shift) o tiene una forma que no se calcula, así que sus movimientos no están en el camino",
+            "Zeile {0}: {1} fehlt etwas, das der gewählte Dialekt braucht (ein Wort, die Ebene, die laufende Spindel, G98 oder cycle_shift), oder hat eine Form, die nicht berechnet wird; seine Bewegungen fehlen daher in der Bahn",
+            "Ligne {0} : il manque à {1} un élément exigé par le dialecte choisi (un mot, le plan, la broche en marche, G98 ou cycle_shift) ou sa forme n'est pas calculée, ses mouvements ne sont donc pas dans la trajectoire",
+            "Riga {0}: a {1} manca qualcosa che il dialetto scelto richiede (una parola, il piano, il mandrino in moto, G98 o cycle_shift) o ha una forma non calcolata, quindi i suoi movimenti non sono nel percorso",
+            "{0} 行目：{1} に選択した方言が必要とするもの（ワード、平面、主軸回転、G98、cycle_shift）がないか、展開しない形式です。その移動は経路に含まれません",
+            "第 {0} 行：{1} 缺少所选方言需要的内容（字、平面、主轴运转、G98 或 cycle_shift），或其形式不展开，其移动不在路径中",
+            "Linha {0}: falta a {1} algo que o dialeto escolhido exige (uma palavra, o plano, a árvore em rotação, G98 ou cycle_shift) ou tem uma forma que não é calculada, por isso os seus movimentos não estão no caminho",
+        ],
         Msg::CycleOpen => [
             "Line {0}: {1} is never cancelled with G80, so a later line with X or Y may repeat it",
             "Línea {0}: {1} no se cancela nunca con G80, así que una línea posterior con X o Y puede repetirlo",
@@ -6154,7 +6178,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 506);
+        assert_eq!(seen.len(), 508);
     }
 
     #[test]

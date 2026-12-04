@@ -17,6 +17,11 @@ fn main() -> eframe::Result {
         eprint!("{}", done.err);
         std::process::exit(done.code);
     }
+    // the meaning of G76, G87 and G88 is read once, so every tool and the window follow the same one
+    let settings_file = eh3d_phoenix_cnc::settings::settings_path();
+    let motion_file = eh3d_phoenix_cnc::motioncfg::motion_path(&settings_file);
+    let (motion, _) = eh3d_phoenix_cnc::motioncfg::MotionCfg::read(&motion_file);
+    eh3d_phoenix_cnc::cycles::configure(motion.cycles);
     match Options::parse(words) {
         Ok(o) if o.version => {
             println!("phoenix-cnc {}", env!("CARGO_PKG_VERSION"));

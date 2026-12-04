@@ -654,8 +654,11 @@ pub struct MotionCfg {
     pub round: RoundCfg,
     pub stock: StockCfg,
     pub autolevel: AutolevelCfg,
+    /// The meaning of `G76`, `G87` and `G88` (none until the file says one).
+    pub cycles: crate::cycles::CycleCfg,
 }
 
+use crate::cycles::{CycleDialect, Shift};
 pub use crate::problem::{Problem, Why};
 
 fn num(v: &str) -> Option<f64> {
@@ -893,6 +896,16 @@ impl MotionCfg {
             "autolevel_max_reach" => al.max_reach_mm = ranged(v, 0.001, 50.0)?,
             "autolevel_arcs" => al.arcs = flag(v)?,
             "autolevel_arc_tolerance" => al.arc_tolerance_mm = ranged(v, 0.001, 1.0)?,
+            "cycle_dialect" => {
+                self.cycles.dialect = CycleDialect::from_setting(v).ok_or_else(|| {
+                    let names = CycleDialect::ALL.map(CycleDialect::name).join(", ");
+                    (Why::OutOfRange, names)
+                })?
+            }
+            "cycle_shift" => {
+                self.cycles.shift = Shift::from_setting(v)
+                    .ok_or_else(|| (Why::OutOfRange, Shift::ALL.map(Shift::name).join(", ")))?
+            }
             _ => return Err((Why::UnknownKey, String::new())),
         }
         Ok(())
@@ -1077,6 +1090,8 @@ impl MotionCfg {
             "autolevel_arc_tolerance = {}\n",
             al.arc_tolerance_mm
         ));
+        t.push_str(&format!("cycle_dialect = {}\n", self.cycles.dialect.name()));
+        t.push_str(&format!("cycle_shift = {}\n", self.cycles.shift.name()));
         t.push_str(&self.klipper.lines());
         t
     }
@@ -1085,6 +1100,23 @@ impl MotionCfg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cycle_dialect_starts_as_none_and_both_keys_are_checked() {
+        use crate::cycles::CycleCfg;
+        assert_eq!(MotionCfg::default().cycles, CycleCfg::default());
+        let (c, p) = MotionCfg::parse("cycle_dialect = fanuc-mill\ncycle_shift = -y\n");
+        assert!(p.is_empty());
+        assert_eq!(c.cycles.dialect, CycleDialect::FanucMill);
+        assert_eq!(c.cycles.shift, Shift::YMinus);
+        for bad in ["cycle_dialect = fanuc", "cycle_shift = z"] {
+            let (c, p) = MotionCfg::parse(bad);
+            assert_eq!(p.len(), 1, "{bad}");
+            assert_eq!(c.cycles, CycleCfg::default(), "{bad}");
+        }
+        let example = include_str!("../examples/motion.txt");
+        assert!(example.contains("cycle_dialect = none"));
+    }
 
     #[test]
     fn the_refusal_of_a_position_that_cannot_be_believed_is_a_switch_that_starts_on() {

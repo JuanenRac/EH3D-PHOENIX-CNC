@@ -171,6 +171,10 @@ impl App {
         if self.session.program.is_empty() {
             return;
         }
+        if let Some((n, code)) = crate::cycles::first_spindle_cycle(&self.session.program) {
+            self.log_tell(Lg::SpindleCycle, &[(n + 1).to_string(), code.to_string()]);
+            return;
+        }
         let request = self.program_request(skip);
         self.start_following(Follow::start(client, Start::Send(request)));
         let name = self.program_name();
