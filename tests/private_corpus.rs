@@ -92,7 +92,9 @@ fn the_programs_of_other_mills_hold_the_ten_damaged_copies() {
                 let tag = label(variant, "copy", &copy);
                 let start = Instant::now();
                 let got = caught(|| program_lines(&copy)).unwrap_or_else(|| panic!("{tag}: Panic"));
-                if exact {
+                // a copy that is not UTF-8 any more is read byte by byte, so only a sample in ASCII keeps its lines in it
+                let adds = matches!(variant, Variant::Latin1 | Variant::TrailingGarbage);
+                if exact && (bytes.is_ascii() || !adds) {
                     if let Some(fault) = program_fault(variant, &original, &got) {
                         panic!("{tag}: {fault}");
                     }

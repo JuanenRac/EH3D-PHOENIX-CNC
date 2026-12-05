@@ -189,6 +189,17 @@ pub fn analyse(lines: &[String]) {
 }
 
 /// What the reader of a program (`gcode::program_lines`) must give for a damaged copy of `original`, the lines of the sample: `None` when it is as asked, or the words of what is not.
+/// Whether every line of the sample is still there before what a copy added at its end. A sample with no final line break
+/// has the addition on its last line, so that line is only asked to start as it did.
+fn kept_before_addition(original: &[String], lines: &[String]) -> bool {
+    let Some((last, head)) = original.split_last() else {
+        return true;
+    };
+    lines.len() >= original.len()
+        && lines[..head.len()] == *head
+        && lines[head.len()].starts_with(last.as_str())
+}
+
 pub fn program_fault(
     variant: Variant,
     original: &[String],
@@ -207,7 +218,9 @@ pub fn program_fault(
         (Variant::BomUtf8 | Variant::Crlf, Ok(_)) => {
             said("the mark of UTF-8 or the CR LF changes the lines of the program")
         }
-        (Variant::Latin1 | Variant::TrailingGarbage, Ok(lines)) if lines.starts_with(original) => {
+        (Variant::Latin1 | Variant::TrailingGarbage, Ok(lines))
+            if kept_before_addition(original, lines) =>
+        {
             None
         }
         (Variant::Latin1 | Variant::TrailingGarbage, Ok(_)) => {
