@@ -422,6 +422,33 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
 /// with a zero byte between every two characters, which looks like an empty one and reports nothing wrong.
 pub const REFUSED_UTF16: &str = "utf16";
 
+/// Reads a program file of at most `limit` bytes: only a regular file is read (a device or a named pipe is refused) and a file that is or grows larger than the limit
+/// while it is read is refused instead of being read whole into memory.
+pub fn read_program_file(path: &std::path::Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind, Read};
+    let too_large = || {
+        Error::new(
+            ErrorKind::InvalidData,
+            format!("larger than {} MiB (program_max_mib)", limit >> 20),
+        )
+    };
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() {
+        return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));
+    }
+    if meta.len() > limit {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
 /// The lines of the bytes of a program: every byte is a character, so a file in any code page is read, and the mark of a UTF-8 file (three bytes at the start) is
 /// not a character of the first line. A file in UTF-16 is not refused here; see [`program_lines`].
 pub fn lines_of_bytes(bytes: &[u8]) -> Vec<String> {
@@ -738,6 +765,24 @@ impl Modal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_file_larger_than_the_limit_or_not_a_file_is_refused() {
+        let dir = std::env::temp_dir().join(format!("phoenix_cnc_read_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("p.nc");
+        std::fs::write(&file, b"G0 X1\nG1 Y2\n").unwrap();
+        assert_eq!(read_program_file(&file, 64).unwrap(), b"G0 X1\nG1 Y2\n");
+        assert_eq!(
+            read_program_file(&file, 4).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            read_program_file(&dir, 64).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     fn lines(s: &str) -> Vec<String> {
         s.lines().map(str::to_string).collect()

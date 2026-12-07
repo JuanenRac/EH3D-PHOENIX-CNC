@@ -577,7 +577,8 @@ impl App {
         if crate::suitecore::is_project(path) {
             return self.load_project(path);
         }
-        match std::fs::read(path) {
+        let limit = self.settings.tuning.program_max_mib << 20;
+        match crate::gcode::read_program_file(path, limit) {
             Ok(bytes) if crate::gcode::program_lines(&bytes).is_err() => {
                 let why = format!("{}: not read (the file is text in UTF-16)", path.display());
                 let said = self.t(Text::McOpenFailed).replacen("{}", &why, 1);

@@ -7,6 +7,7 @@
 //!
 //! The samples are never copied into the repository, and a failure never names a file: it shows the variant, a stable code and a short hash of the bytes. What is asked of a reader is the
 //! same as in `corpus_variants.rs`: no panic, no loop (ten seconds a file), a program in UTF-16 refused with the same code and a UTF-8 byte order mark that is not part of the first line.
+//! With the folder named, a test that reads no sample, or meets a file it cannot read, fails; with `EH3D_CORPUS_REQUIRED` set, a missing folder fails too.
 
 #[allow(dead_code)]
 mod corpus_helper;
@@ -15,7 +16,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use corpus_helper::{
-    analyse, caught, corpus_root, files_in, label, mutate, program_fault, Variant, ALL, TIME_LIMIT,
+    analyse, caught, files_in, label, mutate, program_fault, require_samples, root_or_skip,
+    Variant, ALL, TIME_LIMIT,
 };
 use eh3d_phoenix_cnc::cli::Options;
 use eh3d_phoenix_cnc::cli_tools::run_in;
@@ -46,13 +48,13 @@ struct Count {
     read: usize,
     refused: usize,
     skipped: usize,
+    unreadable: usize,
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_programs_of_other_mills_hold_the_ten_damaged_copies() {
-    let Some(root) = corpus_root() else {
-        println!("SALTADO: EH3D_CORPUS no definido");
+    let Some(root) = root_or_skip("the_programs_of_other_mills_hold_the_ten_damaged_copies") else {
         return;
     };
     let mut count = Count::default();
@@ -63,7 +65,7 @@ fn the_programs_of_other_mills_hold_the_ten_damaged_copies() {
                 break;
             }
             let Ok(bytes) = std::fs::read(file) else {
-                count.skipped += 1;
+                count.unreadable += 1;
                 continue;
             };
             if bytes.len() > MAX_ANALYSED_BYTES {
@@ -99,7 +101,10 @@ fn the_programs_of_other_mills_hold_the_ten_damaged_copies() {
                         panic!("{tag}: {fault}");
                     }
                 } else if matches!(variant, Variant::Utf16Le | Variant::Utf16Be) {
-                    assert_eq!(got, Err(REFUSED_UTF16), "{tag}");
+                    assert!(
+                        matches!(got, Err(REFUSED_UTF16)),
+                        "{tag}: not refused as UTF-16"
+                    );
                 }
                 if let Ok(read) = &got {
                     assert!(
@@ -115,13 +120,19 @@ fn the_programs_of_other_mills_hold_the_ten_damaged_copies() {
         "programs: {} read with their ten copies, {} refused, {} skipped, 0 panics",
         count.read, count.refused, count.skipped
     );
+    require_samples(
+        "the_programs_of_other_mills_hold_the_ten_damaged_copies",
+        count.read + count.refused,
+        count.unreadable,
+    );
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_damaged_programs_of_the_folder_are_read_or_refused_as_their_variant_says() {
-    let Some(root) = corpus_root() else {
-        println!("SALTADO: EH3D_CORPUS no definido");
+    let Some(root) = root_or_skip(
+        "the_damaged_programs_of_the_folder_are_read_or_refused_as_their_variant_says",
+    ) else {
         return;
     };
     let settings = Settings::default();
@@ -129,7 +140,7 @@ fn the_damaged_programs_of_the_folder_are_read_or_refused_as_their_variant_says(
     for ext in PROGRAM_EXTENSIONS {
         for file in files_in(&root, &format!("rechazo_generados/{ext}"), ext) {
             let Ok(bytes) = std::fs::read(&file) else {
-                count.skipped += 1;
+                count.unreadable += 1;
                 continue;
             };
             let Some(variant) = variant_of(&file) else {
@@ -188,13 +199,19 @@ fn the_damaged_programs_of_the_folder_are_read_or_refused_as_their_variant_says(
         "damaged programs: {} read, {} refused as UTF-16, {} skipped, 0 panics",
         count.read, count.refused, count.skipped
     );
+    require_samples(
+        "the_damaged_programs_of_the_folder_are_read_or_refused_as_their_variant_says",
+        count.read + count.refused,
+        count.unreadable,
+    );
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_files_of_settings_of_other_controllers_never_panic_and_a_mark_changes_nothing() {
-    let Some(root) = corpus_root() else {
-        println!("SALTADO: EH3D_CORPUS no definido");
+    let Some(root) = root_or_skip(
+        "the_files_of_settings_of_other_controllers_never_panic_and_a_mark_changes_nothing",
+    ) else {
         return;
     };
     let mut count = Count::default();
@@ -202,7 +219,7 @@ fn the_files_of_settings_of_other_controllers_never_panic_and_a_mark_changes_not
     for folder in folders {
         for file in files_in(&root, folder, "cfg") {
             let Ok(bytes) = std::fs::read(&file) else {
-                count.skipped += 1;
+                count.unreadable += 1;
                 continue;
             };
             if bytes.len() > MAX_ANALYSED_BYTES {
@@ -240,13 +257,17 @@ fn the_files_of_settings_of_other_controllers_never_panic_and_a_mark_changes_not
         "settings: {} read, {} skipped, 0 panics",
         count.read, count.skipped
     );
+    require_samples(
+        "the_files_of_settings_of_other_controllers_never_panic_and_a_mark_changes_nothing",
+        count.read + count.refused,
+        count.unreadable,
+    );
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_damaged_drawings_of_the_folder_never_panic() {
-    let Some(root) = corpus_root() else {
-        println!("SALTADO: EH3D_CORPUS no definido");
+    let Some(root) = root_or_skip("the_damaged_drawings_of_the_folder_never_panic") else {
         return;
     };
     let cfg = ImportCfg::default();
@@ -254,7 +275,7 @@ fn the_damaged_drawings_of_the_folder_never_panic() {
     for (ext, format) in [("dxf", Format::Dxf), ("svg", Format::Svg)] {
         for file in files_in(&root, &format!("rechazo_generados/{ext}"), ext) {
             let Ok(bytes) = std::fs::read(&file) else {
-                count.skipped += 1;
+                count.unreadable += 1;
                 continue;
             };
             let variant = variant_of(&file).unwrap_or(Variant::Empty);
@@ -273,5 +294,10 @@ fn the_damaged_drawings_of_the_folder_never_panic() {
     println!(
         "drawings: {} read, {} refused, {} skipped, 0 panics",
         count.read, count.refused, count.skipped
+    );
+    require_samples(
+        "the_damaged_drawings_of_the_folder_never_panic",
+        count.read + count.refused,
+        count.unreadable,
     );
 }

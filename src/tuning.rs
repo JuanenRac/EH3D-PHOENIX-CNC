@@ -5,6 +5,9 @@
 use crate::atc::AtcCfg;
 use crate::boxes::KeepOut;
 
+/// The largest value of `program_max_mib`.
+pub const PROGRAM_MAX_MIB_TOP: u64 = 4096;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tuning {
     /// The second checker of the program (`progcheck`): on by default. The limits of feed and speed and the floor of the rapid moves
@@ -31,6 +34,9 @@ pub struct Tuning {
     pub macro_max_lines: usize,
     /// The time a tool change adds to the estimate, in seconds (`tool_change_time`).
     pub tool_change_s: f64,
+    /// The largest program file the window opens, in MiB (`program_max_mib`, 1 to 4096): a bigger file is refused with a message before it
+    /// is read, so a file of several gigabytes (or the wrong file) never fills the memory or hangs the window.
+    pub program_max_mib: u64,
     /// The acceleration of the machine in mm/s2 for the time estimate (`accel`): every move speeds up and slows down, so it takes longer
     /// than its length over its feed. 0 (the default) is no acceleration: the plain time.
     pub accel_mm_s2: f64,
@@ -66,6 +72,7 @@ impl Default for Tuning {
             macros_confirm: true,
             macro_max_lines: 200,
             tool_change_s: 30.0,
+            program_max_mib: 256,
             accel_mm_s2: 0.0,
             startline_confirm: true,
             bookmarks_load: true,
@@ -181,6 +188,13 @@ impl Tuning {
                         .filter(|x| (0.0..=3600.0).contains(x))
                         .unwrap_or(t.tool_change_s)
                 }
+                "program_max_mib" => {
+                    t.program_max_mib = v
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|x| (1..=PROGRAM_MAX_MIB_TOP).contains(x))
+                        .unwrap_or(t.program_max_mib)
+                }
                 _ => {}
             }
         }
@@ -216,6 +230,7 @@ impl Tuning {
         put("macros_confirm", yes_no(self.macros_confirm).to_string());
         put("macros_max_lines", self.macro_max_lines.to_string());
         put("tool_change_time", self.tool_change_s.to_string());
+        put("program_max_mib", self.program_max_mib.to_string());
         put("accel", self.accel_mm_s2.to_string());
         put(
             "startline_confirm",
@@ -253,6 +268,28 @@ mod tests {
     fn the_example_is_the_defaults() {
         assert_eq!(Tuning::parse(&Tuning::example()), Tuning::default());
         assert_eq!(Tuning::parse(""), Tuning::default());
+    }
+
+    #[test]
+    fn the_largest_program_has_a_default_and_a_range() {
+        assert_eq!(Tuning::default().program_max_mib, 256);
+        assert_eq!(Tuning::parse("program_max_mib = 32\n").program_max_mib, 32);
+        assert_eq!(
+            Tuning::parse("program_max_mib = 4096\n").program_max_mib,
+            4096
+        );
+        for bad in ["0", "4097", "-1", "big", "1.5"] {
+            assert_eq!(
+                Tuning::parse(&format!("program_max_mib = {bad}\n")).program_max_mib,
+                256,
+                "{bad}"
+            );
+        }
+        let t = Tuning {
+            program_max_mib: 64,
+            ..Tuning::default()
+        };
+        assert_eq!(Tuning::parse(&t.to_text()), t);
     }
 
     #[test]
