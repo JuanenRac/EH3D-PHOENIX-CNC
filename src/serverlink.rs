@@ -73,13 +73,23 @@ pub fn link_settings(s: &Settings) -> sc::Settings {
         ("server_retries", s.server_retries.to_string()),
         ("server_mdns", on(s.server_mdns).to_string()),
         ("server_max_answer_mib", s.server_max_answer_mib.to_string()),
+        (
+            "server_station_key",
+            s.server_station_key.trim().to_string(),
+        ),
+        (
+            "server_plain_any_host",
+            on(s.server_plain_any_host).to_string(),
+        ),
+        ("server_tls_pin", s.server_tls_pin.trim().to_string()),
+        ("server_tls_pinning", on(s.server_tls_pinning).to_string()),
     ] {
         let _ = link.set(key, &value);
     }
     link
 }
 
-/// Writes the settings of the link into the settings of this program (the seven keys; nothing else is touched).
+/// Writes the settings of the link into the settings of this program (the keys of the link; nothing else is touched).
 pub fn apply_link(into: &mut Settings, from: &sc::Settings) {
     into.server_address = from.server_address.clone();
     into.server_token = from.server_token.expose().to_string();
@@ -88,9 +98,13 @@ pub fn apply_link(into: &mut Settings, from: &sc::Settings) {
     into.server_retries = from.server_retries;
     into.server_mdns = from.server_mdns;
     into.server_max_answer_mib = from.server_max_answer_mib;
+    into.server_station_key = from.server_station_key.expose().to_string();
+    into.server_plain_any_host = from.server_plain_any_host;
+    into.server_tls_pin = from.server_tls_pin.join(",");
+    into.server_tls_pinning = from.server_tls_pinning;
 }
 
-/// A client over plain HTTP for these settings that keeps its login in `store`.
+/// A client for these settings (HTTPS with the certificate pinned for an `https://` address, else plain HTTP) that keeps its login in `store`.
 pub fn connect(s: &Settings, store: &LoginStore) -> sc::Client {
     sc::Client::connect(link_settings(s)).with_store(Box::new(store.clone()))
 }
@@ -205,6 +219,43 @@ mod tests {
             Settings::default().server_restore_outputs
         );
         assert_eq!(back.spindle_rpm, Settings::default().spindle_rpm);
+    }
+
+    #[test]
+    fn the_key_of_the_station_goes_with_the_login_and_the_secure_link_keys_reach_the_link() {
+        let mut s = settings();
+        s.server_station_key = " eh3dst_bench-station ".into();
+        s.server_tls_pin = "AB".repeat(32);
+        s.server_tls_pinning = false;
+        s.server_plain_any_host = true;
+        let link = link_settings(&s);
+        assert_eq!(link.server_station_key.expose(), "eh3dst_bench-station");
+        assert_eq!(link.server_tls_pin, vec!["ab".repeat(32)]);
+        assert!(!link.server_tls_pinning && link.server_plain_any_host);
+        let mut back = Settings::default();
+        apply_link(&mut back, &link);
+        assert_eq!(back.server_station_key, "eh3dst_bench-station");
+        assert_eq!(back.server_tls_pin, "ab".repeat(32));
+        assert!(!back.server_tls_pinning && back.server_plain_any_host);
+        // the job client reads the same keys
+        let job = crate::server::Client::from_settings(&s).unwrap();
+        assert_eq!(
+            job.link_settings().server_station_key.expose(),
+            "eh3dst_bench-station"
+        );
+        // a key that is not one of a station is left out
+        s.server_station_key = "not-a-station".into();
+        assert!(link_settings(&s).server_station_key.is_empty());
+        // the login made through the panel carries the key
+        s.server_station_key = "eh3dst_bench-station".into();
+        let sim = SimServer::new();
+        let (mut p, _store) = pane(&sim, &s);
+        let mut work = s.clone();
+        assert!(!p.handle(Action::OpenLogin, &mut work));
+        p.panel.login.name = "admin".into();
+        p.panel.login.password = "secret-password".into();
+        assert!(!p.handle(Action::SubmitLogin, &mut work));
+        assert_eq!(sim.station_keys(), vec!["eh3dst_bench-station".to_string()]);
     }
 
     #[test]

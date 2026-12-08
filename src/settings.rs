@@ -50,6 +50,13 @@ pub struct Settings {
     pub server_retries: u32,
     pub server_mdns: bool,
     pub server_max_answer_mib: u64,
+    /// The key of this station on the server (`eh3dst_...`, write-only: the login sends it so the server counts it as made at the workshop; empty: none).
+    pub server_station_key: String,
+    /// Plain HTTP also to an address outside the local network (off: only this computer and private addresses).
+    pub server_plain_any_host: bool,
+    /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server, comma-separated, and whether only those are taken (on).
+    pub server_tls_pin: String,
+    pub server_tls_pinning: bool,
     /// For a job sent to the EH3D server that goes on after a stop: also turn the coolant on again (off: it stays off). The spindle does not depend on
     /// this: the server starts the one the program had on, after the operator lets the job go.
     pub server_restore_outputs: bool,
@@ -143,6 +150,10 @@ impl Default for Settings {
             server_retries: 2,
             server_mdns: false,
             server_max_answer_mib: 8,
+            server_station_key: String::new(),
+            server_plain_any_host: false,
+            server_tls_pin: String::new(),
+            server_tls_pinning: true,
             server_restore_outputs: false,
             server_jog_max_mm: crate::cncroutes::DEFAULT_JOG_MAX_MM,
             server_jog_max_feed: crate::cncroutes::DEFAULT_JOG_MAX_FEED,
@@ -276,6 +287,10 @@ impl Settings {
                         .filter(|x| (1..=256).contains(x))
                         .unwrap_or(s.server_max_answer_mib)
                 }
+                "server_station_key" => s.server_station_key = v.trim().to_string(),
+                "server_plain_any_host" => s.server_plain_any_host = on(v),
+                "server_tls_pin" => s.server_tls_pin = v.trim().to_string(),
+                "server_tls_pinning" => s.server_tls_pinning = on(v),
                 "server_restore_outputs" => s.server_restore_outputs = on(v),
                 "server_jog_max_mm" => {
                     s.server_jog_max_mm = num(v)
@@ -514,6 +529,13 @@ impl Settings {
             self.resume_backoff_lines,
             yes(self.grbl_spindle_stop_on_pause)
         );
+        out.push_str(&format!(
+            "server_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\n",
+            one_line(&self.server_station_key),
+            yes(self.server_plain_any_host),
+            one_line(&self.server_tls_pin),
+            yes(self.server_tls_pinning)
+        ));
         out.push_str(&format!(
             "jog_soft_limits = {}\nlint = {}\nlint_rapid_floor = {}\nlint_max_feed = {}\nlint_max_rpm = {}\nlint_arcs = {}\nlint_arc_gap = {}\nlint_reversal = {}\nlint_zero_feed = {}\nprobe_feed = {}\nprobe_depth = {}\nprobe_retract = {}\nprobe_plate = {}\nprobe_clearance = {}\nprobe_grid = {}\nheightmap_segment = {}\n",
             self.jog_soft_limits.key(),
@@ -767,6 +789,10 @@ mod tests {
             server_retries: 4,
             server_mdns: true,
             server_max_answer_mib: 64,
+            server_station_key: "eh3dst_station".into(),
+            server_plain_any_host: true,
+            server_tls_pin: "ab".repeat(32),
+            server_tls_pinning: false,
             server_restore_outputs: true,
             server_jog_max_mm: 25.0,
             server_jog_max_feed: 600.0,

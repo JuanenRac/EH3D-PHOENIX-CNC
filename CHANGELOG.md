@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The program logs in as a station of the workshop and reaches the server over HTTPS with its certificate pinned (security):** the settings file and the Server section of the settings window have the key of this station (`server_station_key`, write-only, never shown); the login sends it, so the server counts the login as made at the workshop and not on a phone. An `https://` address is reached only when the certificate of the server has one of the fingerprints of `server_tls_pin` (`server_tls_pinning = off` takes any certificate, for a bench only), and `server_plain_any_host` is read as the other programs read it. 1 new test.
 - **The tests with the private collection of sample files say how many samples they read and fail on an empty or unreadable one:** with `EH3D_CORPUS` unset they say `SKIPPED` and why; with `EH3D_CORPUS_REQUIRED=1` (the private run) a missing variable, a folder without samples or a sample that cannot be read fails the run instead of passing with nothing checked. Each test prints one `CORPUS-COUNT` line, and the messages of the tests no longer quote the content of a sample.
 
 - **The largest program the window opens is a setting (`program_max_mib`, 256 MiB by default, 1 to 4096):** a larger file, or one that grows past it while it is read, is refused with its reason in the log instead of being read whole into memory, and only a regular file is opened. 2 new tests.

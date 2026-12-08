@@ -284,6 +284,16 @@ impl Client {
                 &s.server_max_answer_mib.to_string(),
             )
             .ok()?;
+        // the key of the station and the keys of the secure link: a value the link refuses keeps its default, as in the panel of the settings
+        let on = |b: bool| if b { "on" } else { "off" };
+        let _ = c
+            .link
+            .set("server_station_key", s.server_station_key.trim());
+        let _ = c
+            .link
+            .set("server_plain_any_host", on(s.server_plain_any_host));
+        let _ = c.link.set("server_tls_pin", s.server_tls_pin.trim());
+        let _ = c.link.set("server_tls_pinning", on(s.server_tls_pinning));
         c.lang = sc::Lang::from_tag(s.lang.code()).unwrap_or(sc::Lang::En);
         Some(c)
     }
@@ -299,7 +309,7 @@ impl Client {
         self
     }
 
-    /// A connection over plain HTTP to the address of the settings.
+    /// A connection to the address of the settings (HTTPS with the certificate pinned for an `https://` address, else plain HTTP).
     pub fn connect(&self) -> Conn {
         let mut inner = sc::Client::connect(self.link.clone());
         if let Some(store) = &self.login {
