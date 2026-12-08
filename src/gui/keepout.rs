@@ -63,8 +63,15 @@ impl App {
             return None;
         }
         let offset = self.work_offset();
-        let curves =
-            crate::gcode::arc_curves(&self.session.program, crate::report::KEEPOUT_STEP_MM);
+        // past the limit of points the arcs cannot be tested along their curve: the start is refused, never let through untested
+        let curves = match crate::gcode::arc_curves_capped(
+            &self.session.program,
+            crate::report::KEEPOUT_STEP_MM,
+            t.arc_points_max,
+        ) {
+            Ok(c) => c,
+            Err(e) => return Some(e.text(self.settings.lang.code())),
+        };
         let path = hits_curved(
             &self.path_toolpath,
             &curves,

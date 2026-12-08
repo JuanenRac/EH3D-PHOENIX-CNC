@@ -146,30 +146,88 @@ fn arc_geo(a: &ArcRec) -> Option<ArcGeo> {
     .filter(|g| g.centre.0.is_finite() && g.centre.1.is_finite() && g.sweep.is_finite())
 }
 
+/// The most points all the arcs of one program are cut into, by default (`arc_points_max` of the settings): a program with millions of
+/// big arcs would otherwise ask for gigabytes when its curves are worked out.
+pub const ARC_POINTS_MAX: usize = 20_000_000;
+/// The range of `arc_points_max`.
+pub const ARC_POINTS_RANGE: (usize, usize) = (10_000, 500_000_000);
+
+/// The arcs of a program would be cut into more points than the limit: nothing is worked out and the program is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooManyArcPoints {
+    /// The line (from 0) of the arc that went past the limit.
+    pub line: usize,
+    /// The limit (`arc_points_max`).
+    pub limit: usize,
+}
+
+impl TooManyArcPoints {
+    /// What to tell the person, in their language (`en`, `es`, `de`, `fr`, `it`, `pt`, `zh`, `ja`; English otherwise).
+    pub fn text(&self, lang: &str) -> String {
+        let (line, limit) = (self.line + 1, self.limit);
+        match lang.get(..2).unwrap_or("") {
+            "es" => format!("Los arcos del programa darían más de {limit} puntos (línea {line}): el programa se rechaza. Si el programa es correcto, sube arc_points_max en los ajustes."),
+            "de" => format!("Die Bögen des Programms ergäben mehr als {limit} Punkte (Zeile {line}): das Programm wird abgelehnt. Wenn das Programm stimmt, arc_points_max in den Einstellungen erhöhen."),
+            "fr" => format!("Les arcs du programme donneraient plus de {limit} points (ligne {line}) : le programme est refusé. Si le programme est juste, augmentez arc_points_max dans les réglages."),
+            "it" => format!("Gli archi del programma darebbero più di {limit} punti (riga {line}): il programma viene rifiutato. Se il programma è corretto, aumenta arc_points_max nelle impostazioni."),
+            "pt" => format!("Os arcos do programa dariam mais de {limit} pontos (linha {line}): o programa é recusado. Se o programa estiver certo, aumente arc_points_max nas definições."),
+            "zh" => format!("程序中的圆弧将被切分为超过 {limit} 个点（第 {line} 行）：程序被拒绝。如果程序无误，请在设置中调高 arc_points_max。"),
+            "ja" => format!("プログラムの円弧が {limit} 点を超えて分割されます（{line} 行目）：プログラムは拒否されます。プログラムが正しい場合は設定の arc_points_max を上げてください。"),
+            _ => format!("The arcs of the program would be cut into more than {limit} points (line {line}): the program is refused. If the program is right, raise arc_points_max in the settings."),
+        }
+    }
+}
+
+impl std::fmt::Display for TooManyArcPoints {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text("en"))
+    }
+}
+
 /// The curve of each arc of the program as a run of points (`from` and `to` included, the rise of a helix spread along it): the
 /// lines that have one (from 0) and the points, none further apart along the curve than `step_mm` (and never more than 720 pieces).
 /// An arc that cannot be worked out (no centre and no radius, or a centre on the start) has no entry and only its chord is known.
+/// A program whose arcs would give more than [`ARC_POINTS_MAX`] points has no curves at all (see [`arc_curves_capped`]).
 pub fn arc_curves(lines: &[String], step_mm: f64) -> Vec<(usize, Vec<Point>)> {
+    arc_curves_capped(lines, step_mm, ARC_POINTS_MAX).unwrap_or_default()
+}
+
+/// As [`arc_curves`], refused when all the arcs together would give more than `max_points` points.
+pub fn arc_curves_capped(
+    lines: &[String],
+    step_mm: f64,
+    max_points: usize,
+) -> Result<Vec<(usize, Vec<Point>)>, TooManyArcPoints> {
     let step = if step_mm.is_finite() && step_mm > 0.01 {
         step_mm
     } else {
         0.5
     };
-    curves_with(lines, 720, |g| {
+    curves_with(lines, 720, max_points, |g| {
         (g.sweep.abs() * g.radius / step).ceil() as usize
     })
 }
 
 /// The curve of each arc as straight pieces that leave the arc by no more than `tolerance_mm` (the sagitta of a piece), with the
 /// angle of a piece worked out from the radius: a small arc gets few pieces and a large one many (never more than 4096 for an arc).
-/// A tolerance that is not a positive number is taken as 0.01 mm.
+/// A tolerance that is not a positive number is taken as 0.01 mm. A program whose arcs would give more than [`ARC_POINTS_MAX`] points
+/// has no curves at all (see [`arc_curves_within_capped`]).
 pub fn arc_curves_within(lines: &[String], tolerance_mm: f64) -> Vec<(usize, Vec<Point>)> {
+    arc_curves_within_capped(lines, tolerance_mm, ARC_POINTS_MAX).unwrap_or_default()
+}
+
+/// As [`arc_curves_within`], refused when all the arcs together would give more than `max_points` points.
+pub fn arc_curves_within_capped(
+    lines: &[String],
+    tolerance_mm: f64,
+    max_points: usize,
+) -> Result<Vec<(usize, Vec<Point>)>, TooManyArcPoints> {
     let tol = if tolerance_mm.is_finite() && tolerance_mm > 0.0 {
         tolerance_mm
     } else {
         0.01
     };
-    curves_with(lines, 4096, |g| {
+    curves_with(lines, 4096, max_points, |g| {
         if tol >= g.radius {
             return 4;
         }
@@ -185,14 +243,24 @@ pub fn arc_curves_within(lines: &[String], tolerance_mm: f64) -> Vec<(usize, Vec
 fn curves_with(
     lines: &[String],
     most: usize,
+    max_points: usize,
     pieces: impl Fn(&ArcGeo) -> usize,
-) -> Vec<(usize, Vec<Point>)> {
+) -> Result<Vec<(usize, Vec<Point>)>, TooManyArcPoints> {
     let mut out = Vec::new();
+    let mut total: usize = 0;
     for a in trace(lines).1 {
         let Some(g) = arc_geo(&a) else { continue };
         let at = |p: Point, i: usize| [p.0, p.1, p.2][i];
         let rise = at(a.to, g.axes.2) - at(a.from, g.axes.2);
         let n = pieces(&g).clamp(1, most);
+        // the points of every arc are counted before they are made: past the limit nothing more is asked of the memory
+        total = total.saturating_add(n + 1);
+        if total > max_points {
+            return Err(TooManyArcPoints {
+                line: a.line,
+                limit: max_points,
+            });
+        }
         let mut pts: Vec<Point> = Vec::with_capacity(n + 1);
         pts.push(a.from);
         for k in 1..n {
@@ -207,7 +275,7 @@ fn curves_with(
         pts.push(a.to);
         out.push((a.line, pts));
     }
-    out
+    Ok(out)
 }
 
 /// What is wrong with an arc: a controller refuses it with a radius error.
@@ -1081,6 +1149,27 @@ mod tests {
         assert!(arc_curves(&lines("G2 X10 Y0 I5 J0"), -3.0)[0].1.len() > 30);
         let big = arc_curves(&lines("G2 X2000 Y0 I1000 J0"), 0.5);
         assert_eq!(big[0].1.len(), 721);
+    }
+
+    #[test]
+    fn the_points_of_all_the_arcs_together_have_a_limit_and_past_it_the_program_is_refused() {
+        // ten big circles of 721 points each: 7210 points
+        let text = "G2 X2000 Y0 I1000 J0\nG2 X0 Y0 I-1000 J0\n".repeat(5);
+        let ok = arc_curves_capped(&lines(&text), 0.5, 7210).unwrap();
+        assert_eq!(ok.len(), 10);
+        let e = arc_curves_capped(&lines(&text), 0.5, 7209).unwrap_err();
+        assert_eq!((e.line, e.limit), (9, 7209));
+        for lang in ["en", "es", "de", "fr", "it", "pt", "zh", "ja"] {
+            let t = e.text(lang);
+            assert!(
+                t.contains("7209") && t.contains("10") && t.contains("arc_points_max"),
+                "{lang}: {t}"
+            );
+        }
+        assert_ne!(e.text("es"), e.text("en"));
+        assert!(arc_curves_within_capped(&lines(&text), 0.01, 100).is_err());
+        // the plain forms keep their answer under the default limit
+        assert_eq!(arc_curves(&lines(&text), 0.5).len(), 10);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! It builds a text and counts the problems, so a script can stop on a program that is not right. It only reads.
 
 use crate::boxes::{arcs_by_chord, hits_curved, travel_excess};
-use crate::gcode::arc_curves;
+use crate::gcode::arc_curves_capped;
 use crate::lint::{lint, Kind as LintKind, LintCfg};
 use crate::params::Effective;
 use crate::progcheck::{check, Level};
@@ -79,12 +79,24 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
     // the moves of the canned cycles are in the path, each one carrying the line of its cycle
     let path = crate::cycles::toolpath_expanded(lines);
     // the curve of the arcs matters only to the keep-out boxes
+    let mut too_many = None;
     let curves = if tuning.keepouts.is_empty() {
         Vec::new()
     } else {
-        arc_curves(lines, KEEPOUT_STEP_MM)
+        arc_curves_capped(lines, KEEPOUT_STEP_MM, tuning.arc_points_max).unwrap_or_else(|e| {
+            too_many = Some(e);
+            Vec::new()
+        })
     };
     let mut out: Vec<Note> = Vec::new();
+    if let Some(e) = too_many {
+        out.push(Note {
+            line: Some(eff.origin(e.line)),
+            level: Level::Danger,
+            problem: true,
+            text: e.text(lang),
+        });
+    }
     if let Some(why) = eff.failed.as_ref() {
         out.push(Note {
             line: why.line,

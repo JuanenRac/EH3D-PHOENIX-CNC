@@ -37,6 +37,10 @@ pub struct Tuning {
     /// The largest program file the window opens, in MiB (`program_max_mib`, 1 to 4096): a bigger file is refused with a message before it
     /// is read, so a file of several gigabytes (or the wrong file) never fills the memory or hangs the window.
     pub program_max_mib: u64,
+    /// The most points all the arcs of a program are cut into when their curves are worked out (`arc_points_max`, 10 000 to
+    /// 500 000 000, 20 000 000 by default): a program past it is refused with a message where its arcs are tested along their curve
+    /// (the keep-out boxes), so a file of millions of big arcs never fills the memory.
+    pub arc_points_max: usize,
     /// The acceleration of the machine in mm/s2 for the time estimate (`accel`): every move speeds up and slows down, so it takes longer
     /// than its length over its feed. 0 (the default) is no acceleration: the plain time.
     pub accel_mm_s2: f64,
@@ -73,6 +77,7 @@ impl Default for Tuning {
             macro_max_lines: 200,
             tool_change_s: 30.0,
             program_max_mib: 256,
+            arc_points_max: crate::gcode::ARC_POINTS_MAX,
             accel_mm_s2: 0.0,
             startline_confirm: true,
             bookmarks_load: true,
@@ -195,6 +200,14 @@ impl Tuning {
                         .filter(|x| (1..=PROGRAM_MAX_MIB_TOP).contains(x))
                         .unwrap_or(t.program_max_mib)
                 }
+                "arc_points_max" => {
+                    let (lo, hi) = crate::gcode::ARC_POINTS_RANGE;
+                    t.arc_points_max = v
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|x| (lo..=hi).contains(x))
+                        .unwrap_or(t.arc_points_max)
+                }
                 _ => {}
             }
         }
@@ -231,6 +244,7 @@ impl Tuning {
         put("macros_max_lines", self.macro_max_lines.to_string());
         put("tool_change_time", self.tool_change_s.to_string());
         put("program_max_mib", self.program_max_mib.to_string());
+        put("arc_points_max", self.arc_points_max.to_string());
         put("accel", self.accel_mm_s2.to_string());
         put(
             "startline_confirm",
@@ -287,6 +301,27 @@ mod tests {
         }
         let t = Tuning {
             program_max_mib: 64,
+            ..Tuning::default()
+        };
+        assert_eq!(Tuning::parse(&t.to_text()), t);
+    }
+
+    #[test]
+    fn the_limit_of_the_points_of_the_arcs_is_a_setting_inside_its_range() {
+        assert_eq!(Tuning::default().arc_points_max, 20_000_000);
+        assert_eq!(
+            Tuning::parse("arc_points_max = 50000\n").arc_points_max,
+            50_000
+        );
+        for bad in ["9999", "500000001", "-1", "many"] {
+            assert_eq!(
+                Tuning::parse(&format!("arc_points_max = {bad}\n")).arc_points_max,
+                20_000_000,
+                "{bad}"
+            );
+        }
+        let t = Tuning {
+            arc_points_max: 123_456,
             ..Tuning::default()
         };
         assert_eq!(Tuning::parse(&t.to_text()), t);
