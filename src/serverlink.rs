@@ -88,6 +88,10 @@ pub fn link_settings(s: &Settings) -> sc::Settings {
         ),
         ("server_tls_pin", s.server_tls_pin.trim().to_string()),
         ("server_tls_pinning", on(s.server_tls_pinning).to_string()),
+        (
+            "server_token_keychain",
+            on(s.server_token_keychain).to_string(),
+        ),
     ] {
         let _ = link.set(key, &value);
     }
@@ -107,6 +111,7 @@ pub fn apply_link(into: &mut Settings, from: &sc::Settings) {
     into.server_plain_any_host = from.server_plain_any_host;
     into.server_tls_pin = from.server_tls_pin.join(",");
     into.server_tls_pinning = from.server_tls_pinning;
+    into.server_token_keychain = from.server_token_keychain;
 }
 
 /// A client for these settings (HTTPS with the certificate pinned for an `https://` address, else plain HTTP) that keeps its login in `store`.

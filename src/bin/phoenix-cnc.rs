@@ -15,6 +15,8 @@ use eh3d_phoenix_cnc::cli::Options;
 fn main() -> eframe::Result {
     eh3d_phoenix_cnc::crash::install("phoenix-cnc", env!("CARGO_PKG_VERSION"));
     attach_console();
+    // the token of the server may live in the keychain of the system: only the program opens it, never a test that calls its code
+    eh3d_serverclient::enable_system_keychain();
     let words: Vec<String> = std::env::args().skip(1).collect();
     if words.first().is_some_and(|w| w == "project") {
         let done = eh3d_phoenix_cnc::eh3dcli::run(&words[1..]);

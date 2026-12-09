@@ -300,7 +300,13 @@ impl Settings {
                 "server_plain_any_host" => s.server_plain_any_host = on(v),
                 "server_tls_pin" => s.server_tls_pin = v.trim().to_string(),
                 "server_tls_pinning" => s.server_tls_pinning = on(v),
-                "server_token_keychain" => s.server_token_keychain = on(v),
+                // the one switch of the keychain of the client of the suite, read with its rules (a value it refuses keeps the default)
+                eh3d_serverclient::KEYCHAIN_KEY => {
+                    let mut link = eh3d_serverclient::Settings::default();
+                    if link.set(eh3d_serverclient::KEYCHAIN_KEY, v).is_ok() {
+                        s.server_token_keychain = link.server_token_keychain;
+                    }
+                }
                 "server_restore_outputs" => s.server_restore_outputs = on(v),
                 "server_jog_max_mm" => {
                     s.server_jog_max_mm = num(v)
@@ -714,12 +720,13 @@ impl Settings {
         (s, loaded.warning)
     }
 
-    /// The keychain of the system for the window; none in the tests of this crate, so that they never write to the keychain of the computer that runs them.
+    /// The keychain of the system for the window, once the program opened it (`eh3d_serverclient::enable_system_keychain` in its `main`); none in
+    /// the tests, so that they never reach the keychain of the computer that runs them.
     pub fn window_vault() -> Option<Box<dyn eh3d_serverclient::Vault>> {
         if cfg!(test) {
             None
         } else {
-            eh3d_serverclient::system_vault()
+            eh3d_serverclient::program_vault()
         }
     }
 
