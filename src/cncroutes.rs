@@ -512,7 +512,7 @@ mod tests {
             hits: Arc::new(AtomicUsize::new(0)),
         };
         let mut s = sc::Settings::default();
-        s.set("server_address", "192.168.0.180:18200").unwrap();
+        s.set("server_address", "10.20.30.40:18200").unwrap();
         s.set("server_machine", machine).unwrap();
         s.set("server_token", "secret").unwrap();
         (
@@ -694,7 +694,7 @@ mod tests {
     #[test]
     fn nothing_is_sent_when_the_machine_or_the_address_is_not_set() {
         let mut s = sc::Settings::default();
-        s.set("server_address", "192.168.0.180:18200").unwrap();
+        s.set("server_address", "10.20.30.40:18200").unwrap();
         let stand = Stand {
             script: vec![],
             seen: Arc::new(Mutex::new(Vec::new())),

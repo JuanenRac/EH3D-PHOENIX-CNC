@@ -314,7 +314,11 @@ impl App {
         let path = settings_path();
         // a settings file or a library of materials that is text in UTF-16 is not read as an empty one: the usual values stay and the log says why
         let settings_refused = Settings::read(&path).err();
-        let mut settings = Settings::load(&path);
+        // the token of the server comes from the keychain of the system (one still in the file is moved there)
+        let (mut settings, keychain_warning) = Settings::load_with_keychain(&path, Settings::window_vault().as_deref());
+        if let Some(w) = &keychain_warning {
+            eprintln!("{w}");
+        }
         let (motion, motion_problems) = MotionCfg::read(&motion_path(&path));
         crate::cycles::configure(motion.cycles);
         if let Some(l) = o.lang {

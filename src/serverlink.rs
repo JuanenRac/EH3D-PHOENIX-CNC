@@ -173,7 +173,7 @@ mod tests {
 
     fn settings() -> Settings {
         Settings {
-            server_address: "192.168.0.180:18200".into(),
+            server_address: "10.20.30.40:18200".into(),
             server_token: String::new(),
             server_machine: "router".into(),
             server_timeout_s: 30,
@@ -197,7 +197,7 @@ mod tests {
     fn the_settings_of_the_program_become_the_settings_of_the_link_and_come_back() {
         let s = settings();
         let link = link_settings(&s);
-        assert_eq!(link.server_address, "192.168.0.180:18200");
+        assert_eq!(link.server_address, "10.20.30.40:18200");
         assert_eq!(link.server_machine, "router");
         assert_eq!(
             (link.server_timeout_s, link.server_retries, link.server_mdns),
@@ -262,10 +262,10 @@ mod tests {
     fn a_token_the_link_cannot_send_is_left_out_and_the_others_are_trimmed() {
         let mut s = settings();
         s.server_token = "has a space".into();
-        s.server_address = "  192.168.0.180:18200  ".into();
+        s.server_address = "  10.20.30.40:18200  ".into();
         let link = link_settings(&s);
         assert!(link.server_token.is_empty());
-        assert_eq!(link.server_address, "192.168.0.180:18200");
+        assert_eq!(link.server_address, "10.20.30.40:18200");
         s.server_token = " good-token ".into();
         assert_eq!(link_settings(&s).server_token.expose(), "good-token");
     }

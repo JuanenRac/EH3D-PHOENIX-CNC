@@ -57,6 +57,9 @@ pub struct Settings {
     /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server, comma-separated, and whether only those are taken (on).
     pub server_tls_pin: String,
     pub server_tls_pinning: bool,
+    /// The token of the server is kept in the keychain of the system and not in this file (`server_token_keychain`, on by default); a token found in
+    /// the file is moved there. Off, or with no keychain, it stays in the file, which only its owner can read.
+    pub server_token_keychain: bool,
     /// For a job sent to the EH3D server that goes on after a stop: also turn the coolant on again (off: it stays off). The spindle does not depend on
     /// this: the server starts the one the program had on, after the operator lets the job go.
     pub server_restore_outputs: bool,
@@ -154,6 +157,7 @@ impl Default for Settings {
             server_plain_any_host: false,
             server_tls_pin: String::new(),
             server_tls_pinning: true,
+            server_token_keychain: true,
             server_restore_outputs: false,
             server_jog_max_mm: crate::cncroutes::DEFAULT_JOG_MAX_MM,
             server_jog_max_feed: crate::cncroutes::DEFAULT_JOG_MAX_FEED,
@@ -291,6 +295,7 @@ impl Settings {
                 "server_plain_any_host" => s.server_plain_any_host = on(v),
                 "server_tls_pin" => s.server_tls_pin = v.trim().to_string(),
                 "server_tls_pinning" => s.server_tls_pinning = on(v),
+                "server_token_keychain" => s.server_token_keychain = on(v),
                 "server_restore_outputs" => s.server_restore_outputs = on(v),
                 "server_jog_max_mm" => {
                     s.server_jog_max_mm = num(v)
@@ -530,11 +535,12 @@ impl Settings {
             yes(self.grbl_spindle_stop_on_pause)
         );
         out.push_str(&format!(
-            "server_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\n",
+            "server_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\nserver_token_keychain = {}\n",
             one_line(&self.server_station_key),
             yes(self.server_plain_any_host),
             one_line(&self.server_tls_pin),
-            yes(self.server_tls_pinning)
+            yes(self.server_tls_pinning),
+            yes(self.server_token_keychain)
         ));
         out.push_str(&format!(
             "jog_soft_limits = {}\nlint = {}\nlint_rapid_floor = {}\nlint_max_feed = {}\nlint_max_rpm = {}\nlint_arcs = {}\nlint_arc_gap = {}\nlint_reversal = {}\nlint_zero_feed = {}\nprobe_feed = {}\nprobe_depth = {}\nprobe_retract = {}\nprobe_plate = {}\nprobe_clearance = {}\nprobe_grid = {}\nheightmap_segment = {}\n",
@@ -679,6 +685,57 @@ impl Settings {
         Settings::read(path).unwrap_or_default()
     }
 
+    /// As [`Settings::load`], with the token of the server taken from the keychain of the system (`vault`; see `eh3d_serverclient::keychain`): a token
+    /// still written in the file is moved into the keychain and the file is written again without it. With no keychain (or `server_token_keychain`
+    /// off) the token stays in the file, which is made readable only by its owner. Gives the warning to show, if any.
+    pub fn load_with_keychain(
+        path: &Path,
+        vault: Option<&dyn eh3d_serverclient::Vault>,
+    ) -> (Settings, Option<String>) {
+        let mut s = Settings::load(path);
+        let loaded = eh3d_serverclient::load_token(
+            vault,
+            crate::server::APP,
+            &s.server_token,
+            s.server_token_keychain,
+        );
+        s.server_token = loaded.token.expose().to_string();
+        if loaded.migrated {
+            let _ = s.for_file(vault).save(path);
+        }
+        if loaded.place == eh3d_serverclient::Place::File {
+            let _ = eh3d_serverclient::restrict_file(path);
+        }
+        (s, loaded.warning)
+    }
+
+    /// The keychain of the system for the window; none in the tests of this crate, so that they never write to the keychain of the computer that runs them.
+    pub fn window_vault() -> Option<Box<dyn eh3d_serverclient::Vault>> {
+        if cfg!(test) {
+            None
+        } else {
+            eh3d_serverclient::system_vault()
+        }
+    }
+
+    /// The settings as they go into the file: the token is kept in the keychain (`vault`) and left out of the file, unless there is no keychain or
+    /// `server_token_keychain` is off (then it stays in the file).
+    pub fn for_file(&self, vault: Option<&dyn eh3d_serverclient::Vault>) -> Settings {
+        let mut out = self.clone();
+        match eh3d_serverclient::store_token(
+            vault,
+            crate::server::APP,
+            &self.server_token,
+            self.server_token_keychain,
+        ) {
+            Ok(eh3d_serverclient::Place::Keychain) | Ok(eh3d_serverclient::Place::Nowhere) => {
+                out.server_token.clear()
+            }
+            Ok(eh3d_serverclient::Place::File) | Err(_) => {}
+        }
+        out
+    }
+
     /// The settings of the file at a path: the usual values when it is not there or cannot be read, and the code of the refusal (`gcode::config_text`:
     /// `utf16` for a file in UTF-16, `nul` for one with a zero byte) when it is a file that must not be read as an empty one.
     pub fn read(path: &Path) -> Result<Settings, &'static str> {
@@ -767,6 +824,52 @@ mod tests {
     use crate::boxes::KeepOut;
 
     #[test]
+    fn the_token_moves_from_the_file_to_the_keychain_and_stays_out_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("phoenix-cnc-keychain-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.cfg");
+        std::fs::write(
+            &file,
+            "server_address = 10.20.30.40:18200\nserver_token = tok-in-file\n",
+        )
+        .unwrap();
+        let vault = eh3d_serverclient::MemoryVault::default();
+        let (s, warning) = Settings::load_with_keychain(&file, Some(&vault));
+        assert!(warning.is_none());
+        assert_eq!(s.server_token, "tok-in-file");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("tok-in-file"), "{text}");
+        assert!(text.contains("server_token_keychain = yes"));
+        // read again: the token comes from the keychain
+        let (again, _) = Settings::load_with_keychain(&file, Some(&vault));
+        assert_eq!(again.server_token, "tok-in-file");
+        // a new token goes to the keychain too
+        let mut changed = again.clone();
+        changed.server_token = "tok-new".into();
+        assert!(changed.for_file(Some(&vault)).server_token.is_empty());
+        assert_eq!(
+            Settings::load_with_keychain(&file, Some(&vault))
+                .0
+                .server_token,
+            "tok-new"
+        );
+        // with no keychain it stays in the file, with a warning
+        std::fs::write(&file, "server_token = tok-plain\n").unwrap();
+        let (plain, warning) = Settings::load_with_keychain(&file, None);
+        assert_eq!(plain.server_token, "tok-plain");
+        assert!(warning.is_some());
+        assert_eq!(plain.for_file(None).server_token, "tok-plain");
+        // the switch off keeps it in the file even with a keychain
+        let off = Settings {
+            server_token: "tok-off".into(),
+            server_token_keychain: false,
+            ..Settings::default()
+        };
+        assert_eq!(off.for_file(Some(&vault)).server_token, "tok-off");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_settings_are_written_and_read_back() {
         let mut s = Settings {
             lang: Lang::Ja,
@@ -782,7 +885,7 @@ mod tests {
             show_rapids: false,
             recent: vec![],
             last_dir: "C:/jobs".into(),
-            server_address: "192.168.0.180:18200".into(),
+            server_address: "10.20.30.40:18200".into(),
             server_token: "a-token".into(),
             server_machine: "router".into(),
             server_timeout_s: 30,
@@ -793,6 +896,7 @@ mod tests {
             server_plain_any_host: true,
             server_tls_pin: "ab".repeat(32),
             server_tls_pinning: false,
+            server_token_keychain: false,
             server_restore_outputs: true,
             server_jog_max_mm: 25.0,
             server_jog_max_feed: 600.0,

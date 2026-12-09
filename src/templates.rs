@@ -208,7 +208,7 @@ mod tests {
     fn applying_a_template_changes_its_values_and_leaves_the_rest_of_the_settings() {
         let mut s = Settings {
             inches: true,
-            server_address: "192.168.0.180:18200".into(),
+            server_address: "10.20.30.40:18200".into(),
             last_dir: "C:/jobs".into(),
             ..Settings::default()
         };

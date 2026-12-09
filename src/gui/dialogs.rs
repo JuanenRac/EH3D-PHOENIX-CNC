@@ -216,7 +216,9 @@ impl App {
 
     pub(super) fn save_settings(&self) {
         // a settings file that was refused when it was read (UTF-16, a zero byte) is copied to a .bak before it is written over, and the log says so
-        if let Ok(Some(copy)) = self.settings.save_keeping_refused(&self.settings_path) {
+        // the token of the server goes to the keychain of the system and stays out of the file (unless there is none or the switch is off)
+        let to_file = self.settings.for_file(Settings::window_vault().as_deref());
+        if let Ok(Some(copy)) = to_file.save_keeping_refused(&self.settings_path) {
             let said = crate::problem::backup_note(&self.settings_path, &copy, self.lang.code());
             self.settings_notes.borrow_mut().push(said);
         }
