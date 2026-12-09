@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/jog.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The soft limits of the jog: a step by hand that would take an axis past the travel of the machine is shortened to the limit, and one that
 //! starts at the limit is refused. A machine already outside its travel (the zero was lost, the machine was not homed) may still be moved
 //! towards the inside. It knows nothing of the controller, so it is tested on its own.

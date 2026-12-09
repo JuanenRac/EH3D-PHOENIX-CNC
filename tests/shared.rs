@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/shared.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The materials of the shared database (EH3D-COMMON) as this program uses them: the starting point of a material for an operation and a cutter of a
 //! diameter, the list of the materials, the chip load and the cutting speed, the material of the settings read from the database, and the formats of
 //! Marlin and Klipper. Every draw comes from the seed written here, so a run is the same on every machine (the arithmetic is on 64 bits, nothing

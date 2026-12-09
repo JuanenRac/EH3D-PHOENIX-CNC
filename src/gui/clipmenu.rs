@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/clipmenu.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The menu of the right button over a text box (Cut, Copy, Paste, Select all, Undo) for every box of the program. The keys Ctrl+X, Ctrl+C and Ctrl+V and
 //! Ctrl+Insert, Shift+Insert and Shift+Delete are handled by the window itself (the clipboard is on); the menu asks the window for the same things, and greys
 //! out what does not apply.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/ctltext.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The words of the controller layer in the eight languages of the suite: the messages of the guard that keeps the machine safe when a
 //! controller falls silent are here, and the alarms and the errors of the controllers by number are those of `eh3d-controller`
 //! (EH3D-COMMON), re-exported under the names this program has always used. A number that is not in the table gives `None`, and the

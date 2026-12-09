@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/macros.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The library of macros of the operator: short pieces of G-code with a name (park the tool, go to the tool-change point, clean the table)
 //! kept in a text file. A macro asks the operator before it runs (and with the default settings every macro does); the checker reads it
 //! first, and a line meant for the controller itself (`$...`) is never allowed in one. Nothing here sends anything: the window shows the

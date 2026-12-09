@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/profiles.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Machine profiles: a name and the values that belong to one machine (the travel of the axes, the speed of the spindle, the feeds and the
 //! probe), kept in the settings file so that one program can serve several machines. Choosing a profile copies its values into the
 //! settings; saving one copies the settings into it. Nothing here moves a machine: the travel only changes the limits the checks and the

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/cycles.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The canned cycles of a G-code program (`G73`, `G81` to `G86` and `G89`) worked out into plain moves, and what is wrong with them. A
 //! cycle line is replaced by the rapid moves and the cutting moves it stands for (to the hole, down to the R plane, in to the depth, in
 //! pecks, a dwell, out again), so the path, the time and the keep-out boxes of a program with drilling cycles are the real ones and not

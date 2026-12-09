@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/startline.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Starting a program from one of its lines: what the program had in force when it got there (the units, the plane, the work coordinates, the
 //! tool, the spindle, the coolant, the feed) so that the operator can read it before the machine is put back in that state, and the cases in
 //! which starting there is not safe and is refused (relative distances, a canned cycle or a cutter compensation that is still on). The

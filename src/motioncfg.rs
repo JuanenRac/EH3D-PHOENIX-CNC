@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/motioncfg.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The values of the motion layer that the operator tunes: how the planner accelerates and takes the corners, whether arcs are rebuilt, how
 //! the guard of the controller behaves, what the importers read and cut (a drawing, and a board from its Gerber and Excellon files), how
 //! the simulated cable of a controller misbehaves, and where the tool setter is. None of them is in the code: they

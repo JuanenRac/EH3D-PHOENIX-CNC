@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/guard.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The guard between the program and a controller: it fails closed. A controller that falls silent while it may be moving is stopped and
 //! the machine is refused until the operator resets it; an order that moves is never sent a second time (a lost answer does not say
 //! the order did not run); a read (the status) may be tried again a few times; a position that is not a number, or that jumps, is not

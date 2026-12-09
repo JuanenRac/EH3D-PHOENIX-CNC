@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/postcheck.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check of the format of a program for the controller it is made for, as the output of a post-processor is held to: the length of a line, the
 //! number of decimals, the `%` lines, the codes the controller lists, two codes of the same group on one line, a word given twice in a line and the
 //! end of the program. A profile is a short list of what a kind of controller takes (`grbl`, `full`, `generic`, `marlin`, `klipper`); the lists are in this file

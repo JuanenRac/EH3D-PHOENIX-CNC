@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/stats.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The statistics of a program: how long its moves are, the time it should take, how many times the tool is changed and what each tool
 //! does (the distance it cuts and the time it works). The tool in force is the one chosen by `T` and taken by `M6`. Nothing here moves a
 //! machine; the numbers are the estimate of the summary, with the time of each tool change added.

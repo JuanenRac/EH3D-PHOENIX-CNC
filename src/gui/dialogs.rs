@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/dialogs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The menu bar, the settings window, the Open and Save windows (made over `eh3d-filedialog`, the same state every program of the suite
 //! uses), the editor of the program and the About window.
 

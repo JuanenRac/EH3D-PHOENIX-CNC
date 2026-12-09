@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/dockpanels.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The bodies of the panels of the docking window. The frame (`eh3d-dock`) gives each one the room of its group and calls it only for the tab on
 //! show; a body must not assume its size. The things the panels decide are in `workflow` and `panels`, which have no window and are tested
 //! there; here are only the widgets.

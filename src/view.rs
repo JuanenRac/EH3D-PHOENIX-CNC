@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/view.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! How the path of a program is looked at: the plan from above that zooms about the pointer and is dragged, and the 3D view that is turned
 //! and zoomed. Only numbers and no window, so the movements of the pointer are tested on their own; the window draws with what is worked
 //! out here. The 3D projection itself is the isometric one of `eh3d-view`, shared with the other programs of the suite, and the plan from above is

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/tuning.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The values of the program tools (the checker, the keep-out boxes, the repeat and pause rules of the queue, the session log, the macros and
 //! the statistics) that the operator may tune in the settings file. The lines are the same `key = value` lines of the settings file, so
 //! they can live in that file: what is not known is left alone and what is not valid keeps its default. The example text is the defaults.

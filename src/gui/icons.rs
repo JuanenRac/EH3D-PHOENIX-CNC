@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/icons.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The pictures of the buttons, drawn with lines (no image files, so they take the colour of the theme and stay sharp at any size), and the
 //! button of the toolbar that has a picture and its name.
 

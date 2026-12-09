@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/params.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Parameters, expressions, subroutines and loops of a G-code program worked out into plain lines. A program that says `#1 = 5` and `G1 X[#1 * 2]`,
 //! or that calls `o100 call [10] [20]`, or that repeats a block with `o10 while [#1 LT 5]`, is read by the rest of this program only after it has
 //! been flattened: every parameter and expression is replaced by its number, every call and loop by the lines it stands for, and the lines that only set

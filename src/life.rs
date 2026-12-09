@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/life.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The wear of the tools pass by pass: a tool of the table of tools with a `life` (minutes of work) is followed through the program, and every pass it makes
 //! (a run of cutting moves with no rapid move and no other tool in between) says how many minutes it cut and how much of the life of the tool is used after
 //! it, counting the minutes the table says it has worked already; the pass in which the life runs out is named with the line where it does. The minutes are

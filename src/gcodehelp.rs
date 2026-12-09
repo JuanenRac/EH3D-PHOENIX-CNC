@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gcodehelp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The help of the words of G-code, one word at a time: what a code does, how it is written and what to watch for, in the eight languages
 //! of the interface. A word of the line being read (`G83`, `M6`, `F300`) or a word typed by the operator finds its entry; a line gives the
 //! entries of all its words. The command line prints it with `--gcode`. It is a short reminder, not the manual of a controller: what a

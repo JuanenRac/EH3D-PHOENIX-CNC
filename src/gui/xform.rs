@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/xform.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The Transform window of the Program menu: shift, turn, scale and mirror the program that is loaded, and put it back as it was. The
 //! change itself is `transform`, which is tested without a window; here there are the fields, the words of the refusals and the copy of the
 //! program that Undo brings back. Nothing here moves a machine, and a program that runs is never changed.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/readme.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the README and the scripts run.sh / run.bat promise can be checked without opening the window: the three show the same sample, the sample is a file that exists,
 //! the arguments of the command are accepted by the command line of the program and every program of examples/ is read into a path.
 

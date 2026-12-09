@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/product_lint.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The warnings about a program at their exact edges: each limit on both sides, the line and the count of every finding, and a program of nonsense.
 
 use eh3d_phoenix_cnc::lint::{lint, Finding, Kind, LintCfg};

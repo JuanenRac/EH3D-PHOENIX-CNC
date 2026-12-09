@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/editwin.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The editor of the program in its own window: the text with the numbers of its lines in the margin (the lines the check has something to say
 //! about are coloured), find and replace, go to a line, the notes of the check for the text as it is being written, and Apply, which puts the
 //! text in the program. Saving goes through the Save window, which asks before it replaces a file. The rules are `editor`, which is tested

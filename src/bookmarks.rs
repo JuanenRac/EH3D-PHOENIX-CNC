@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/bookmarks.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Bookmarks on the lines of the program: a short list of places to come back to (the start of a pocket, the line a tool change is at, the
 //! place a run is meant to start from). The lines are counted from 0, as the program panel counts them. The list belongs to the program
 //! that is loaded: it is dropped when another one is, and cut back when the program becomes shorter. It knows nothing of the window.

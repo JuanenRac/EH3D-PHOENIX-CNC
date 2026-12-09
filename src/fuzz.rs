@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/fuzz.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Tests that throw many made-up programs at every analysis of a program, from a fixed seed so a failure comes back the same, and a test
 //! that every message of the newer checks is raised by some program (so none is written and never reached). The programs are random
 //! mixes of the codes, the words and the numbers of G-code, including the mistakes: a number with no word, a word with no number, a huge

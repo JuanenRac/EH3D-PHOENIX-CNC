@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/eh3dcli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The command `phoenix-cnc project ...`: the words after `project`, apart from the window so that it can be tried without one.
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/plan.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check before a program starts on a machine that moves: the moves of the program are followed on paper (how far each axis goes, how
 //! long the moves take at the speeds of the settings, whether any of them leaves the travel of the machine) and what looks wrong is said
 //! (a program that is tiny, far from the corner, bigger than the table or with cuts before any feed). The arcs are measured along their

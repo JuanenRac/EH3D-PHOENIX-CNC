@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/transform.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Transforming a G-code program: shift it, rotate it, scale it and mirror it, as the program menu of a machine-control program does, so a
 //! job can be moved to where the stock is without going back to the CAM tool. The lines are rewritten in place (a word that is not changed,
 //! the comments and the spacing stay as they were), arcs keep their centres and their direction (a mirror turns a clockwise arc into a

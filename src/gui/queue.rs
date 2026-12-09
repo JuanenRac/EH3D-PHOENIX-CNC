@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/queue.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The queue of programs in the window: the programs picked in the Open window (or given on the command line, or kept from the last run) run
 //! one after the other. Each one is loaded and goes through the same start as any program, so its summary comes first; the queue stops when a
 //! program does not finish. A program can run several times: between two runs of it the operator confirms (the work has to be changed) or a

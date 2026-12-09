@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/macrocheck.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The validator of a library of macros: what a macro leaves behind when it ends. A macro runs between two lines of a program or before
 //! one, so a mode it turns on and never turns off (relative distances, a work system other than G54, a spindle or the coolant left on,
 //! a canned cycle or a cutter compensation still on, inches) is inherited by what runs next. It also names a macro that has no line, one

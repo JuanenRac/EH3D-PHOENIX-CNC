@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/pcb.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Boards: the Gerber and Excellon files of a printed circuit become the G-code that cuts them. A copper layer becomes the isolation
 //! (the paths of the tool a radius away from the copper, pass after pass), an outline layer becomes the profile (the tool goes round the
 //! board on the outside and round the cut-outs on the inside), and a drill file becomes the holes and the slots, tool after tool. The

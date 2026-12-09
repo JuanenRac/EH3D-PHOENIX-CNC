@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/more.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! More checks of the pure parts of the program: how a G-code program is read, what is saved to go on after a crash, the settings file as an operator may edit it, the queue of
 //! programs, the movements of the views and the command line.
 

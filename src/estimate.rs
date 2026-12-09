@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/estimate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The time estimate of programs, kept so that the window does not measure the same program again every frame: the program that is loaded
 //! is measured once for as long as its path and the speeds stay the same, and the programs of a queue are measured once for as long as
 //! their file keeps the same size and date. Nothing here moves a machine.

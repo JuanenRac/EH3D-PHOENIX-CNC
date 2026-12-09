@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/views.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The centre of the window: the path of the program seen from above (dragged with the pointer and zoomed with the wheel) or in 3D (turned
 //! with the pointer and zoomed with the wheel), with the table, the volume the machine can reach and the tool where the machine is.
 

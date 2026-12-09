@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/tools_coverage.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The tools of the command line (the conversion of units, the time by kind of move, the offsets of the tools, the format for a controller and the comparison
 //! of two programs) tried on the programs of `examples/` and on the properties that tie them together: a program in inches is the same path as the one in
 //! millimetres, a program compared with itself does not differ, no tool says anything but 0 (clean) or 1 (something to read) of a program that exists, and no

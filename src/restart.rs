@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/restart.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A program that starts again from one of its lines, as a program of its own: the lines before the start are read to rebuild what the program had in force
 //! there (`startline`: the units, the distance mode, the plane, the work coordinate system, the tool length offset, the feed and the speed of the spindle) and
 //! the new program begins with the lines that put the controller back in that state, then goes on from the chosen line. It starts nothing by itself: the

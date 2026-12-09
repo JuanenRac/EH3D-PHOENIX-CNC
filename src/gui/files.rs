@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/files.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The files the window reads and writes besides the G-code programs: the height map (saved to a file and loaded from one, through the same
 //! file windows as the programs) and the log of the session (exported as text, CSV or JSON). A height map is never written over a file without
 //! the operator saying yes, and the log is never written over a file at all. The map is `heightmap`, the log is `logbook`; the words are those

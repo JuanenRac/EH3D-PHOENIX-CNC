@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/paneltext.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The words of the panels and of the entries of the menus that the docking window adds to the ones the program already had, in the eight
 //! languages of the suite: English, Spanish, Italian, German, French, Portuguese of Portugal, Chinese and Japanese (the order of the text of the
 //! frame). A word that has a hole is written `{0}` and filled by [`fill`].

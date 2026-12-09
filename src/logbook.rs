@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/logbook.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The log of a session, ready to be saved: each entry has the time since the session began, a kind (what was sent, what came back, a
 //! warning, an error, a note) and one line of text. It keeps the last entries up to a limit, can be written as text, CSV or JSON, and a
 //! file is never overwritten. The clock belongs to the caller: the entries carry the seconds the caller gives, so the tests need no clock.

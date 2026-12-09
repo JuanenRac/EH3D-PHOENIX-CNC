@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The window of the machine-control program: the position of the machine, the jog, the program and its path, the line of commands and
 //! the log, over a controller (the simulated one for now). The words are the ones of `eh3d-view` in the eight languages and the colours
 //! are the ones of its themes.

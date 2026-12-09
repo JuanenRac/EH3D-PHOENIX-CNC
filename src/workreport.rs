@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/workreport.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The work report: one HTML page that holds everything in it (no script, no link, no picture file), with the statistics and the time of the
 //! program, the tools, what looks wrong (with the line), the path seen from above with the lines that have a warning marked, and the height map
 //! as a grid of colours when one was measured. It is made from the same numbers as `--report` and the statistics window and it only reads:

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/lookahead.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The planner of the motion on paper: the moves of a program are joined by the speed they may keep at each corner and every move gets a
 //! profile of speed (it speeds up, cruises and slows down) with the acceleration of its axes, so the time of a program is the one a
 //! controller with a look-ahead buffer would take and not the sum of moves that start and stop. The speed at a corner follows the

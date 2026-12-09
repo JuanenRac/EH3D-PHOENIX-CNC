@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/session.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a machine-control program does with a controller: show where the machine is, move it by hand, zero it, send a line, and run a
 //! program that can be paused, stopped and cut by the emergency stop. It knows nothing of the window, so it is tested on the simulated
 //! controller.

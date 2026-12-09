@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/panels.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panels, the workspaces and the menus of the window as data, with no window in them: which panels there are and what each is called in
 //! the eight languages, the factory arrangement of each workspace (Prepare, Run, Review and Compact), the menu bar (File, Edit, View, Program,
 //! Machine, Window and Help) and which of its entries can be chosen at a given moment, and the rule that decides when the arrangement is

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/offsets.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The offsets of the tools against the table of the tools: the `H` of a length offset (`G43 H3`) and the `D` of a cutter compensation (`G41 D3`)
 //! name a tool of the table, and a program that names one the table does not have, one that is not the tool in force, or that takes a tool with a
 //! length in the table and cuts without ever asking for it, will cut at the wrong depth or with the wrong cutter. The checks only read; the table

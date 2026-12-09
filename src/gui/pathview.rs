@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/pathview.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The viewer of the path in the centre of the window: the row under the title (how the path is coloured, which tools are shown, the zoom to the
 //! selection and the line of the move that was clicked), the colour and width of each move, the highlight of the selected one, and the jump to
 //! its line. The numbers are `viewer`; the plan and the 3D view draw with them (`views`). Nothing here moves a machine.

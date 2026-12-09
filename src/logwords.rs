@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/logwords.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the log of the session says, in the eight languages of the suite (English, Spanish, German, French, Italian, Japanese, Chinese and
 //! Portuguese of Portugal): the answers to the buttons, the probe, the tool setter and the height map, why a program is not resumed, the link to

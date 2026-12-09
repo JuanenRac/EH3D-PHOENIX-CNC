@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/complete.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The completion of the command box: Tab finishes the code being typed (`G5` offers `G53` to `G59`, `M` offers the M codes, `$` the commands of
 //! the controller itself). It only works out text; what is sent is still what the operator typed and confirmed with Enter.
 

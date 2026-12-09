@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/boxes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Keep-out boxes and travel limits for the path of a program: the places of the table where the tool must not go (a clamp, a vise, a
 //! fixture) are boxes written in the settings file, and every straight move of the program is tested against them and against the travel
 //! of each axis, so the line that goes wrong is named before anything moves. It knows nothing of the window or of the controller.

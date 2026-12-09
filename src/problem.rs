@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/problem.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What is wrong with a line of a text file of the motion layer (the motion file, a post-processor), said in the eight languages of the suite
 //! (English, Spanish, German, French, Italian, Japanese, Chinese and Portuguese of Portugal). A [`Problem`] keeps the number of the line, the
 //! kind of fault and a detail that is the same in every language (a range, a list of words, a line number).

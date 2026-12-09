@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/viewer.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The numbers behind the viewer of the path: what kind of move each segment is, which tool is cutting it, how far along the program it is, how
 //! fast it is fed, the colours for each way of colouring, which tools are shown (the layers), and which segment is under a click. Only numbers
 //! and no window, so every rule is tested on its own; the window (`gui/viewer.rs`) draws with what is worked out here and nothing here moves a

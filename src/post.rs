@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/post.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The post-processors: the last step between the program and a controller, written as a text file of rules (`phoenix-cnc-post-NAME.txt`
 //! next to the settings file, `examples/post.txt` is a model) and not as code. A post-processor adds lines at the start and at the end,
 //! renames or drops words, numbers the lines, fixes the number of decimals, strips the comments and changes the case. Declarative rules are

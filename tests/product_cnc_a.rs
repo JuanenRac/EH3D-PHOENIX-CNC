@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/product_cnc_a.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reading of G-code and the programs built on it at their exact edges: the words of a line, the modal state, starting a program from a line, the change of unit,
 //! the work coordinate systems, the cutter compensation, the canned cycles, the formats of the controllers, the settings ranges and the touch-off of the probe.
 //! Nothing here opens a window or talks to a machine; the files it writes are in a folder of its own that is removed at the end.

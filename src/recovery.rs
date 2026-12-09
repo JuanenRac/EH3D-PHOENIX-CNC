@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/recovery.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The work that is saved while a program runs: if the window, the computer or the link goes down in the middle of a program, the file that is left tells at the next
 //! start which program it was and the line it had reached, and the operator chooses to go on from there or to leave it. Nothing here touches the controller.
 

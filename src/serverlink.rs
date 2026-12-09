@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/serverlink.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The settings of the link to the EH3D server as the window shows them: the panel of the suite (`eh3d-view`: the address, the token of the program, the
 //! machine, the limits of the link, the state of the link, the login and the logout) over the settings of this program. The panel and its words are the
 //! ones every program of the suite shows; what is this program's own is here: how its settings become the settings of the link and back, and the place where

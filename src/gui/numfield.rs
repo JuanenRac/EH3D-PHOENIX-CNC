@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/numfield.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A number the operator can set in two ways: step it with the minus and plus buttons, or click it and write the value (Enter or a click
 //! elsewhere accepts it, Esc leaves it as it was). What is written is read with a point or a comma and kept inside the range of the field.
 

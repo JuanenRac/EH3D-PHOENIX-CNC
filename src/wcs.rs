@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/wcs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The work coordinate systems of a G-code program (`G54` to `G59`) and the offsets written into them (`G10 L2` and `G10 L20`): which
 //! systems the program moves in, which it changes the offsets of and what that does to the moves around it. The program-wide checks name
 //! every `G10` and every change of system already; this reads the numbers: the offsets a line writes, a write made after moves already

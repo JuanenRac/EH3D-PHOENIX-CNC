@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/link.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The controller the program drives: the simulated one, GRBL, grblHAL or Marlin on a serial port (`--grbl`, `--grblhal` and `--marlin`,
 //! each `PORT[@BAUD]`), Klipper through Moonraker over HTTP (`--klipper HOST[:PORT]`, with the `klipper.*` keys of the motion file), or the
 //! dialect of one of them on a simulated cable (`--sim grbl|grblhal|marlin|klipper`, see `eh3d_controller::wire`).

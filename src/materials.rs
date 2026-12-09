@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/materials.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The library of materials: for each material the range of cutting feed (mm per minute) and of spindle speed (rpm) that is a good place to
 //! start with it. The values are not in the code: they are in a text file, `examples/materials.txt` (built into the program as the library
 //! to use while the operator has none) or `phoenix-cnc-materials.txt` next to the settings file, which takes its place. The material chosen

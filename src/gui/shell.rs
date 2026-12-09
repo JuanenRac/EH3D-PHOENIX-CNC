@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/shell.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The window: the frame of the suite (`eh3d-dock`) with the panels of the program in it, the menu bar above, and the bars of the toolbar and of
 //! the controller. The panels are the bodies in `dockpanels` and `views`; what is chosen in the menus is done by [`App::run_cmd`]; which panels
 //! there are, their arrangement and the menus are data in `panels`, which has no window and is tested there.

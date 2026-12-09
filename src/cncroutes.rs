@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/cncroutes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The routes of the machine of the plugin `cnc` of the EH3D server, used from the window in a way that cannot do harm by mistake: where the machine is
 //! (`position`), a jog (`jog`), the emergency stop (`emergency-stop`) and the release of its latch (`release`). The server keeps the last word (its limits,
 //! its roles, the latch); this module refuses first what it already knows is wrong, so a wrong order never leaves the program:

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/keepout.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The keep-out boxes in the window: the places of the table where the tool must not go (a clamp, a vise). A small editor lists the boxes of
 //! the settings, takes one more (a name and the two corners in mm of the machine) and takes one out; a program with a move that enters a
 //! box is refused at the start unless the settings say `keepout_reject = no`. The test of the path is `boxes`; the boxes are written in

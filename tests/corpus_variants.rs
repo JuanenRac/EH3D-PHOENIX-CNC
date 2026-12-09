@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/corpus_variants.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The ten damaged copies of a small file, given to every reader of a file of the program: the programs of a mill (Mach3, LinuxCNC and GRBL dialects, with canned drilling cycles, cutter
 //! compensation, subroutines and a tool change), the files of settings and of tools, the drawings and the boards, and the command line. A copy is empty, cut in half, cut to ten bytes,
 //! filled with NUL bytes, followed by garbage, given a UTF-8 byte order mark, written with CR LF, written as UTF-16 of either order or in Latin-1. What is asked of a reader: no panic, no loop

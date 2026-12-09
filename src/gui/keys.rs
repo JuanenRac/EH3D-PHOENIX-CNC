@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/keys.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The keys of the keyboard: open, save, edit, settings, start (F5), pause (Space), stop (Esc), quit, the list of the keys and the view. Esc also closes a
 //! window that is open (it never stops the job then), and with the keyboard in a box of text Space and Esc belong to the box.
 //! The table is the one the menus and the list of keys read, so what is written beside a menu entry is what the key does. They can be turned

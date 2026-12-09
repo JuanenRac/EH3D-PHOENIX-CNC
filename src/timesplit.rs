@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/timesplit.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The time of a program split by the kind of move: the rapids, the cuts along the work, the plunges, the arcs, the dwells (`G4 P`, in seconds)
 //! and the tool changes, with the length of each kind of move. The moves are timed the way the statistics time them (the length of the curve of an
 //! arc, the cycles expanded into the holes they stand for, the acceleration of the machine when it is set), so the parts add up to the time the

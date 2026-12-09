@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/macros.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The macros in the window: the Macros menu lists the macros of the file `phoenix-cnc-macros.txt` next to the settings, and one that moves the machine, that
 //! the checker has a warning for or that asks for it (every one does, unless `macros_confirm = no`) shows its lines and the warnings and waits
 //! for the operator's yes. The lines go out like typed ones, one by one, and the macro stops at the first line the controller does not take.

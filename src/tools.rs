@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/tools.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The table of tools of the machine: for each tool number the name, the diameter, the length offset and the number of flutes of the tool
 //! that is meant to be in the spindle for it. The values are not in the code: they are in a text file, `phoenix-cnc-tools.txt` next to the
 //! settings file (`examples/tools.txt` is a model); with no file there is no table and nothing changes. The program only reads it: the

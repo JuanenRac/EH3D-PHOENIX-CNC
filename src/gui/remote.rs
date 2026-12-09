@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/remote.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The program sent to the EH3D server: the window sends the text of the program as a job, follows it and passes on the pause, the go-on and the stop. A job
 //! that stopped is taken up again from the line the server reached, and the server asks the operator before the first move (the job waits, and Start lets it go).
 

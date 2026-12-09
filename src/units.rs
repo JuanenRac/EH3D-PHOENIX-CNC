@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/units.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The conversion of a program between millimetres and inches. Every length of the program (`X Y Z U V W`, the centre of an arc `I J K`, `R`, the
 //! depth of a peck `Q`) and the feed `F` are multiplied by 25.4 or divided by it, line by line, from the unit that is in force on that line
 //! (`G20` inches, `G21` millimetres) to the unit asked for, and the `G20`/`G21` words are written as the unit asked for. What is not a length is

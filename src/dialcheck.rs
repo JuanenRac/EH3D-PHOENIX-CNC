@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/dialcheck.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check of a dialect (`--dialect-check NAME`): a controller of the suite, GRBL, grblHAL, Marlin or Klipper, is put against its simulator and
 //! made to do what the program asks of every controller, and the answer of each step is judged. The steps are the status, a move, a jog,
 //! the homing, a refusal by number (told in the language), a silent controller under the guard (it must be stopped and the machine

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/atc.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! An automatic tool changer (ATC) with a lock and a blow, worked out in simulation: for a change from one tool to another, the steps the
 //! machine would make (stop the spindle, go up to the safe height, put the tool in its slot of the rack and release the lock, blow the empty
 //! spindle clean, take the other tool from its slot and engage the lock, go up again), the lines of G-code that make them and the time they

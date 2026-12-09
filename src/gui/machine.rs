@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/machine.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The machine on the EH3D server: where it is, a jog by hand, the emergency stop and the release of its latch. The rules are `cncroutes` (tested without a
 //! window): a jog is held to the limits of the settings, one longer than `server_jog_confirm_mm` is sent only after the person said yes, nothing is sent
 //! against a latched machine or a job that runs, the emergency stop goes at once with no question, and the latch is released only after a question and only

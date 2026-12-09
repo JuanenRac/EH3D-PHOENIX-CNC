@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/summary.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The summary before a program starts (the dry run of its moves, the time, the reach of the axes and what looks wrong) and the list of the
 //! keys. The measure is made by `plan`; this only asks for it, shows it and starts the program when the operator says so.
 

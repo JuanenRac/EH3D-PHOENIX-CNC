@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/stocksim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A simulation of the stock: a block with a flat top at Z 0 is cut, cell by cell, by the path of the program, to tell what the program takes away and
 //! where the tool meets material it should not. The block is a grid of heights (a model of a flat top, so what is under an overhang is not kept); the tool
 //! is a flat end mill whose diameter is the one of the table of tools for the tool in the spindle (or `stock_tool` when the table does not know it); an arc

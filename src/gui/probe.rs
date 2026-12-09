@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/probe.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The probe in the window: the entries of the Machine menu and the window that asks before the machine moves (the Z cycle on a touch plate, a
 //! grid for the height map) and the two entries that correct the program with the map and put it back. The cycle itself is `probe`, the
 //! map is `heightmap`; here there is only the question and the words, which are written in the eight languages of the interface (the others

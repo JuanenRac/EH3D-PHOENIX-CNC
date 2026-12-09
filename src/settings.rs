@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/settings.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the program remembers between runs: the language and the theme, the units, the travel limits of the machine, the steps of the
 //! jog, which parts of the window are shown and the files opened last. It is a small text of `key = value` lines in the settings folder of
 //! the user, with the other EH3D programs.

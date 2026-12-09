@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/consumption.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! How much of its life a program uses up in each tool, by the material that is cut. The life of a tool in the table of tools is taken
 //! as its life in wood (a factor of 1); harder or more abrasive materials use it up faster, and softer ones slower. The factors are rule
 //! of thumb numbers by the kind of material (named in the eight languages of the interface, matched in the name of the material in the

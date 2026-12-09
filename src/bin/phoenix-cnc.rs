@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/bin/phoenix-cnc.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The EH3D machine-control program.
 //!
 //! Usage: `phoenix-cnc [FILE.NC] [--lang CODE] [--theme NAME]`, or `phoenix-cnc --report FILE.NC` to print what looks wrong in a program

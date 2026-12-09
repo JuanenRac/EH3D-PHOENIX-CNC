@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/dialect.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reports of GRBL 1.1 and of grblHAL read as data: the build (`$I`), the settings (`$$`) and the state of the parser (`$G`). The
 //! program learns from them how fast the machine may go, how far it may travel and which words are in force, and tells the two
 //! controllers apart (grblHAL says so in its build and its banner). Nothing here talks to a machine: it reads text that something else

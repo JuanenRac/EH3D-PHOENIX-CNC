@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/product_edges.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The pure parts of the program at their exact edges: the map of heights of the stock, the transformation of a program and the reading of a line by the guard.
 
 use eh3d_phoenix_cnc::guard::{line_motion, line_moves};

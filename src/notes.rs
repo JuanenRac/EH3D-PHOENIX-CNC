@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/notes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The words of the importers and of the planner tool in the eight languages of the suite (English, Spanish, German, French, Italian,
 //! Japanese, Chinese and Portuguese of Portugal): what a reader did not understand, why a file could not be imported, and the labels of the
 //! lines the tools print. A language that is not one of the eight gets English.

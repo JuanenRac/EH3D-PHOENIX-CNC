@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/queue.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A queue of programs that run one after the other. It knows nothing of the window or of the controller: it only keeps the order, the state
 //! of each program and the rule that the queue stops when a program does not finish. The window loads each program, shows its summary before
 //! it starts (like any other start) and tells the queue how it ended.

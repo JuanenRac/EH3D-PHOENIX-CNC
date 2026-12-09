@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/check.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check of the program in the window: everything the two checkers, the keep-out boxes and the travel find in the program that is
 //! loaded, one line each, with the number of the line it is about. A click on the number shows that line in the program panel. The check
 //! itself is `report::notes`; here there is only the list and the words (those of `words`, in the eight languages of the interface).

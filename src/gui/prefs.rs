@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/prefs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The sections of the settings window for the program tools: the checks (the first and the second checker, the keep-out boxes), the
 //! probe with the height map and the limits of the jog, the queue with the simulation, the session log, the macros and the time of a
 //! tool change, the tool changer (its rack, lock and blow, and the table of slots of its file) and the materials (the one chosen, its

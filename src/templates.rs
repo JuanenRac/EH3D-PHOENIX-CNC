@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/templates.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Templates of a machine: the travel, the speeds and the limits of a kind of machine (a small desktop mill, a wood router, a light engraver, a
 //! circuit-board mill) as lines of the settings file, to start from instead of from the defaults. A template is printed (`--template NAME`) or applied to
 //! settings; it never writes the settings file by itself, and the numbers are the usual ones of the kind of machine, not those of a machine in particular:

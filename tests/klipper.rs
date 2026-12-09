@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - tests/klipper.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Klipper, driven the way `--klipper HOST[:PORT]` drives it: the program opens the HTTP link of the shared controller crate, with the
 //! `klipper.*` keys of the motion file, in the guard. The other end is a fake Moonraker in the test itself: a thread with a `TcpListener` on
 //! `127.0.0.1` (a port the system picks) that answers with the simulated Klipper of the shared crate. Every test has a fixed seed or none

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/compare.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The comparison of two programs: what each one is (the lines with code, the moves, the length of the rapids and of the cuts, the time, the tool
 //! changes and the tools, the reach of the path, the deepest cut and what the second checker finds in it) and where the two differ, in a few lines a
 //! person reads before sending the second one in place of the first. The numbers are the ones of the report, so a difference here is a difference there.

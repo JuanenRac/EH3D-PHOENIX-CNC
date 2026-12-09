@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/lines.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Bookmarks on the lines of the program and starting the program from one of its lines. The bookmarks are `bookmarks` and what a line has
 //! in force is `startline`, both tested without a window; here there are the lists, the words (those of `words`, in the eight languages of the
 //! interface) and the preparation of the start, which is the same one a program left in the middle uses: the controller is put back in the

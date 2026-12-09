@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/report.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The report of a program printed by the command line (`--report FILE`): the statistics, the time of the path and everything that looks
 //! wrong in it (the checks of the summary, the second checker, the keep-out boxes and the travel), with no window and no controller.
 //! It builds a text and counts the problems, so a script can stop on a program that is not right. It only reads.

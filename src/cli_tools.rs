@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/cli_tools.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The tools of the command line that read a program and print a text, with no window: `--convert` (millimetres and inches), `--times` (the time by kind
 //! of move), `--offsets` (the `H` and the `D` against the table of tools), `--format` (the format a controller takes, one of the three of the program or a
 //! profile file of the user), `--compare` (two programs), `--holder` (the tool holder against the material), `--life` (the wear of the tools pass by pass),

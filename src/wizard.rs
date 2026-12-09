@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/wizard.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The logic of the panel of the wizards (no window in it): which wizard is chosen, the program it makes from the numbers of the motion file, the
 //! text of that program that the panel shows, and when the program may be taken as the program of the window. The three wizards are the drill
 //! array (`drill_array`), the rectangular pocket (`pocket_rect`) and the round pocket (`pocket_round`); the switch and every number of each is a key

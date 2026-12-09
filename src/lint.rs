@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/lint.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What looks wrong in a G-code program even when every move is inside the travel: a rapid move that ends below the surface, a cut with the
 //! spindle off, a spindle started with no speed, a tool change a simple controller does not take, and no end of program. They are warnings
 //! to read before the start, never a refusal; the checks of the summary (travel, size, arcs) stay in `plan`.

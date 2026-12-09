@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/gui/sim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The statistics of the program and its simulation in the window: the numbers of `stats`, a slider over the time of the path with the line
 //! the tool is at (the cursor of the program panel follows it, and the tool is drawn on the path), a line number to jump to and a play
 //! button at the speed of the settings (`sim_speed` times real time). The time left of the program panel reads the same cached

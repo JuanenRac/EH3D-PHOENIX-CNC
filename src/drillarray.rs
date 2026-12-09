@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/drillarray.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The wizard of the drill array: a grid of holes of one depth, made as a program (`--drill-array`). The numbers are the keys `array_*` of the
 //! motion file and the wizard is off until `drill_array = on` is written there. It makes text and nothing else: it moves nothing, it starts
 //! no program, and what it makes is checked by the same checks as any program. The holes are taken row by row, the direction turning at each row, so

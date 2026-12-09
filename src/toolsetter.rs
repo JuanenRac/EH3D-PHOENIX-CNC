@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/toolsetter.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The tool setter: measuring the length of the tool in the spindle by touching a fixed sensor, and writing the length into the table of
 //! tools the program already has (`phoenix-cnc-tools.txt`, see `tools`), not into a table of its own. The cycle moves to the setter in
 //! machine coordinates, goes down by a relative move until the sensor closes (`G38.2`), reads the machine Z where it touched and lifts.

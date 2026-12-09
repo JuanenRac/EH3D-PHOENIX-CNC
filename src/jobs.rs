@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/jobs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The rules of a queue of programs that the plain queue does not have: how many times each program is repeated, and what happens between
 //! two runs (the operator confirms, which is the default because the work has to be changed, or a wait of some seconds). It knows nothing
 //! of the window or of the controller: the window loads each program, shows its summary like any other start and tells the runner how it

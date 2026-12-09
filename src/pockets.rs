@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/pockets.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The wizards of the pockets: a rectangular one (`--pocket-rect`) and a round one (`--pocket-round`), each made as a program. The numbers are the keys
 //! `rect_*` and `round_*` of the motion file and each wizard is off until `pocket_rect = on` or `pocket_round = on` is written there. They make
 //! text and nothing else: they move nothing, they start no program, and what they make is checked by the same checks as any program.

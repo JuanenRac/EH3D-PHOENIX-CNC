@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/probe.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The probe: finding the surface of the stock by touching it. One cycle sets the Z zero of the work on a touch plate (`G38.2` down until the
 //! probe closes, then the zero is set to the thickness of the plate and the head goes up), and a grid of such touches measures the height
 //! map of the stock (see `heightmap`).

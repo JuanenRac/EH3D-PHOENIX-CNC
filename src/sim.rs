@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/sim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The program played on paper: every straight move of the path gets a start and an end time at the speeds of the settings, so a viewer can
 //! put the tool at any moment of the run, draw the path done so far, jump to a line and show the time left. Nothing here moves a machine.
 

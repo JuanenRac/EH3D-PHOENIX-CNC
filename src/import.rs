@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/import.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The importers: a drawing in HPGL (a plotter file), DXF (lines, polylines, circles and arcs) or SVG (lines, shapes and paths) is read
 //! into paths of points in mm, and the paths are turned into a G-code program that cuts along them, pass by pass, for basic milling.
 //! The readers are written for files from anywhere: each looks at no more than the limits of the motion file say (bytes and points),

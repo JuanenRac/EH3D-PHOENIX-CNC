@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/autolevel.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The program corrected to follow a map of the height of the stock, and a report of how much each move changes (`phoenix-cnc --autolevel MAP FILE`). The map is
 //! the one of `heightmap` (a grid of heights relative to the point nearest to the zero of the work, bilinear between the four nearest points); the correction is
 //! that of `HeightMap::correct`, which refuses what it cannot correct without guessing (arcs, canned cycles, inches, relative distances, a cut that leaves the

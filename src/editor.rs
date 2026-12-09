@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/editor.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The numbers behind the editor of the program: finding and replacing text, the places of the lines, and the notes that belong to each
 //! line. Only text and numbers and no window, so every rule is tested on its own; the window (`gui/editwin.rs`) shows what is worked out
 //! here. Nothing here moves a machine or writes a file.

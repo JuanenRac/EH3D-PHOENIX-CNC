@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/progcheck.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The second checker of a G-code program: it names, line by line, the commands that change what the controller believes (the units never
 //! set or changed on the way, a shifted zero, stored positions, offsets written, machine coordinates, probing, a plane or a work system
 //! that changes, a program that stops or ends in relative mode). What the summary checks already (a rapid move below the surface, a cut

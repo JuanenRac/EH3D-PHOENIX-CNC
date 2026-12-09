@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/sharedmat.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The materials of the shared database (`eh3d-materials` of EH3D-COMMON, the machining part of it) that a router works: the starting point of
 //! a material for an operation and a cutter of a diameter (`--feeds`), the list of the materials with the points each has (`--materials`), the
 //! chip load and the cutting speed that go with a point, and the material of the settings read from that database when the operator's own

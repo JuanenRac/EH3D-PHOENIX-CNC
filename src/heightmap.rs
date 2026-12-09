@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/heightmap.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A map of the height of the stock: the Z of a grid of points measured with the probe, and the program corrected to follow it. A cut that
 //! must keep a constant depth over a board that is not flat (a printed circuit, a sheet of wood) is cut into short moves and the Z of each is
 //! raised or lowered by the height the map has under it (bilinear between the four nearest points).

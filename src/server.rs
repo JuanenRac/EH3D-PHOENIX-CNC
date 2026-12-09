@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/server.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The way to the EH3D server: a G-code program is sent to it as a job, the server runs it on its machine and this program follows it, holds it, lets it go
 //! on and stops it. The server's address, the token of this program and the id of the machine are in the settings file, not in the code.
 //!

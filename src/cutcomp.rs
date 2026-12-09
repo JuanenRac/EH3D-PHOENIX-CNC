@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/cutcomp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The cutter compensation of a G-code program (`G41` to the left of the path, `G42` to the right, `G40` off), worked out in simulation:
 //! where the centre of the tool goes when the program is written for the edge of the part, and what a controller would refuse or cut
 //! wrong. The straight cutting moves of every stretch with the compensation on are shifted by the radius of the tool (the diameter of the

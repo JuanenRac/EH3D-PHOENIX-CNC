@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/ranges.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The ranges of the values of the program tools in the settings file. The settings window offers a number only inside its range, and
 //! the settings file keeps a value only inside it too (a value outside is left out and the default stays), so the two must agree: a test
 //! walks through this table and checks both ends of every range against the file reader.

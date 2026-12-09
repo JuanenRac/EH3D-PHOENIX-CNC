@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/workflow.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the panels of the window do that has no window in it: the time of a program with and without the look-ahead and when that time is out
 //! of date, the reading of a drawing with its post-processor, the rule that lets the machine go to the tool setter, the writing of the
 //! length of a tool into the table of tools, and what the panels of the simulation of the stock and of the flattening of the parameters show.

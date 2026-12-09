@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-CNC - src/holder.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The holder of a tool against the material: a tool of the table of tools with a `reach` (how far it stands out below its holder) cannot go into the
 //! material deeper than that, because the holder would touch it. The depth is taken from Z0 as the surface of the material (the usual zero of a job); the
 //! deepest point of every move counts, rapids included, and a canned cycle is read as the holes it makes. A tool the table gives no reach is not checked, and
