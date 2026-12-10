@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The tests with the private samples ask a damaged copy only for what an added tail leaves unchanged (fix, tests only):** a sample with no final line break gets the addition on its last line, which now only has to start as it did; and a sample that is not ASCII is no longer asked to keep its lines in the copies that add bytes, because such a copy is read byte by byte.
+
 - **Every code file carries the header of authorship with the mail of the author:** the name of the repository and the path of the file, the author with his mail and the licence; `tools/headers.py` writes it (`--write`) and `tools/ci_validate.py` fails on a code file without it.
 - **The validation of the repository refuses the address of a real machine of the workshop:** `tools/ci_validate.py` (the shared copy) fails when a tracked file holds it and asks for an address of the documentation range (192.0.2.0/24).
 - **The token of the server lives in the keychain of the system (security):** the token is kept in the Windows Credential Manager, the macOS keychain or the Secret Service of Linux, not in the settings file; a token still written in the file is moved there at the start and the file is written again without it. With no keychain, or with `server_token_keychain = off`, it stays in the file, which is made readable only by its owner, with a warning. `server_token_keychain` is the one switch of the client of the suite, the same key and rules in every program, and only the program opens the keychain, never a test. 1 new test.
