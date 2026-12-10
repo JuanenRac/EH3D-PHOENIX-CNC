@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The code of the window follows the format of the repository again:** one long line of `src/gui.rs` failed the format check; nothing else changes.
 - **The tests with the private samples ask a damaged copy only for what an added tail leaves unchanged (fix, tests only):** a sample with no final line break gets the addition on its last line, which now only has to start as it did; and a sample that is not ASCII is no longer asked to keep its lines in the copies that add bytes, because such a copy is read byte by byte.
 
 - **Every code file carries the header of authorship with the mail of the author:** the name of the repository and the path of the file, the author with his mail and the licence; `tools/headers.py` writes it (`--write`) and `tools/ci_validate.py` fails on a code file without it.
