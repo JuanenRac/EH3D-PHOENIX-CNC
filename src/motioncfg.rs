@@ -659,7 +659,7 @@ pub struct MotionCfg {
     pub round: RoundCfg,
     pub stock: StockCfg,
     pub autolevel: AutolevelCfg,
-    /// The meaning of `G76`, `G87` and `G88` (none until the file says one).
+    /// The meaning of `G76`, `G87` and `G88` (the one of LinuxCNC until the file says another).
     pub cycles: crate::cycles::CycleCfg,
 }
 
@@ -1107,7 +1107,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cycle_dialect_starts_as_none_and_both_keys_are_checked() {
+    fn the_cycle_dialect_starts_as_linuxcnc_and_both_keys_are_checked() {
         use crate::cycles::CycleCfg;
         assert_eq!(MotionCfg::default().cycles, CycleCfg::default());
         let (c, p) = MotionCfg::parse("cycle_dialect = fanuc-mill\ncycle_shift = -y\n");
@@ -1120,7 +1120,10 @@ mod tests {
             assert_eq!(c.cycles, CycleCfg::default(), "{bad}");
         }
         let example = include_str!("../examples/motion.txt");
-        assert!(example.contains("cycle_dialect = none"));
+        assert!(example.contains("cycle_dialect = linuxcnc"));
+        let (c, p) = MotionCfg::parse("cycle_dialect = none\n");
+        assert!(p.is_empty());
+        assert_eq!(c.cycles.dialect, CycleDialect::None);
     }
 
     #[test]

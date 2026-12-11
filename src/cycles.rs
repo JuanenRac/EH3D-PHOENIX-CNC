@@ -14,8 +14,11 @@
 //! repeats the hole that many times. A cycle in another plane, in relative mode with `G99` or one with a missing depth or R plane is left
 //! as it is and said. `G74` (left-hand tapping) is worked out as `G84` is.
 //!
-//! `G76`, `G87` and `G88` mean different things on different controllers, so they are left as written and said until a dialect is chosen
-//! (`cycle_dialect` in the motion file, see [`CycleDialect`]). What is worked out is for the path and the time only: the oriented stop,
+//! `G76`, `G87` and `G88` mean different things on different controllers. The meaning followed unless the motion file says another
+//! (`cycle_dialect`, see [`CycleDialect`]) is the one of LinuxCNC, from its public G-code documentation: `G76` is the threading cycle
+//! (errors for another plane, other axis words, a missing word, a negative P, J, K or H, R below 1 or E past half the drive line;
+//! the taper L and E and the compound slide angle Q are not worked out), `G87` and `G88` are accepted there with an undefined
+//! behaviour, so they are left as written and said. What is worked out is for the path and the time only: the oriented stop,
 //! the synchronisation of the spindle and the hand retraction cannot be written as lines that are safe to send, so a program with one of
 //! these codes is not sent to a machine ([`first_spindle_cycle`]). Nothing here moves a machine.
 
@@ -41,11 +44,12 @@ pub const MAX_PECKS: usize = 1000;
 /// The controller whose meaning of `G76`, `G87` and `G88` is followed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CycleDialect {
-    /// No meaning is chosen: the three cycles are left as written and said.
+    /// LinuxCNC (the meaning the owner chose, so the one in force until the motion file says another): `G76` is the threading cycle of a
+    /// lathe; `G87` and `G88` are accepted there but their behaviour is documented as undefined, so they are left as written and said.
     #[default]
-    None,
-    /// LinuxCNC: `G76` is the threading cycle of a lathe; `G87` and `G88` are documented as not implemented.
     LinuxCnc,
+    /// No meaning is chosen: the three cycles are left as written and said.
+    None,
     /// Fanuc milling: `G76` fine boring, `G87` back boring, `G88` boring with a hand retraction.
     FanucMill,
     /// Fanuc turning: `G76` the two-line threading cycle; `G87` and `G88` use a driven tool and are not worked out.
@@ -54,8 +58,8 @@ pub enum CycleDialect {
 
 impl CycleDialect {
     pub const ALL: [CycleDialect; 4] = [
-        CycleDialect::None,
         CycleDialect::LinuxCnc,
+        CycleDialect::None,
         CycleDialect::FanucMill,
         CycleDialect::FanucLathe,
     ];
@@ -142,7 +146,7 @@ pub fn configure(cfg: CycleCfg) {
     CONFIGURED.store(packed, Ordering::Relaxed);
 }
 
-/// The choice in force (none until [`configure`] says otherwise).
+/// The choice in force (LinuxCNC until [`configure`] says otherwise).
 pub fn configured() -> CycleCfg {
     let v = CONFIGURED.load(Ordering::Relaxed);
     CycleCfg {
@@ -309,25 +313,43 @@ fn pass(out: &mut Vec<String>, x: f64, from: (f64, f64), z_end: f64, feed: f64) 
 
 /// `G76 P Z I J K R Q H E L` of LinuxCNC. The depth of pass n is J times the n-th root of degree R of n (R 1 gives equal depths and R 2
 /// equal areas, as its documentation says), never past K. The compound angle Q does not move the path drawn here.
-fn thread_linuxcnc(ws: &[(char, f64)], s: &ThreadState) -> Option<Thread> {
+fn thread_linuxcnc(ws: &[(char, f64)], s: &ThreadState) -> Result<Thread, Msg> {
+    // the documented errors: another plane than ZX, other axis words, a word that is missing
     if s.plane != 18 || !s.absolute || !matches!(s.spindle, 3 | 4) || s.rpm <= 0.0 {
-        return None;
+        return Err(Msg::CycleWords);
     }
     if word(ws, 'X').is_some() || word(ws, 'Y').is_some() {
-        return None;
+        return Err(Msg::CycleWords);
     }
-    let (pitch, z_end) = (word(ws, 'P')?, word(ws, 'Z')?);
-    let (peak, first, full) = (word(ws, 'I')?, word(ws, 'J')?, word(ws, 'K')?);
+    let (Some(pitch), Some(z_end)) = (word(ws, 'P'), word(ws, 'Z')) else {
+        return Err(Msg::CycleWords);
+    };
+    let (Some(peak), Some(first), Some(full)) = (word(ws, 'I'), word(ws, 'J'), word(ws, 'K'))
+    else {
+        return Err(Msg::CycleWords);
+    };
+    if peak == 0.0 {
+        return Err(Msg::CycleWords);
+    }
     let degression = word(ws, 'R').unwrap_or(1.0);
     let springs = word(ws, 'H').unwrap_or(0.0);
     let taper = word(ws, 'L').unwrap_or(0.0);
-    if pitch <= 0.0 || peak == 0.0 || first <= 0.0 || full <= 0.0 || degression < 1.0 {
-        return None;
-    }
-    if !whole(springs) || springs > 100.0 || taper != 0.0 {
-        return None;
-    }
     let (x0, z0) = (s.pos.0, s.pos.2);
+    // the documented errors of the values: P, J, K or H negative (and here a zero that cannot cut), R below 1, E past half the drive line
+    if pitch <= 0.0 || first <= 0.0 || full <= 0.0 || springs < 0.0 || degression < 1.0 {
+        return Err(Msg::CycleThreadValue);
+    }
+    if !whole(springs) || springs > 100.0 || !whole(taper) || taper > 3.0 {
+        return Err(Msg::CycleThreadValue);
+    }
+    let half_line = (z_end - z0).abs() / 2.0;
+    if word(ws, 'E').is_some_and(|e| !(0.0..=half_line).contains(&e)) {
+        return Err(Msg::CycleThreadValue);
+    }
+    // the taper at the entry or the exit (L1, L2, L3) is not worked out
+    if taper != 0.0 {
+        return Err(Msg::CycleThreadTaper);
+    }
     let side = peak.signum();
     let feed = pitch * s.rpm;
     let mut moves = Vec::new();
@@ -340,7 +362,8 @@ fn thread_linuxcnc(ws: &[(char, f64)], s: &ThreadState) -> Option<Thread> {
         }
     }
     if depths.last().is_none_or(|d| *d < full - 1e-9) {
-        return None;
+        // the depth never reaches the full depth within the most passes allowed
+        return Err(Msg::CycleThreadValue);
     }
     depths.extend(std::iter::repeat_n(full, springs as usize));
     let count = depths.len();
@@ -351,7 +374,7 @@ fn thread_linuxcnc(ws: &[(char, f64)], s: &ThreadState) -> Option<Thread> {
             moves.push(format!("G0 Z{}", num(z0)));
         }
     }
-    Some(Thread::Passes(moves, (x0, z_end)))
+    Ok(Thread::Passes(moves, (x0, z_end)))
 }
 
 /// The two-line `G76` of a Fanuc lathe: `P(mmrraa) Q R`, then `X Z P Q F`. X is a diameter, P (thread height) and Q (cuts) of the
@@ -547,7 +570,10 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 inches,
             };
             let (done, why) = match cfg.dialect {
-                CycleDialect::LinuxCnc => (thread_linuxcnc(&ws, &state), Msg::CycleWords),
+                CycleDialect::LinuxCnc => match thread_linuxcnc(&ws, &state) {
+                    Ok(t) => (Some(t), Msg::CycleWords),
+                    Err(m) => (None, m),
+                },
                 CycleDialect::FanucLathe => {
                     (thread_fanuc(&ws, &state, thread_setup), Msg::CycleWords)
                 }
@@ -629,6 +655,9 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
             Some(None)
         } else if boring && cfg.dialect == CycleDialect::None {
             Some(Some(Msg::CycleUnsupported))
+        } else if boring && cfg.dialect == CycleDialect::LinuxCnc {
+            // accepted by LinuxCNC, whose documentation leaves the behaviour undefined
+            Some(Some(Msg::CycleUndefined))
         } else if boring && cfg.dialect != CycleDialect::FanucMill {
             Some(Some(Msg::CycleDialect))
         } else if plane != 17 {
@@ -978,10 +1007,117 @@ mod tests {
         assert_eq!(e.findings, []);
         let stop = e.lines.iter().position(|l| l == "M0").unwrap();
         assert_eq!(e.lines[stop - 3..stop], ["G1 Z-3 F60", "G4 P1", "M5"]);
-        for dialect in [CycleDialect::LinuxCnc, CycleDialect::FanucLathe] {
+        for (dialect, said) in [
+            (CycleDialect::LinuxCnc, Msg::CycleUndefined),
+            (CycleDialect::FanucLathe, Msg::CycleDialect),
+        ] {
             let e = run(text, dialect, Shift::None);
-            assert_eq!((e.holes, msgs(&e)), (0, vec![Msg::CycleDialect]));
+            assert_eq!((e.holes, msgs(&e)), (0, vec![said]));
         }
+    }
+
+    #[test]
+    fn linuxcnc_is_the_dialect_in_force_and_its_g87_and_g88_are_left_as_written_and_said_once() {
+        assert_eq!(CycleDialect::default(), CycleDialect::LinuxCnc);
+        assert_eq!(CycleCfg::default().dialect, CycleDialect::LinuxCnc);
+        assert_eq!(CycleDialect::ALL[0], CycleDialect::LinuxCnc);
+        for code in ["G87", "G88"] {
+            let line = format!("{code} X1 Y1 Z-1 R2 F10");
+            let text = format!("M3 S100\n{line}\nX2\nG80");
+            let e = run(&text, CycleDialect::LinuxCnc, Shift::XPlus);
+            assert_eq!(e.holes, 0, "{code}");
+            assert_eq!(e.lines[1], line);
+            assert_eq!(e.lines[2], "X2");
+            assert_eq!(msgs(&e), vec![Msg::CycleUndefined], "{code}");
+            assert_eq!(e.findings[0].args, [code]);
+        }
+    }
+
+    #[test]
+    fn the_linuxcnc_threading_cycle_says_each_documented_error() {
+        let base = "G18\nM3 S100\nG0 X10 Z2\n";
+        let ok = "G76 P1.5 Z-10 I-1 J0.5 K1 R1 H1";
+        assert_eq!(
+            run(&format!("{base}{ok}"), CycleDialect::LinuxCnc, Shift::None).findings,
+            []
+        );
+        let cases = [
+            // another axis word, a missing word, a value the documentation does not allow
+            (ok.replace("Z-10", "X3 Z-10"), Msg::CycleWords),
+            (ok.replace(" K1", ""), Msg::CycleWords),
+            (ok.replace("P1.5", "P-1.5"), Msg::CycleThreadValue),
+            (ok.replace("J0.5", "J-0.5"), Msg::CycleThreadValue),
+            (ok.replace("K1", "K-1"), Msg::CycleThreadValue),
+            (ok.replace("H1", "H-1"), Msg::CycleThreadValue),
+            (ok.replace("R1", "R0.5"), Msg::CycleThreadValue),
+            (ok.replace("H1", "L4"), Msg::CycleThreadValue),
+            // the drive line is 12 long, so E may be 6 at the most
+            (format!("{ok} L1 E6.5"), Msg::CycleThreadValue),
+            // taper at the entry, the exit or both is not worked out
+            (format!("{ok} L1 E2"), Msg::CycleThreadTaper),
+            (format!("{ok} L3 E6"), Msg::CycleThreadTaper),
+        ];
+        for (line, want) in cases {
+            let e = run(
+                &format!("{base}{line}"),
+                CycleDialect::LinuxCnc,
+                Shift::None,
+            );
+            assert_eq!((e.holes, msgs(&e)), (0, vec![want]), "{line}");
+            assert_eq!(e.lines.last().map(String::as_str), Some(line.as_str()));
+        }
+        // no taper asked for: E alone is within the drive line and does not change the passes
+        let e = run(
+            &format!("{base}{ok} E2"),
+            CycleDialect::LinuxCnc,
+            Shift::None,
+        );
+        assert_eq!(e.holes, 1);
+        assert_eq!(e.findings, []);
+    }
+
+    #[test]
+    fn the_depth_of_each_pass_of_the_threading_cycle_follows_its_degression() {
+        // J0.4 K1 with R2 (equal area): depths 0.4 * sqrt(n) = 0.4, 0.5657, 0.6928, 0.8, 0.8944, 0.9798, then the full 1
+        let text = "G18\nM3 S100\nG0 X10 Z2\nG76 P1 Z-5 I-1 J0.4 K1 R2 H0";
+        let e = run(text, CycleDialect::LinuxCnc, Shift::None);
+        assert_eq!(e.findings, []);
+        let at: Vec<&String> = e
+            .lines
+            .iter()
+            .filter(|l| l.starts_with("G0 X") && !l.starts_with("G0 X10"))
+            .collect();
+        assert_eq!(
+            at,
+            [
+                "G0 X8.6",
+                "G0 X8.4343",
+                "G0 X8.3072",
+                "G0 X8.2",
+                "G0 X8.1056",
+                "G0 X8.0202",
+                "G0 X8"
+            ]
+        );
+        // an internal thread (I above 0) cuts away from the axis, and the cycle ends at the end of the drive line
+        let i = run(
+            "G18\nM3 S100\nG0 X10 Z2\nG76 P1 Z-5 I1 J0.5 K1 R1 H0",
+            CycleDialect::LinuxCnc,
+            Shift::None,
+        );
+        let at: Vec<&String> = i
+            .lines
+            .iter()
+            .filter(|l| l.starts_with("G0 X") && !l.starts_with("G0 X10"))
+            .collect();
+        assert_eq!(at, ["G0 X11.5", "G0 X12"]);
+        assert_eq!(
+            i.lines
+                .iter()
+                .filter(|l| l.starts_with("G1 Z-5 F100"))
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -996,7 +1132,6 @@ mod tests {
         for bad in [
             text.replace("G18", "G17"),
             text.replace("M3 S100", "M5"),
-            text.replace(" H1", " L1"),
             text.replace(" J0.5", ""),
         ] {
             let e = run(&bad, CycleDialect::LinuxCnc, Shift::None);
@@ -1198,7 +1333,7 @@ mod tests {
         let g18 = exp("G18\nG81 X1 Y1 Z-1 R2 F10\nG80");
         assert_eq!(msgs(&g18), vec![Msg::CycleUnsupported]);
         let g87 = exp("G87 X1 Y1 Z-1 R2 F10\nG80");
-        assert_eq!(msgs(&g87), vec![Msg::CycleUnsupported]);
+        assert_eq!(msgs(&g87), vec![Msg::CycleUndefined]);
         assert_eq!(g87.holes, 0);
     }
 

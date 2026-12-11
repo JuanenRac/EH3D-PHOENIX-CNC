@@ -1140,7 +1140,7 @@ fn a_cycle_that_lacks_what_it_needs_is_kept_as_written_and_said_once() {
     let low_r = expand(&lines("G81 X1 Z1 R0.5\nG80"));
     assert_eq!(low_r.findings[0].msg, Msg::CycleRBelowZ);
     let unsupported = expand(&lines("G87 X1 Y1 Z-1 R1\nG80"));
-    assert_eq!(unsupported.findings[0].msg, Msg::CycleUnsupported);
+    assert_eq!(unsupported.findings[0].msg, Msg::CycleUndefined);
     let relative = expand(&lines("G91 G99\nG81 X1 Y1 Z-1 R1\nG80"));
     assert_eq!(relative.findings[0].msg, Msg::CycleRelative);
     assert_eq!(relative.findings[0].line, Some(1));

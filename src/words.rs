@@ -365,6 +365,9 @@ pub enum Msg {
     CycleUnsupported,
     CycleDialect,
     CycleWords,
+    CycleUndefined,
+    CycleThreadValue,
+    CycleThreadTaper,
     CycleOpen,
     CycleHoles,
     ParamUnset,
@@ -526,7 +529,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 508] = [
+pub const ALL: [Msg; 511] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -879,6 +882,9 @@ pub const ALL: [Msg; 508] = [
     Msg::CycleUnsupported,
     Msg::CycleDialect,
     Msg::CycleWords,
+    Msg::CycleUndefined,
+    Msg::CycleThreadValue,
+    Msg::CycleThreadTaper,
     Msg::CycleOpen,
     Msg::CycleHoles,
     Msg::ParamUnset,
@@ -4560,6 +4566,36 @@ fn table(m: Msg) -> [&'static str; 8] {
             "第 {0} 行：{1} 缺少所选方言需要的内容（字、平面、主轴运转、G98 或 cycle_shift），或其形式不展开，其移动不在路径中",
             "Linha {0}: falta a {1} algo que o dialeto escolhido exige (uma palavra, o plano, a árvore em rotação, G98 ou cycle_shift) ou tem uma forma que não é calculada, por isso os seus movimentos não estão no caminho",
         ],
+        Msg::CycleUndefined => [
+            "Line {0}: LinuxCNC accepts {1} but documents its behaviour as undefined, so it is left as written, its moves are not in the path and the program is not sent",
+            "Línea {0}: LinuxCNC acepta {1} pero documenta su comportamiento como indefinido, así que se deja como está escrito, sus movimientos no están en el camino y el programa no se envía",
+            "Zeile {0}: LinuxCNC akzeptiert {1}, dokumentiert sein Verhalten aber als undefiniert; es bleibt daher wie geschrieben, seine Bewegungen fehlen in der Bahn und das Programm wird nicht gesendet",
+            "Ligne {0} : LinuxCNC accepte {1} mais documente son comportement comme indéfini, il reste donc tel qu'écrit, ses mouvements ne sont pas dans la trajectoire et le programme n'est pas envoyé",
+            "Riga {0}: LinuxCNC accetta {1} ma ne documenta il comportamento come indefinito, quindi resta com'è scritto, i suoi movimenti non sono nel percorso e il programma non viene inviato",
+            "{0} 行目：LinuxCNC は {1} を受け付けますが、その動作は未定義と記載されています。そのまま残し、移動は経路に含まれず、プログラムは送信されません",
+            "第 {0} 行：LinuxCNC 接受 {1}，但文档称其行为未定义，因此保持原样，其移动不在路径中，程序也不会发送",
+            "Linha {0}: o LinuxCNC aceita {1} mas documenta o seu comportamento como indefinido, por isso fica como está escrito, os seus movimentos não estão no caminho e o programa não é enviado",
+        ],
+        Msg::CycleThreadValue => [
+            "Line {0}: {1} has a value that its documentation does not allow (P, J, K or H not positive, R below 1, L not 0 to 3, or E past half the drive line), so its passes are not in the path",
+            "Línea {0}: {1} tiene un valor que su documentación no permite (P, J, K o H no positivos, R menor que 1, L fuera de 0 a 3, o E más allá de la mitad de la línea de avance), así que sus pasadas no están en el camino",
+            "Zeile {0}: {1} hat einen Wert, den die Dokumentation nicht erlaubt (P, J, K oder H nicht positiv, R unter 1, L nicht 0 bis 3 oder E über der halben Vorschublinie); seine Durchgänge fehlen daher in der Bahn",
+            "Ligne {0} : {1} a une valeur que sa documentation n'autorise pas (P, J, K ou H non positifs, R inférieur à 1, L hors de 0 à 3, ou E au-delà de la moitié de la ligne d'entraînement), ses passes ne sont donc pas dans la trajectoire",
+            "Riga {0}: {1} ha un valore che la sua documentazione non consente (P, J, K o H non positivi, R sotto 1, L fuori da 0-3, o E oltre metà della linea di trascinamento), quindi le sue passate non sono nel percorso",
+            "{0} 行目：{1} にドキュメントで許可されていない値があります（P、J、K、H が正でない、R が 1 未満、L が 0〜3 以外、E が駆動線の半分を超える）。そのパスは経路に含まれません",
+            "第 {0} 行：{1} 的值不符合其文档（P、J、K 或 H 不为正，R 小于 1，L 不在 0 到 3 之间，或 E 超过驱动线的一半），因此其切削道次不在路径中",
+            "Linha {0}: {1} tem um valor que a sua documentação não permite (P, J, K ou H não positivos, R abaixo de 1, L fora de 0 a 3, ou E além de metade da linha de avanço), por isso as suas passagens não estão no caminho",
+        ],
+        Msg::CycleThreadTaper => [
+            "Line {0}: the entry or exit taper (L and E) of {1} is not worked out, so its passes are not in the path",
+            "Línea {0}: la entrada o salida cónica (L y E) de {1} no se calcula, así que sus pasadas no están en el camino",
+            "Zeile {0}: der Ein- oder Auslaufkonus (L und E) von {1} wird nicht berechnet, seine Durchgänge fehlen daher in der Bahn",
+            "Ligne {0} : l'entrée ou la sortie conique (L et E) de {1} n'est pas calculée, ses passes ne sont donc pas dans la trajectoire",
+            "Riga {0}: l'ingresso o l'uscita conica (L ed E) di {1} non viene calcolata, quindi le sue passate non sono nel percorso",
+            "{0} 行目：{1} の入口または出口のテーパ（L と E）は展開されないため、そのパスは経路に含まれません",
+            "第 {0} 行：不展开 {1} 的进刀或退刀锥度（L 和 E），因此其切削道次不在路径中",
+            "Linha {0}: a entrada ou saída cónica (L e E) de {1} não é calculada, por isso as suas passagens não estão no caminho",
+        ],
         Msg::CycleOpen => [
             "Line {0}: {1} is never cancelled with G80, so a later line with X or Y may repeat it",
             "Línea {0}: {1} no se cancela nunca con G80, así que una línea posterior con X o Y puede repetirlo",
@@ -6183,7 +6219,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 508);
+        assert_eq!(seen.len(), 511);
     }
 
     #[test]

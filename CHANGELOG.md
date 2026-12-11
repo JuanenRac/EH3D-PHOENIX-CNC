@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`G76`, `G87` and `G88` follow the meaning of LinuxCNC unless the motion file says another (`cycle_dialect = linuxcnc` is now the default; `none` keeps the old way of leaving them as written):** from its public G-code documentation only. `G76` (threading) says each documented error with its own message in the eight languages: another plane than ZX, other axis words or a missing word (the earlier message), a negative or zero `P`, `J`, `K` or `H`, `R` below 1, `L` outside 0 to 3 or `E` past half the drive line (new message), and the entry and exit taper `L1` to `L3` is said as not worked out (new message) instead of being mixed with the others. `G87` and `G88`, which LinuxCNC accepts with an undefined behaviour, are left as written and said once with a message of their own, and the program is still never sent to a machine or to the server with any of the three. 3 new messages and 3 new tests, the tests and the example of the motion file brought to the new default. **Not built yet:** this change was written without compiling or running the tests, so the build and the 1464 tests (and the count in the README) have still to be checked.
+
 ## [0.3.0] - A ribbon window in four views, amethyst colours and a safer, bounded program reader
 
 - **Built with EH3D-CORE-LIBS 0.1.7:** the lock file names the version of the readers, the geometry and the CAM of the boards that the program is built with; 1464 tests pass with the window, the ribbon among them.
