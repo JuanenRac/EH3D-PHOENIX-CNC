@@ -17,6 +17,16 @@ use crate::viewer::ColorBy;
 pub struct Options {
     pub lang: Option<Lang>,
     pub theme: Option<ThemeId>,
+    /// `--theme phoenix`: the colours of the program itself.
+    pub phoenix_colours: bool,
+    /// The view of the ribbon the window starts in (`--ribbon NAME`, one of [`RIBBON_VIEWS`]).
+    pub ribbon: Option<String>,
+    /// What is held open at the start (`--show NAME`, one of [`SHOWS`]): for the pictures.
+    pub show: Option<String>,
+    /// A panel to bring to the front at the start (`--panel NAME`).
+    pub panel: Option<String>,
+    /// The size of the window in a picture (`--size WIDTHxHEIGHT`).
+    pub size: Option<(f32, f32)>,
     /// The G-code file to open (the first one given without an option).
     pub file: Option<PathBuf>,
     /// More files given after the first: with it they make a queue of programs that run one after the other.
@@ -166,6 +176,30 @@ pub const WINDOWS: [&str; 22] = [
     "machine",
 ];
 
+/// The views of the ribbon, as `--ribbon` names them.
+pub const RIBBON_VIEWS: [&str; 4] = ["prepare", "review", "run", "machine"];
+
+/// What `--show` holds open for a picture: the list of what is not there yet, or one of the lists of the ribbon.
+pub const SHOWS: [&str; 7] = [
+    "notyet", "examples", "project", "angles", "store", "language", "colours",
+];
+
+/// The sides a picture may have, in pixels.
+const SIZE_RANGE: std::ops::RangeInclusive<f32> = 480.0..=7680.0;
+
+/// Reads `WIDTHxHEIGHT`.
+fn parse_size(text: &str) -> Option<(f32, f32)> {
+    let (w, h) = text.split_once(['x', 'X'])?;
+    let side = |s: &str| {
+        s.trim()
+            .parse::<u32>()
+            .ok()
+            .map(|n| n as f32)
+            .filter(|n| SIZE_RANGE.contains(n))
+    };
+    Some((side(w)?, side(h)?))
+}
+
 /// The text of `--help`: every option the command line reads.
 pub fn help_text() -> String {
     format!(
@@ -207,7 +241,11 @@ pub fn help_text() -> String {
          \x20 --post NAME        pass the program (or the one --import makes) through the post-processor NAME (a file beside the settings, or its path), and leave\n\
          \x20 --out FILE         write what the tool prints to FILE and never over a file that is there (exit code 2 if it is)\n\
          \x20 --lang CODE        the language (en, es, de, fr, it, ja, zh, pt and the others of the window)\n\
-         \x20 --theme NAME       the colours\n\
+         \x20 --theme NAME       the colours (phoenix, the ones of the program, or a theme of the suite)\n\
+         \x20 --ribbon VIEW      the view of the ribbon at the start (prepare, review, run or machine)\n\
+         \x20 --panel NAME       bring a panel to the front at the start (viewer, jog, position, job, files, console and the others)\n\
+         \x20 --show NAME        hold a list open at the start (notyet, examples, project, angles, store, language or colours)\n\
+         \x20 --size WxH         the size of the window of a picture (from 480 to 7680 pixels a side)\n\
          \x20 --view VIEW        how the path is seen at the start (plan, 3d, top, front, side or iso)\n\
          \x20 --color MODE       how the path is coloured at the start ({})\n\
          \x20 --select LINE      select the move of that line of the program (from 1) at the start\n\
@@ -247,9 +285,47 @@ impl Options {
                 }
                 "--theme" => {
                     let v = value("--theme")?;
-                    o.theme = Some(ThemeId::from_key(&v).ok_or(format!("unknown theme '{v}'"))?);
+                    o.phoenix_colours = v.eq_ignore_ascii_case(crate::settings::PHOENIX_THEME);
+                    o.theme = Some(if o.phoenix_colours {
+                        ThemeId::Forge
+                    } else {
+                        ThemeId::from_key(&v).ok_or(format!("unknown theme '{v}'"))?
+                    });
                 }
                 "--shot" => o.shot = Some(PathBuf::from(value("--shot")?)),
+                "--ribbon" => {
+                    let v = value("--ribbon")?.to_ascii_lowercase();
+                    if !RIBBON_VIEWS.contains(&v.as_str()) {
+                        return Err(format!(
+                            "unknown view of the ribbon '{v}' ({})",
+                            RIBBON_VIEWS.join(", ")
+                        ));
+                    }
+                    o.ribbon = Some(v);
+                }
+                "--show" => {
+                    let v = value("--show")?;
+                    if !SHOWS.contains(&v.as_str()) {
+                        return Err(format!("--show is one of {}, not '{v}'", SHOWS.join(", ")));
+                    }
+                    o.show = Some(v);
+                }
+                "--panel" => {
+                    let v = value("--panel")?;
+                    if !crate::panels::id::ALL.contains(&v.as_str()) {
+                        return Err(format!(
+                            "unknown panel '{v}' ({})",
+                            crate::panels::id::ALL.join(", ")
+                        ));
+                    }
+                    o.panel = Some(v);
+                }
+                "--size" => {
+                    let v = value("--size")?;
+                    o.size = Some(parse_size(&v).ok_or(format!(
+                        "--size needs WIDTHxHEIGHT from 480 to 7680, not '{v}'"
+                    ))?);
+                }
                 "--wait" => {
                     let v = value("--wait")?;
                     o.wait = v
@@ -547,6 +623,33 @@ mod tests {
         assert_eq!(parse("--view iso").unwrap().view_preset, Some(Preset::Iso));
         assert_eq!(parse("--view 3d").unwrap().view_preset, None);
         assert!(help_text().contains("front"));
+    }
+
+    #[test]
+    fn the_options_of_the_pictures_of_the_ribbon_are_read() {
+        let o = parse("--theme phoenix --ribbon Machine --show notyet --panel jog --size 1000x600")
+            .unwrap();
+        assert!(o.phoenix_colours);
+        assert_eq!(o.theme, Some(ThemeId::Forge));
+        assert_eq!(o.ribbon.as_deref(), Some("machine"));
+        assert_eq!(o.show.as_deref(), Some("notyet"));
+        assert_eq!(o.panel.as_deref(), Some("jog"));
+        assert_eq!(o.size, Some((1000.0, 600.0)));
+        assert!(!parse("--theme forge").unwrap().phoenix_colours);
+        for bad in [
+            "--ribbon tools",
+            "--show everything",
+            "--panel nothing",
+            "--size 10x10",
+            "--size 1000",
+            "--ribbon",
+            "--size",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        for option in ["--ribbon", "--show", "--panel", "--size"] {
+            assert!(help_text().contains(option), "{option}");
+        }
     }
 
     #[test]

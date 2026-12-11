@@ -1386,16 +1386,55 @@
           }
         },
         {
-          "name": "gui/icons.rs",
+          "name": "gui/glyphs.rs",
           "desc": {
-            "en": "the pictures of the buttons, drawn with lines, and the toolbar button",
-            "es": "los dibujos de los botones, trazados con líneas, y el botón de la barra de herramientas",
-            "de": "die Bilder der Schaltflächen, mit Linien gezeichnet, und die Schaltfläche der Werkzeugleiste",
-            "fr": "les dessins des boutons, tracés avec des lignes, et le bouton de la barre d'outils",
-            "it": "i disegni dei pulsanti, tracciati con linee, e il pulsante della barra degli strumenti",
-            "ja": "線で描いたボタンの絵と、ツールバーのボタン",
-            "zh": "用线条绘制的按钮图标和工具栏按钮",
-            "pt": "os desenhos dos botões, traçados com linhas, e o botão da barra de ferramentas"
+            "en": "the drawings of the buttons, made for this program",
+            "es": "los dibujos de los botones, hechos para este programa",
+            "de": "die Zeichnungen der Schaltflächen, eigens für dieses Programm",
+            "fr": "les dessins des boutons, faits pour ce programme",
+            "it": "i disegni dei pulsanti, fatti per questo programma",
+            "ja": "このプログラム用に作ったボタンの絵",
+            "zh": "为本程序绘制的按钮图案",
+            "pt": "os desenhos dos botões, feitos para este programa"
+          }
+        },
+        {
+          "name": "gui/ribbon.rs",
+          "desc": {
+            "en": "the ribbon without the window: four views and only the buttons that work now",
+            "es": "la cinta sin la ventana: cuatro vistas y solo los botones que sirven ahora",
+            "de": "das Menüband ohne Fenster: vier Ansichten, nur nutzbare Schaltflächen",
+            "fr": "le ruban sans la fenêtre : quatre vues et seuls les boutons utiles",
+            "it": "la barra multifunzione senza finestra: quattro viste, solo i pulsanti utili",
+            "ja": "ウィンドウなしのリボン：4つの表示と今使えるボタンだけ",
+            "zh": "不含窗口的功能区：四个视图，只显示当前可用按钮",
+            "pt": "a faixa sem a janela: quatro vistas e só os botões que servem agora"
+          }
+        },
+        {
+          "name": "gui/ribbonui.rs",
+          "desc": {
+            "en": "the drawing of the ribbon: buttons that answer the pointer",
+            "es": "el dibujo de la cinta: botones que responden al puntero",
+            "de": "die Darstellung des Menübands: Schaltflächen reagieren auf den Zeiger",
+            "fr": "le dessin du ruban : des boutons qui répondent au pointeur",
+            "it": "il disegno della barra: pulsanti che reagiscono al puntatore",
+            "ja": "リボンの描画：ポインターに反応するボタン",
+            "zh": "功能区的绘制：会响应指针的按钮",
+            "pt": "o desenho da faixa: botões que respondem ao ponteiro"
+          }
+        },
+        {
+          "name": "gui/ribbonwin.rs",
+          "desc": {
+            "en": "the ribbon in the window: emergency stop, state line, what is not there yet",
+            "es": "la cinta en la ventana: paro, línea de estado y lo que aún no existe",
+            "de": "das Menüband im Fenster: Not-Aus, Statuszeile, noch Fehlendes",
+            "fr": "le ruban dans la fenêtre : arrêt d'urgence, état, ce qui manque encore",
+            "it": "la barra nella finestra: arresto d'emergenza, stato, ciò che manca",
+            "ja": "ウィンドウ内のリボン：非常停止、状態行、未対応の一覧",
+            "zh": "窗口中的功能区：急停、状态行、尚未提供的功能",
+            "pt": "a faixa na janela: paragem de emergência, estado, o que ainda falta"
           }
         }
       ]

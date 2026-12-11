@@ -24,6 +24,9 @@ pub const RECENT_MAX: usize = 8;
 /// The most lines of the limits of the attachments that are kept.
 const PANEL_LINES_MAX: usize = 32;
 
+/// The word of the settings file and of `--theme` for the colours of the program itself.
+pub const PHOENIX_THEME: &str = "phoenix";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub lang: Lang,
@@ -91,6 +94,8 @@ pub struct Settings {
     /// The keys of the keyboard that open, save, start, pause and stop (off: only the mouse).
     pub shortcuts: bool,
     pub show_toolbar: bool,
+    /// The amethyst colours of the program (`theme = phoenix`): what a new settings file has. Choosing a theme of the suite turns it off.
+    pub phoenix_colours: bool,
     /// The file chosen in the Open window is drawn beside the list.
     pub open_preview: bool,
     /// The centre of the window shows the path in 3D instead of from above.
@@ -178,6 +183,7 @@ impl Default for Settings {
             summary_margin_mm: 0.5,
             shortcuts: true,
             show_toolbar: true,
+            phoenix_colours: true,
             open_preview: true,
             view_3d: false,
             read_controller_travel: true,
@@ -240,7 +246,15 @@ impl Settings {
                     s.material = crate::profiles::clean_name(v).unwrap_or_default();
                     s.tuning.material = s.material.clone();
                 }
-                "theme" => s.theme = ThemeId::from_key(v).unwrap_or(s.theme),
+                "theme" => {
+                    if v.eq_ignore_ascii_case(PHOENIX_THEME) {
+                        s.theme = ThemeId::Forge;
+                        s.phoenix_colours = true;
+                    } else if let Some(id) = ThemeId::from_key(v) {
+                        s.theme = id;
+                        s.phoenix_colours = false;
+                    }
+                }
                 "units" => {
                     s.inches = v.eq_ignore_ascii_case("in") || v.eq_ignore_ascii_case("inch")
                 }
@@ -494,7 +508,11 @@ impl Settings {
         let mut out = format!(
             "lang = {}\ntheme = {}\nunits = {}\nstep = {}\nfeed = {}\nspindle = {}\nshow_buttons = {}\nshow_program = {}\nshow_log = {}\nshow_rapids = {}\ntravel_x = {},{}\ntravel_y = {},{}\ntravel_z = {},{}\nlast_dir = {}\nrecent = {}\nserver_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_restore_outputs = {}\nserver_jog_max_mm = {}\nserver_jog_max_feed = {}\nserver_jog_confirm_mm = {}\nresume_safe_z = {}\nresume_spindle_wait = {}\nconfirm_start = {}\nreject_out_of_travel = {}\nprogram_system_commands = {}\nrapid = {}\nsummary_tiny = {}\nsummary_far = {}\nsummary_margin = {}\nshortcuts = {}\nshow_toolbar = {}\nopen_preview = {}\nview_3d = {}\nread_controller_travel = {}\nbusy_wait = {}\nresume_plunge_feed = {}\nresume_backoff = {}\ngrbl_spindle_stop_on_pause = {}\n",
             self.lang.code(),
-            self.theme.key(),
+            if self.phoenix_colours && self.theme == ThemeId::Forge {
+                PHOENIX_THEME
+            } else {
+                self.theme.key()
+            },
             if self.inches { "in" } else { "mm" },
             self.step_mm,
             self.feed_mm_min,
@@ -882,6 +900,23 @@ mod tests {
     }
 
     #[test]
+    fn the_colours_of_the_program_are_a_theme_of_their_own_in_the_file() {
+        // a new file has them, and says so
+        let new = Settings::default();
+        assert!(new.phoenix_colours);
+        assert!(new.to_text().contains("theme = phoenix"));
+        // a file that names a theme of the suite keeps it, also the one the window had before
+        for key in ["forge", "midnight", "paper"] {
+            let s = Settings::parse(&format!("theme = {key}\n"));
+            assert!(!s.phoenix_colours, "{key}");
+            assert!(s.to_text().contains(&format!("theme = {key}")), "{key}");
+        }
+        assert!(Settings::parse("theme = Phoenix\n").phoenix_colours);
+        // a word that is no theme changes nothing
+        assert_eq!(Settings::parse("theme = nothing\n"), new);
+    }
+
+    #[test]
     fn the_settings_are_written_and_read_back() {
         let mut s = Settings {
             lang: Lang::Ja,
@@ -924,6 +959,7 @@ mod tests {
             summary_margin_mm: 1.0,
             shortcuts: false,
             show_toolbar: false,
+            phoenix_colours: false,
             open_preview: false,
             view_3d: true,
             read_controller_travel: false,

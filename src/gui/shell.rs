@@ -29,6 +29,8 @@ pub(super) struct Shell {
     watch: LayoutWatch,
     /// How many frames were drawn, so the arrangement is looked at a few times a second and not at every frame.
     ticks: u32,
+    /// The arrangement of the panels the last frame showed: when the Window menu changes it, the ribbon follows.
+    last_workspace: String,
 }
 
 impl Shell {
@@ -70,8 +72,16 @@ impl Shell {
         // the accents of the window take the colour of the program; its window about is its own
         dock.set_program(Phoenix::Cnc);
         let watch = LayoutWatch::new(&dock.core().config_pairs());
+        let last_workspace = dock.core().workspaces().current_name().to_string();
+        {
+            let mut a = app.borrow_mut();
+            if !a.ribbon.switched {
+                a.ribbon.view = ribbon::View::of_workspace(&last_workspace);
+            }
+        }
         Shell {
             app,
+            last_workspace,
             dock,
             bar: panels::menu_bar(),
             watch,
@@ -101,15 +111,21 @@ impl Shell {
         });
         {
             let mut app = self.app.borrow_mut();
-            app.toolbar(ui);
-            app.top(ui);
+            app.ribbon_bar(ui);
             app.suite_bar(ui);
+            app.status_bar(ui);
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| self.dock.show(ui));
         self.after(chosen, &ctx);
-        self.app.borrow_mut().end_frame(&ctx);
+        {
+            let mut app = self.app.borrow_mut();
+            app.not_yet_window(&ctx);
+            app.end_frame(&ctx);
+            // last, so that nothing covers it
+            app.stop_button(&ctx);
+        }
         // the arrangement is kept in the settings file when it changed
         self.ticks = self.ticks.wrapping_add(1);
         if self.ticks.is_multiple_of(panels::LAYOUT_CHECK_EVERY) {
@@ -134,6 +150,34 @@ impl Shell {
         for path in std::mem::take(&mut app.recent_added) {
             self.dock.core_mut().recent_mut().push(&path);
         }
+        let now = self.dock.core().workspaces().current_name();
+        if now != self.last_workspace {
+            self.last_workspace = now.to_string();
+            if !app.ribbon.switched {
+                app.ribbon.view = ribbon::View::of_workspace(&self.last_workspace);
+            }
+        }
+        app.ribbon.switched = false;
+    }
+
+    /// The program of the window.
+    #[cfg(test)]
+    pub(super) fn app(&self) -> &Rc<RefCell<App>> {
+        &self.app
+    }
+
+    /// The name of the arrangement of the panels on show.
+    #[cfg(test)]
+    pub(super) fn workspace(&self) -> String {
+        self.dock.core().workspaces().current_name().to_string()
+    }
+
+    /// Changes the arrangement of the panels, as the Window menu does.
+    #[cfg(test)]
+    pub(super) fn switch_workspace(&mut self, name: &str) {
+        let _ = self
+            .dock
+            .apply(DockAction::SwitchWorkspace(name.to_string()));
     }
 }
 
@@ -203,7 +247,7 @@ impl App {
     }
 
     /// Asks the frame to show a panel (it comes back to its place, or to a group of tabs, and takes the focus).
-    fn show_panel(&mut self, id: &str) {
+    pub(super) fn show_panel(&mut self, id: &str) {
         self.pending_dock
             .push(DockAction::ShowPanel(id.to_string()));
     }

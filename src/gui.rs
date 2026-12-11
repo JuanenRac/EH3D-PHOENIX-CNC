@@ -17,7 +17,7 @@ use eframe::egui::{
 };
 use eh3d_attachpanel::{AttachPanel, Program};
 use eh3d_controller::sim::SimController;
-use eh3d_controller::{Family, State};
+use eh3d_controller::State;
 use eh3d_view::texts::{tr, Lang, Text};
 use eh3d_view::theme::{Rgb, Theme, ThemeId};
 
@@ -34,7 +34,7 @@ mod dialogs;
 mod dockpanels;
 mod editwin;
 mod files;
-mod icons;
+mod glyphs;
 mod keepout;
 mod keys;
 mod lines;
@@ -46,6 +46,9 @@ mod prefs;
 mod probe;
 mod queue;
 mod remote;
+mod ribbon;
+mod ribbonui;
+mod ribbonwin;
 mod shell;
 mod sim;
 mod suite;
@@ -62,7 +65,7 @@ const COMPACT_STATE_BELOW: f32 = 440.0;
 /// The size of a button of the jog pad with all the room it wants.
 const PAD_BUTTON: Vec2 = Vec2::new(52.0, 38.0);
 use crate::view::{Orbit, Plan2d};
-use dialogs::{lang_name, Win};
+use dialogs::Win;
 use files::Purpose;
 
 fn col(c: Rgb) -> Color32 {
@@ -76,6 +79,44 @@ fn alpha(c: Color32, a: u8) -> Color32 {
 /// The colours of egui made from the theme.
 fn apply_visuals(ctx: &egui::Context, t: &Theme) {
     ctx.set_visuals(visuals_of(t));
+}
+
+/// The colours of PHOENIX-CNC: amethyst on a deep violet grey. They are the colours of a window that was not given another theme.
+fn phoenix_theme() -> Theme {
+    let c = |r, g, b| Rgb(r, g, b);
+    Theme {
+        background: (c(0x12, 0x0f, 0x18), c(0x1b, 0x16, 0x25)),
+        panel: c(0x1a, 0x15, 0x23),
+        panel_raised: c(0x27, 0x1f, 0x35),
+        line: c(0xb4, 0x6b, 0xff),
+        text: c(0xf2, 0xed, 0xfa),
+        dim: c(0xa7, 0x9b, 0xbd),
+        accent: c(0xb4, 0x6b, 0xff),
+        accent2: c(0xe2, 0xd8, 0xff),
+        ok: c(0x6c, 0xcc, 0x80),
+        warn: c(0xf0, 0xb8, 0x50),
+        danger: c(0xff, 0x5c, 0x6e),
+        table: c(0x15, 0x11, 0x1d),
+        grid: c(0x31, 0x28, 0x44),
+        board: c(0x2a, 0x1d, 0x44),
+        sizes: [
+            c(0xb4, 0x6b, 0xff),
+            c(0x6c, 0xcc, 0x80),
+            c(0x68, 0xb4, 0xfa),
+            c(0xf0, 0xb8, 0x50),
+        ],
+        glow: false,
+        ..Theme::forge()
+    }
+}
+
+/// The theme the settings ask for.
+fn theme_of(s: &Settings) -> Theme {
+    if s.phoenix_colours && s.theme == ThemeId::Forge {
+        phoenix_theme()
+    } else {
+        Theme::for_id(s.theme)
+    }
 }
 
 fn visuals_of(t: &Theme) -> egui::Visuals {
@@ -93,6 +134,8 @@ fn visuals_of(t: &Theme) -> egui::Visuals {
     );
     v.panel_fill = col(t.background.0);
     v.window_fill = panel;
+    v.widgets.noninteractive.bg_fill = panel;
+    v.hyperlink_color = accent;
     v.extreme_bg_color = raised;
     v.override_text_color = Some(text);
     v.selection.bg_fill = alpha(accent, 110);
@@ -180,12 +223,9 @@ enum PosTab {
     GCode,
 }
 
-/// The little pictures of the buttons and the rows.
+/// The little pictures of the rows of the speeds.
 #[derive(Clone, Copy)]
 enum Icon {
-    Cross,
-    ToZero,
-    Home,
     Gauge,
     Spindle,
 }
@@ -200,7 +240,8 @@ pub struct App {
     session: Session,
     lang: Lang,
     theme: Theme,
-    visuals_for: Option<ThemeId>,
+    visuals_for: Option<Theme>,
+    ribbon: ribbonwin::RibbonUi,
     pos_tab: PosTab,
     info_tab: u8,
     settings: Settings,
@@ -332,6 +373,7 @@ impl App {
         }
         if let Some(th) = o.theme {
             settings.theme = th;
+            settings.phoenix_colours = o.phoenix_colours;
         }
         // the values of a machine profile asked for on the command line; one that is not saved is said in the log
         let profile_missing = o
@@ -373,8 +415,9 @@ impl App {
         let mut app = App {
             session,
             lang: settings.lang,
-            theme: Theme::for_id(settings.theme),
+            theme: theme_of(&settings),
             visuals_for: None,
+            ribbon: ribbonwin::RibbonUi::default(),
             pos_tab: PosTab::Work,
             info_tab: 0,
             settings,
@@ -496,6 +539,7 @@ impl App {
         if let Some(w) = &o.window {
             app.open_window(w);
         }
+        app.ribbon_from(o);
         app
     }
 
@@ -647,273 +691,67 @@ impl App {
         }
     }
 
-    fn top(&mut self, ui: &mut egui::Ui) {
-        let accent = col(self.theme.accent);
-        egui::Panel::top("top").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading(RichText::new("EH3D").color(col(self.theme.text)));
-                ui.heading(RichText::new("PHOENIX-CNC").color(accent));
-                ui.separator();
-                ui.label(self.t(Text::McController));
-                egui::ComboBox::from_id_salt("controller")
-                    .selected_text(self.t(Text::McSimulator))
-                    .show_ui(ui, |ui| {
-                        let _ = ui.selectable_label(true, self.t(Text::McSimulator));
-                        for f in Family::ALL {
-                            if !f.is_driven() {
-                                continue;
-                            }
-                            ui.add_enabled(
-                                false,
-                                egui::Button::selectable(false, format!("{} (serial)", f.name())),
-                            );
-                        }
-                        for f in Family::ALL {
-                            if f.is_driven() {
-                                continue;
-                            }
-                            ui.add_enabled(
-                                false,
-                                egui::Button::selectable(
-                                    false,
-                                    format!("{} - {}", f.name(), self.t(Text::McNotDriven)),
-                                ),
-                            );
-                        }
-                    });
-                ui.separator();
-                let mut lang = self.lang;
-                egui::ComboBox::from_id_salt("lang")
-                    .selected_text(lang_name(lang))
-                    .show_ui(ui, |ui| {
-                        for l in Lang::ALL {
-                            ui.selectable_value(&mut lang, l, lang_name(l));
-                        }
-                    });
-                let mut id = self.theme.id;
-                egui::ComboBox::from_id_salt("theme")
-                    .selected_text(self.t(id.text()))
-                    .show_ui(ui, |ui| {
-                        for i in ThemeId::ALL {
-                            ui.selectable_value(&mut id, i, self.t(i.text()));
-                        }
-                    });
-                if lang != self.lang || id != self.theme.id {
-                    self.settings.lang = lang;
-                    self.settings.theme = id;
-                    self.apply_settings();
-                    self.save_settings();
+    /// The zeros, the stored positions and the home, one under the other (or side by side in a narrow panel), each with its drawing and its words.
+    fn zero_buttons(&mut self, ui: &mut egui::Ui) {
+        use glyphs::Glyph;
+        use ribbon::Tint;
+        for (glyph, tint, words, hint, cmd) in [
+            (
+                Glyph::ZeroAll,
+                Tint::Green,
+                ribbon::W_ZERO_XYZ,
+                Text::McZeroXyz,
+                0,
+            ),
+            (
+                Glyph::ZeroPlane,
+                Tint::Green,
+                ribbon::W_ZERO_XY,
+                Text::McZeroXy,
+                1,
+            ),
+            (
+                Glyph::ParkOne,
+                Tint::Violet,
+                ribbon::W_G28,
+                Text::McGoG28,
+                2,
+            ),
+            (
+                Glyph::ParkTwo,
+                Tint::Violet,
+                ribbon::W_G30,
+                Text::McGoG30,
+                3,
+            ),
+            (
+                Glyph::GoZeroPlane,
+                Tint::Blue,
+                ribbon::W_GO_XY,
+                Text::McGoZeroXy,
+                4,
+            ),
+            (
+                Glyph::GoZeroDepth,
+                Tint::Blue,
+                ribbon::W_GO_Z,
+                Text::McGoZeroZ,
+                5,
+            ),
+            (Glyph::Home, Tint::Amber, ribbon::W_HOME, Text::McHome, 6),
+        ] {
+            if ribbonui::panel_button_hint(ui, glyph, tint, words.get(self.lang), self.t(hint)) {
+                match cmd {
+                    0 => self.session.zero_axes(&[0, 1, 2]),
+                    1 => self.session.zero_axes(&[0, 1]),
+                    2 => self.session.go_g28(),
+                    3 => self.session.go_g30(),
+                    4 => self.session.go_zero_xy(),
+                    5 => self.session.go_zero_z(),
+                    _ => self.session.home(),
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let estop = egui::Button::new(
-                        RichText::new(self.t(Text::EmergencyStop).to_uppercase())
-                            .strong()
-                            .color(Color32::WHITE),
-                    )
-                    .fill(Color32::from_rgb(200, 30, 40))
-                    .min_size(Vec2::new(150.0, 34.0));
-                    if ui.add(estop).clicked() {
-                        self.emergency_stop();
-                    }
-                    let alarm = self.session.alarm();
-                    let color = if alarm {
-                        col(self.theme.danger)
-                    } else {
-                        col(self.theme.ok)
-                    };
-                    ui.label(
-                        RichText::new(format!("{}: {}", self.t(Text::McState), self.state_text()))
-                            .strong()
-                            .color(color),
-                    );
-                });
-            });
-        });
-    }
-
-    /// The toolbar: the pictures with their names for what is done most (open, save, edit, start, pause, stop, rewind, settings).
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        if !self.settings.show_toolbar {
-            return;
+            }
         }
-        let t = self.theme.clone();
-        egui::Panel::top("toolbar").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                use icons::{tool_button, Glyph};
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Open,
-                    self.t(Text::OpenFile),
-                    self.t(Text::McOpenGcode),
-                    true,
-                ) {
-                    self.open_window("open");
-                }
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Save,
-                    self.t(Text::Save),
-                    self.t(Text::McSaveGcode),
-                    true,
-                ) {
-                    self.open_window("save");
-                }
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Edit,
-                    self.t(Text::McEditProgram),
-                    self.t(Text::McEditProgram),
-                    true,
-                ) {
-                    self.open_window("edit");
-                }
-                ui.separator();
-                let can = self.can_start() && !self.session.program.is_empty();
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Play,
-                    self.t(Text::Start),
-                    self.t(Text::Start),
-                    can,
-                ) {
-                    self.request_start();
-                }
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Pause,
-                    self.t(Text::Pause),
-                    self.t(Text::Pause),
-                    self.can_pause(),
-                ) {
-                    self.program_pause();
-                }
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Stop,
-                    self.t(Text::Stop),
-                    self.t(Text::Stop),
-                    self.can_stop(),
-                ) {
-                    self.program_stop();
-                }
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Rewind,
-                    self.t(Text::McRewind),
-                    self.t(Text::McRewind),
-                    true,
-                ) {
-                    self.rewind_program();
-                }
-                ui.separator();
-                if tool_button(
-                    ui,
-                    &t,
-                    Glyph::Settings,
-                    self.t(Text::SettingsTitle),
-                    self.t(Text::SettingsTitle),
-                    true,
-                ) {
-                    self.open_window("settings");
-                }
-            });
-        });
-    }
-
-    /// One square button of the column: an icon drawn with lines, a short caption under it and the explanation when the pointer rests on it.
-    fn icon_button(&self, ui: &mut egui::Ui, icon: Icon, caption: &str, tip: &str) -> bool {
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(56.0, 52.0), egui::Sense::click());
-        let t = &self.theme;
-        let p = ui.painter_at(rect);
-        let hot = resp.hovered();
-        p.rect_filled(
-            rect,
-            6.0,
-            if resp.is_pointer_button_down_on() {
-                alpha(col(t.accent), 110)
-            } else if hot {
-                alpha(col(t.accent), 50)
-            } else {
-                col(t.panel_raised)
-            },
-        );
-        p.rect_stroke(
-            rect,
-            6.0,
-            Stroke::new(1.0, alpha(col(t.accent), if hot { 200 } else { 90 })),
-            StrokeKind::Inside,
-        );
-        let c = rect.center() - Vec2::new(0.0, 8.0);
-        let line = Stroke::new(1.8, col(t.text));
-        match icon {
-            Icon::Cross => {
-                p.circle_stroke(c, 9.0, line);
-                p.line_segment([c - Vec2::new(14.0, 0.0), c + Vec2::new(14.0, 0.0)], line);
-                p.line_segment([c - Vec2::new(0.0, 14.0), c + Vec2::new(0.0, 14.0)], line);
-            }
-            Icon::ToZero => {
-                p.line_segment([c - Vec2::new(14.0, 0.0), c + Vec2::new(8.0, 0.0)], line);
-                p.line_segment([c + Vec2::new(8.0, 0.0), c + Vec2::new(2.0, -6.0)], line);
-                p.line_segment([c + Vec2::new(8.0, 0.0), c + Vec2::new(2.0, 6.0)], line);
-                p.line_segment([c + Vec2::new(13.0, -9.0), c + Vec2::new(13.0, 9.0)], line);
-            }
-            Icon::Home => {
-                let top = c - Vec2::new(0.0, 12.0);
-                p.line_segment([top, c + Vec2::new(-13.0, -1.0)], line);
-                p.line_segment([top, c + Vec2::new(13.0, -1.0)], line);
-                p.rect_stroke(
-                    Rect::from_min_max(c + Vec2::new(-9.0, -1.0), c + Vec2::new(9.0, 11.0)),
-                    0.0,
-                    line,
-                    StrokeKind::Inside,
-                );
-            }
-            Icon::Gauge | Icon::Spindle => {}
-        }
-        p.text(
-            rect.center_bottom() - Vec2::new(0.0, 3.0),
-            Align2::CENTER_BOTTOM,
-            caption,
-            egui::FontId::proportional(11.0),
-            col(t.dim),
-        );
-        resp.on_hover_text(tip).clicked()
-    }
-
-    fn icon_column(&mut self, ui: &mut egui::Ui) {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            if self.icon_button(ui, Icon::Cross, "XYZ", self.t(Text::McZeroXyz)) {
-                self.session.zero_axes(&[0, 1, 2]);
-            }
-            if self.icon_button(ui, Icon::Cross, "XY", self.t(Text::McZeroXy)) {
-                self.session.zero_axes(&[0, 1]);
-            }
-            if self.icon_button(ui, Icon::Cross, "G28", self.t(Text::McGoG28)) {
-                self.session.go_g28();
-            }
-            if self.icon_button(ui, Icon::Cross, "G30", self.t(Text::McGoG30)) {
-                self.session.go_g30();
-            }
-            ui.separator();
-            if self.icon_button(ui, Icon::ToZero, "XY", self.t(Text::McGoZeroXy)) {
-                self.session.go_zero_xy();
-            }
-            if self.icon_button(ui, Icon::ToZero, "Z", self.t(Text::McGoZeroZ)) {
-                self.session.go_zero_z();
-            }
-            ui.separator();
-            if self.icon_button(ui, Icon::Home, "", self.t(Text::McHome)) {
-                self.session.home();
-            }
-        });
     }
 
     /// The position: the tabs and the four axes, big. The letter of an axis sets its zero.
@@ -924,7 +762,9 @@ impl App {
             self.t(Text::McOperator),
             self.t(Text::McGcodeTab),
         );
-        ui.horizontal(|ui| {
+        // a tab that does not fit goes to a further row, whole
+        ui.horizontal_wrapped(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.selectable_value(&mut self.pos_tab, PosTab::Work, work);
             ui.selectable_value(&mut self.pos_tab, PosTab::Machine, machine);
             ui.selectable_value(&mut self.pos_tab, PosTab::Operator, operator);
@@ -1060,7 +900,8 @@ impl App {
     /// The codes in force (G and M), or the inputs and the outputs.
     fn info_block(&mut self, ui: &mut egui::Ui, compact: bool) {
         let (gc, io) = (self.t(Text::McGcodeTab), self.t(Text::McIoTab));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.selectable_value(&mut self.info_tab, 0, gc);
             ui.selectable_value(&mut self.info_tab, 1, io);
         });
@@ -1122,6 +963,7 @@ impl App {
         ui.label(RichText::new(self.t(Text::McJog).to_uppercase()).color(col(self.theme.accent)));
         ui.label(self.t(Text::McStep));
         ui.horizontal_wrapped(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             for s in STEPS {
                 if ui
                     .selectable_label(self.session.step_mm == s, format!("{s}"))
@@ -1132,16 +974,25 @@ impl App {
             }
         });
         ui.horizontal_wrapped(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.label(self.t(Text::McJogSpeed));
             ui.add(
                 egui::DragValue::new(&mut self.session.feed_mm_min)
                     .range(1.0..=20000.0)
                     .speed(10.0),
             );
-            if ui.button(self.t(Text::McUnlock)).clicked() {
-                self.session.unlock();
-            }
         });
+        // the way out of an alarm is there only while there is one
+        if self.session.alarm()
+            && ribbonui::panel_button(
+                ui,
+                glyphs::Glyph::Unlock,
+                ribbon::Tint::Amber,
+                self.t(Text::McUnlock),
+            )
+        {
+            self.session.unlock();
+        }
         self.jog_pad(ui);
     }
 
@@ -1237,9 +1088,9 @@ impl App {
         if (zoom - ctx.zoom_factor()).abs() > 0.01 {
             ctx.set_zoom_factor(zoom);
         }
-        if self.visuals_for != Some(self.theme.id) {
+        if self.visuals_for.as_ref() != Some(&self.theme) {
             apply_visuals(&ctx, &self.theme);
-            self.visuals_for = Some(self.theme.id);
+            self.visuals_for = Some(self.theme.clone());
         }
         if self.start_at == Some(self.frame) && !self.start_refused() {
             self.session.start();
@@ -1336,15 +1187,20 @@ pub fn run(o: &Options) -> eframe::Result {
         }
     };
     let picture = o.shot.is_some();
-    let app = App::with_link(o, linked);
-    let size = if o.shot.is_some() {
-        Vec2::new(1400.0, 800.0)
-    } else {
-        Vec2::new(1300.0, 780.0)
+    let mut app = App::with_link(o, linked);
+    // the line at the bottom names the controller that is really driven
+    app.ribbon.controller = o
+        .real_link()
+        .map(|(_, port)| port.to_string())
+        .or_else(|| o.klipper.clone());
+    let size = match o.size {
+        Some((w, h)) => Vec2::new(w, h),
+        None if o.shot.is_some() => Vec2::new(1400.0, 800.0),
+        None => Vec2::new(1300.0, 780.0),
     };
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size(size)
-        .with_min_inner_size([1000.0, 600.0])
+        .with_min_inner_size([size.x.min(1000.0), size.y.min(600.0)])
         .with_maximized(o.shot.is_none())
         .with_title("EH3D-PHOENIX-CNC");
     if let Some(icon) = decode_icon() {
@@ -1395,6 +1251,7 @@ mod visuals_tests {
         let mut themes: Vec<Theme> = ThemeId::ALL.into_iter().map(Theme::for_id).collect();
         themes.push(Theme::from_system_values(true, None));
         themes.push(Theme::from_system_values(false, None));
+        themes.push(phoenix_theme());
         for t in themes {
             let v = visuals_of(&t);
             assert_eq!(v.strong_text_color(), col(t.text), "{:?}", t.id);

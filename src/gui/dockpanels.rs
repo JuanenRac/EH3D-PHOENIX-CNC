@@ -14,6 +14,9 @@ use crate::progcheck::Level;
 use crate::words::Msg;
 use crate::workflow::{self, Imported};
 
+/// The width from which the zeros stand beside the pad of the jog.
+const JOG_SIDE_BY_SIDE: f32 = 400.0;
+
 /// The words of the choice of the layer of a board, in the order of `ImportUi::layer`.
 const LAYER_WORDS: [Pt; 4] = [
     Pt::ImportLayerAuto,
@@ -144,22 +147,26 @@ impl App {
 
     // ------------------------------------------------------------------------------------------------------------ the hand control
 
-    /// The jog: the step and the speed, the buttons of the axes, and (when the settings show them) the column of zeros and stored positions.
+    /// The jog: the step and the speed, the buttons of the axes, and (when the settings show them) the zeros and stored positions: beside the pad when the panel is wide, under it
+    /// when it is not, so that no button is cut.
     pub(super) fn panel_jog(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::both()
+        egui::ScrollArea::vertical()
             .id_salt("jogscroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    if self.settings.show_buttons {
-                        ui.vertical(|ui| {
-                            ui.set_width(74.0);
-                            self.icon_column(ui);
-                        });
+                if !self.settings.show_buttons {
+                    self.jog_block(ui);
+                } else if ui.available_width() >= JOG_SIDE_BY_SIDE {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| self.zero_buttons(ui));
                         ui.separator();
-                    }
-                    ui.vertical(|ui| self.jog_block(ui));
-                });
+                        ui.vertical(|ui| self.jog_block(ui));
+                    });
+                } else {
+                    self.jog_block(ui);
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui| self.zero_buttons(ui));
+                }
             });
     }
 
@@ -172,19 +179,25 @@ impl App {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 self.heading(ui, self.t(Text::McProgram));
-                ui.horizontal(|ui| {
-                    let room = (ui.available_width() - 110.0).clamp(120.0, 900.0);
-                    clipmenu::text_box(
+                // the button goes under the box, and is there once a name was typed
+                let room = (ui.available_width() - 8.0).clamp(80.0, 900.0);
+                clipmenu::text_box(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.path)
+                        .desired_width(room)
+                        .hint_text("job.nc"),
+                );
+                if !self.path.is_empty()
+                    && ribbonui::panel_button(
                         ui,
-                        egui::TextEdit::singleline(&mut self.path)
-                            .desired_width(room)
-                            .hint_text("job.nc"),
-                    );
-                    if ui.button(self.t(Text::McOpenGcode)).clicked() && !self.path.is_empty() {
-                        let p = PathBuf::from(self.path.clone());
-                        self.open(&p);
-                    }
-                });
+                        glyphs::Glyph::OpenFile,
+                        ribbon::Tint::Amber,
+                        self.t(Text::McOpenGcode),
+                    )
+                {
+                    let p = PathBuf::from(self.path.clone());
+                    self.open(&p);
+                }
                 let recent: Vec<String> = self
                     .settings
                     .recent
@@ -211,32 +224,34 @@ impl App {
 
     /// The run (start, pause, stop, send to the server), where the program is, and its lines.
     pub(super) fn panel_job(&mut self, ui: &mut egui::Ui) {
-        // the buttons go to a further row when their words do not fit in the panel
+        // only what can be done now; a button goes to a further row, whole, when its words do not fit in the panel
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(self.can_start(), egui::Button::new(self.t(Text::Start)))
-                .clicked()
+            use glyphs::Glyph;
+            use ribbon::Tint;
+            let has_program = !self.session.program.is_empty();
+            if self.can_start()
+                && has_program
+                && ribbonui::panel_button(ui, Glyph::Play, Tint::Green, self.t(Text::Start))
             {
                 self.request_start();
             }
-            if ui
-                .add_enabled(self.can_pause(), egui::Button::new(self.t(Text::Pause)))
-                .clicked()
+            if self.can_pause()
+                && ribbonui::panel_button(ui, Glyph::Pause, Tint::Amber, self.t(Text::Pause))
             {
                 self.program_pause();
             }
-            if ui
-                .add_enabled(self.can_stop(), egui::Button::new(self.t(Text::Stop)))
-                .clicked()
+            if self.can_stop()
+                && ribbonui::panel_button(ui, Glyph::Stop, Tint::Red, self.t(Text::Stop))
             {
                 self.program_stop();
             }
-            if ui
-                .add_enabled(
-                    self.can_send_to_server(),
-                    egui::Button::new(self.t(Text::McSendServer)),
+            if self.can_send_to_server()
+                && ribbonui::panel_button(
+                    ui,
+                    Glyph::Upload,
+                    Tint::Violet,
+                    self.t(Text::McSendServer),
                 )
-                .clicked()
             {
                 self.request_send();
             }
@@ -322,7 +337,7 @@ impl App {
                 ui,
                 egui::TextEdit::singleline(&mut self.mdi)
                     .id(id)
-                    .desired_width((ui.available_width() - 90.0).clamp(120.0, 600.0))
+                    .desired_width((ui.available_width() - 130.0).clamp(60.0, 600.0))
                     .font(egui::TextStyle::Monospace)
                     .hint_text("G0 X10 Y10"),
             );
@@ -339,7 +354,13 @@ impl App {
                 self.mdi_options.clear();
             }
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button(self.t(Text::McSend)).clicked() || enter {
+            let send = ribbonui::panel_button(
+                ui,
+                glyphs::Glyph::SendLine,
+                ribbon::Tint::Accent,
+                self.t(Text::McSend),
+            );
+            if send || enter {
                 let line = std::mem::take(&mut self.mdi);
                 self.mdi_options.clear();
                 self.session.mdi(&line);
@@ -1188,14 +1209,44 @@ mod layout_tests {
 
     #[test]
     fn the_buttons_of_the_program_are_whole_in_a_narrow_panel_in_every_language() {
-        let mut a = App::isolated();
-        for lang in Lang::ALL {
-            a.lang = lang;
-            for width in [260.0, 300.0, 412.0] {
-                let size = Vec2::new(width, 700.0);
-                let texts = painted(size, |ui| a.panel_job(ui));
-                for label in [Text::Start, Text::Pause, Text::Stop, Text::McSendServer] {
-                    whole(&texts, a.t(label), size);
+        // a program and a server, so that every button has a moment when it is there
+        let with_program = || {
+            let mut a = App::isolated();
+            a.settings.server_address = "192.0.2.10:18200".into();
+            a.settings.server_token = "a-token".into();
+            a.settings.server_machine = "router".into();
+            a.session.load("G21\nG1 X5 F100\nG1 X0\nM30");
+            a
+        };
+        let waiting = with_program();
+        let mut running = with_program();
+        running.session.start();
+        let mut paused = with_program();
+        paused.session.start();
+        paused.session.pause();
+        // each state with the buttons that do something in it; the others are not there
+        let all = [Text::Start, Text::Pause, Text::Stop, Text::McSendServer];
+        for (mut a, there) in [
+            (App::isolated(), Vec::new()),
+            (waiting, vec![Text::Start, Text::McSendServer]),
+            (running, vec![Text::Pause, Text::Stop]),
+            (paused, vec![Text::Start, Text::Stop]),
+        ] {
+            for lang in Lang::ALL {
+                a.lang = lang;
+                for width in [260.0, 300.0, 412.0] {
+                    let size = Vec2::new(width, 700.0);
+                    let texts = painted(size, |ui| a.panel_job(ui));
+                    for label in all {
+                        if there.contains(&label) {
+                            whole(&texts, a.t(label), size);
+                        } else {
+                            assert!(
+                                !texts.iter().any(|t| t.0 == a.t(label)),
+                                "{lang:?} {label:?} is drawn and does nothing"
+                            );
+                        }
+                    }
                 }
             }
         }

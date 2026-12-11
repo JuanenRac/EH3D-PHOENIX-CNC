@@ -246,9 +246,7 @@ impl App {
             .resolve_atc_table(crate::atc::load_table(&self.settings_path));
         self.settings
             .resolve_tool_table(crate::tools::load(&self.settings_path));
-        if self.theme.id != self.settings.theme {
-            self.theme = Theme::for_id(self.settings.theme);
-        }
+        self.theme = theme_of(&self.settings);
         self.attachments.set_limits(self.settings.panel_limits());
         // the time estimate follows the acceleration of the settings
         self.path_extras.accel_mm_s2 = self.settings.tuning.accel_mm_s2;
@@ -915,13 +913,22 @@ impl App {
                                     .num_columns(2)
                                     .spacing([10.0, 6.0])
                                     .show(ui, |ui| {
+                                        let own =
+                                            d.s.phoenix_colours && d.s.theme == ThemeId::Forge;
+                                        if ui.selectable_label(own, "PHOENIX").clicked() {
+                                            d.s.theme = ThemeId::Forge;
+                                            d.s.phoenix_colours = true;
+                                        }
                                         for (i, id) in ThemeId::ALL.into_iter().enumerate() {
-                                            ui.selectable_value(
-                                                &mut d.s.theme,
-                                                id,
-                                                tr(d.s.lang, id.text()),
-                                            );
-                                            if i % 2 == 1 {
+                                            let chosen = !own && d.s.theme == id;
+                                            if ui
+                                                .selectable_label(chosen, tr(d.s.lang, id.text()))
+                                                .clicked()
+                                            {
+                                                d.s.theme = id;
+                                                d.s.phoenix_colours = false;
+                                            }
+                                            if i % 2 == 0 {
                                                 ui.end_row();
                                             }
                                         }
