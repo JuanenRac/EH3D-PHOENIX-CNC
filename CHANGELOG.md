@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] - A ribbon window in four views, amethyst colours and a safer, bounded program reader
+
 - **Built with EH3D-CORE-LIBS 0.1.7:** the lock file names the version of the readers, the geometry and the CAM of the boards that the program is built with; 1464 tests pass with the window, the ribbon among them.
 - **A new window with a ribbon in four views:** **Prepare**, **Review**, **Run** and **Machine**, one for each task, each with its own arrangement of panels, take the place of the old tool bar and of the bar with the controller, the language and the theme (now under *Window* in the ribbon and in the line at the bottom). Every button has a drawing made for this program and its words, lights up under the pointer and sinks while pressed, and is there only when it does something: Start, Pause and Stop follow the same rules as the keys and the menus, the moves of the machine are offered only while it is free, and Unlock and the all clear of the guard only after a stop. *Examples* loads one of the three sample programs, and what does not exist yet is listed in a window of its own with nothing to press. With `show_toolbar = off` only the emergency stop, the views and the way out of a stop stay.
 - **The emergency stop is first in every view and above every window:** it is drawn over the windows and the lists, so nothing covers it. What it does, and what pause, stop, Space and Esc do, has not changed.
