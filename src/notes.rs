@@ -192,6 +192,8 @@ pub enum Fail {
     TooBig,
     /// The drawing has more points than the limit.
     TooManyPoints,
+    /// Reading the file took longer than the time limit of the motion file.
+    TooSlow,
     /// The file is not well formed.
     Syntax,
     /// Nothing in it can be cut.
@@ -213,9 +215,10 @@ pub enum Fail {
 }
 
 impl Fail {
-    pub const ALL: [Fail; 11] = [
+    pub const ALL: [Fail; 12] = [
         Fail::TooBig,
         Fail::TooManyPoints,
+        Fail::TooSlow,
         Fail::Syntax,
         Fail::Empty,
         Fail::NotRecognised,
@@ -258,6 +261,16 @@ impl Fail {
                 "図面の点の数が上限を超えています。",
                 "图形的点数超过了上限。",
                 "O desenho tem mais pontos do que o limite.",
+            ],
+            Fail::TooSlow => [
+                "Reading the file took longer than the time limit.",
+                "Leer el archivo tardó más que el límite de tiempo.",
+                "Das Lesen der Datei dauerte länger als das Zeitlimit.",
+                "La lecture du fichier a pris plus de temps que la limite.",
+                "La lettura del file ha impiegato più del limite di tempo.",
+                "ファイルの読み込みが時間の上限を超えました。",
+                "读取文件的时间超过了上限。",
+                "A leitura do ficheiro demorou mais do que o limite de tempo.",
             ],
             Fail::Syntax => [
                 "The file is not well formed.",

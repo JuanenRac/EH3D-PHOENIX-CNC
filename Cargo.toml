@@ -53,6 +53,11 @@ required-features = ["gui"]
 # a lighter debug build: the file and line of a panic stay, the full debug symbols (the bulk of the target folder) do not
 debug = "line-tables-only"
 
+# the release build with the checks of overflow on, for the tests of hostile files: `cargo test --profile release-checked --test hostile` (an integer that overflows is a panic, not a wrap)
+[profile.release-checked]
+inherits = "release"
+overflow-checks = true
+
 # the icon and the version information of the Windows executable (build.rs; nothing on other systems)
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1.34"

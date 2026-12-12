@@ -69,6 +69,7 @@ struct Sink<'a> {
     out: Drawing,
     points: usize,
     cfg: &'a ImportCfg,
+    started: std::time::Instant,
 }
 
 impl<'a> Sink<'a> {
@@ -77,6 +78,16 @@ impl<'a> Sink<'a> {
             out: Drawing::default(),
             points: 0,
             cfg,
+            started: std::time::Instant::now(),
+        }
+    }
+
+    /// Stops the reading when it has taken longer than `import_max_ms`; called once for every command, entity and tag.
+    fn tick(&self) -> Result<(), Fail> {
+        if self.started.elapsed().as_millis() > u128::from(self.cfg.max_ms) {
+            Err(Fail::TooSlow)
+        } else {
+            Ok(())
         }
     }
 
@@ -87,6 +98,7 @@ impl<'a> Sink<'a> {
     }
 
     fn path(&mut self, points: Vec<(f64, f64)>, closed: bool) -> Result<(), Fail> {
+        self.tick()?;
         let mut clean: Vec<(f64, f64)> = Vec::with_capacity(points.len());
         for p in points {
             if !(p.0.is_finite() && p.1.is_finite())
@@ -165,6 +177,7 @@ fn read_hpgl(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     let mut down = false;
     let mut run: Vec<(f64, f64)> = Vec::new();
     for cmd in text.split([';', '\n']) {
+        s.tick()?;
         let cmd = cmd.trim();
         if cmd.len() < 2 || !cmd.is_char_boundary(2) {
             continue;
@@ -414,6 +427,7 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     let mut i = 0;
     let mut in_entities = false;
     while i < pairs.len() {
+        s.tick()?;
         match pairs[i] {
             (0, "SECTION") if pairs.get(i + 1) == Some(&(2, "ENTITIES")) => {
                 in_entities = true;
@@ -1148,6 +1162,7 @@ fn read_svg(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     let mut rest = text;
     let mut tags = 0usize;
     while let Some(lt) = rest.find('<') {
+        s.tick()?;
         rest = &rest[lt..];
         if rest.starts_with("<!--") {
             rest = &rest[rest.find("-->").map_or(rest.len(), |e| e + 3)..];
