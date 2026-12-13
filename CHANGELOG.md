@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
+
 - **`G76`, `G87` and `G88` follow the meaning of LinuxCNC unless the motion file says another (`cycle_dialect = linuxcnc` is now the default; `none` keeps the old way of leaving them as written):** from its public G-code documentation only. `G76` (threading) says each documented error with its own message in the eight languages: another plane than ZX, other axis words or a missing word (the earlier message), a negative or zero `P`, `J`, `K` or `H`, `R` below 1, `L` outside 0 to 3 or `E` past half the drive line (new message), and the entry and exit taper `L1` to `L3` is said as not worked out (new message) instead of being mixed with the others. `G87` and `G88`, which LinuxCNC accepts with an undefined behaviour, are left as written and said once with a message of their own, and the program is still never sent to a machine or to the server with any of the three. 3 new messages and 3 new tests, the tests and the example of the motion file brought to the new default. **Not built yet:** this change was written without compiling or running the tests, so the build and the 1464 tests (and the count in the README) have still to be checked.
 
 ## [0.3.0] - A ribbon window in four views, amethyst colours and a safer, bounded program reader
