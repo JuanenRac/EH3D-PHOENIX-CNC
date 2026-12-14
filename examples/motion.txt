@@ -22,6 +22,7 @@ jog_cancel_crossing = on
 guard_refuse_untrusted_position = on
 import_max_bytes = 8388608
 import_max_points = 500000
+import_max_ms = 10000
 post_scripts = off
 import_depth = 1
 import_pass = 0.5

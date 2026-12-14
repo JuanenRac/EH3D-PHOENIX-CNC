@@ -98,6 +98,8 @@ impl Default for GuardCfg {
 pub struct ImportCfg {
     pub max_bytes: u64,
     pub max_points: usize,
+    /// The longest one drawing may take to be read, in milliseconds (`import_max_ms`): past it the reading stops with `Fail::TooSlow` instead of holding the window.
+    pub max_ms: u64,
     /// The depth of the cut and the depth of one pass, in mm (positive numbers: down).
     pub depth_mm: f64,
     pub pass_mm: f64,
@@ -115,6 +117,7 @@ impl Default for ImportCfg {
         ImportCfg {
             max_bytes: 8 * 1024 * 1024,
             max_points: 500_000,
+            max_ms: 10_000,
             depth_mm: 1.0,
             pass_mm: 0.5,
             feed_mm_min: 300.0,
@@ -800,6 +803,7 @@ impl MotionCfg {
             "guard_refuse_untrusted_position" => g.refuse_untrusted_position = flag(v)?,
             "import_max_bytes" => i.max_bytes = ranged(v, 1024.0, 268_435_456.0)? as u64,
             "import_max_points" => i.max_points = ranged(v, 16.0, 10_000_000.0)? as usize,
+            "import_max_ms" => i.max_ms = ranged(v, 100.0, 600_000.0)? as u64,
             "import_depth" => i.depth_mm = ranged(v, 0.001, 1000.0)?,
             "import_pass" => i.pass_mm = ranged(v, 0.001, 1000.0)?,
             "import_feed" => i.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
@@ -960,6 +964,7 @@ impl MotionCfg {
         ));
         t.push_str(&format!("import_max_bytes = {}\n", i.max_bytes));
         t.push_str(&format!("import_max_points = {}\n", i.max_points));
+        t.push_str(&format!("import_max_ms = {}\n", i.max_ms));
         t.push_str(&format!("post_scripts = {}\n", f(i.post_scripts)));
         for (k, v) in [
             ("import_depth", i.depth_mm),
