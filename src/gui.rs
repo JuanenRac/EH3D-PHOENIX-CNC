@@ -329,6 +329,7 @@ pub struct App {
     stock_ui: Option<crate::workflow::StockView>,
     flat_ui: Option<crate::workflow::FlatView>,
     setter_ui: dockpanels::SetterUi,
+    autolevel_seen: Option<dockpanels::AutolevelSeen>,
     /// The panel of the wizards: the one chosen, the program that was made and the confirmation.
     wizard_ui: dockpanels::WizardUi,
     /// What the saving of the settings has to say in the log (the copy of a refused file), until the frame puts it there.
@@ -480,6 +481,7 @@ impl App {
             stock_ui: None,
             flat_ui: None,
             setter_ui: dockpanels::SetterUi::default(),
+            autolevel_seen: None,
             wizard_ui: dockpanels::WizardUi::default(),
             settings_notes: std::cell::RefCell::new(Vec::new()),
             shot: o.shot.clone().map(|file| Shot {
@@ -1101,7 +1103,7 @@ impl App {
         self.start_queue(dropped);
         // the lines go out by a thread of their own: the window only hands them over and looks at what was done
         self.session.allow_system_lines = self.settings.program_system_commands;
-        // the jog stops at the end of the travel (the travel of the settings, shortened to the one the controller reported)
+        // a jog past the end of the travel is refused (the travel of the settings, shortened to the one the controller reported)
         self.session.limits_need_homing =
             self.settings.jog_soft_limits == crate::jog::Mode::AfterHoming;
         self.session.soft_limits =

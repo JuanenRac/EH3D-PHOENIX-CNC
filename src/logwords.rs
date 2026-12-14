@@ -16,7 +16,7 @@ pub enum Lg {
     Busy,
     NoUrgent,
     JogRunning,
-    JogShortened,
+    JogPast,
     JogEnd,
     TravelKeeps,
     TravelAllows,
@@ -102,7 +102,7 @@ impl Lg {
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
-        Lg::JogShortened,
+        Lg::JogPast,
         Lg::JogEnd,
         Lg::TravelKeeps,
         Lg::TravelAllows,
@@ -215,15 +215,15 @@ impl Lg {
                 "手动移动：程序正在运行",
                 "movimento manual: há um programa em execução",
             ],
-            Lg::JogShortened => [
-                "jog: the step is shortened to {0} mm, where the travel of the axis ends",
-                "desplazamiento manual: el paso se acorta a {0} mm, donde acaba el recorrido del eje",
-                "Handfahren: der Schritt wird auf {0} mm gekürzt, dort endet der Verfahrweg der Achse",
-                "déplacement manuel : le pas est raccourci à {0} mm, là où finit la course de l'axe",
-                "movimento manuale: il passo è accorciato a {0} mm, dove finisce la corsa dell'asse",
-                "手動送り：軸の移動範囲の端までの {0} mm に短縮しました",
-                "手动移动：步距缩短为 {0} 毫米，到轴行程终点为止",
-                "movimento manual: o passo é encurtado para {0} mm, onde acaba o curso do eixo",
+            Lg::JogPast => [
+                "jog: refused, a step of {0} mm would pass the travel of the axis ({1} mm are left); nothing moved",
+                "desplazamiento manual: rechazado, un paso de {0} mm pasaría el recorrido del eje (quedan {1} mm); no se movió nada",
+                "Handfahren: abgelehnt, ein Schritt von {0} mm würde den Verfahrweg der Achse überschreiten (es bleiben {1} mm); nichts hat sich bewegt",
+                "déplacement manuel : refusé, un pas de {0} mm dépasserait la course de l'axe (il reste {1} mm) ; rien n'a bougé",
+                "movimento manuale: rifiutato, un passo di {0} mm supererebbe la corsa dell'asse (restano {1} mm); non si è mosso nulla",
+                "手動送り：拒否しました。{0} mm のステップは軸の移動範囲を超えます（残り {1} mm）。何も動いていません",
+                "手动移动：已拒绝，{0} 毫米的步距会超出轴行程（还剩 {1} 毫米）；没有任何移动",
+                "movimento manual: recusado, um passo de {0} mm ultrapassaria o curso do eixo (restam {1} mm); nada se moveu",
             ],
             Lg::JogEnd => [
                 "jog: the axis is at the end of its travel (jog_soft_limits in the settings file: always, homing or no)",
@@ -1033,7 +1033,37 @@ pub fn text(lang: &str, m: Lg) -> &'static str {
 
 /// The reasons a probe, a tool setter or a height map is refused with, as the code that finds them writes them (English, with holes for
 /// the numbers) and in the other languages of the suite.
-const REASONS: [[&str; 8]; 21] = [
+const REASONS: [[&str; 8]; 24] = [
+    [
+        "the levelling map has {0} of {1} points measured",
+        "el mapa de nivelación tiene {0} de {1} puntos medidos",
+        "die Nivellierkarte hat {0} von {1} Punkten gemessen",
+        "la carte de nivellement a {0} points mesurés sur {1}",
+        "la mappa di livellamento ha {0} punti misurati su {1}",
+        "レベリングマップは {1} 点中 {0} 点しか測定されていません",
+        "调平地图的 {1} 个点中只测量了 {0} 个",
+        "o mapa de nivelamento tem {0} de {1} pontos medidos",
+    ],
+    [
+        "the levelling map is not valid ({0})",
+        "el mapa de nivelación no es válido ({0})",
+        "die Nivellierkarte ist ungültig ({0})",
+        "la carte de nivellement n'est pas valide ({0})",
+        "la mappa di livellamento non è valida ({0})",
+        "レベリングマップが無効です（{0}）",
+        "调平地图无效（{0}）",
+        "o mapa de nivelamento não é válido ({0})",
+    ],
+    [
+        "the levelling map is not valid",
+        "el mapa de nivelación no es válido",
+        "die Nivellierkarte ist ungültig",
+        "la carte de nivellement n'est pas valide",
+        "la mappa di livellamento non è valida",
+        "レベリングマップが無効です",
+        "调平地图无效",
+        "o mapa de nivelamento não é válido",
+    ],
     [
         "the probe feed must be between 1 and 1000 mm/min",
         "el avance del palpador debe estar entre 1 y 1000 mm/min",

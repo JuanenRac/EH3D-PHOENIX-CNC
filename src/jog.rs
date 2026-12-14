@@ -3,9 +3,9 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The soft limits of the jog: a step by hand that would take an axis past the travel of the machine is shortened to the limit, and one that
-//! starts at the limit is refused. A machine already outside its travel (the zero was lost, the machine was not homed) may still be moved
-//! towards the inside. It knows nothing of the controller, so it is tested on its own.
+//! The soft limits of the jog: a step by hand that would take an axis past the travel of the machine is refused whole (it is never cut to
+//! fit), and so is one that starts at the limit and goes outwards. A machine already outside its travel (the zero was lost, the machine was
+//! not homed) may still be moved towards the inside. It knows nothing of the controller, so it is tested on its own.
 
 /// When the soft limits of the jog hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,9 +44,9 @@ impl Mode {
 pub enum Step {
     /// The whole step is inside the travel.
     Go(f64),
-    /// The step is shortened to this distance (mm, with its sign) so that the axis stops at the limit.
-    Shorten(f64),
-    /// The axis is at the limit already (or the numbers are not usable): nothing moves.
+    /// The step would pass the limit: nothing moves. The value is the room left to that limit (mm, with the sign of the step).
+    Past(f64),
+    /// The axis is at the limit already, goes away from its travel, or the numbers are not usable: nothing moves.
     Refuse,
 }
 
@@ -66,9 +66,13 @@ pub fn limit_step(pos: f64, dist: f64, range: (f64, f64)) -> Step {
         return Step::Go(dist);
     }
     if pos > hi + EPS || pos < lo - EPS {
-        // outside the travel: a step towards it is allowed as it is, one away from it is not
-        let bound = if pos > hi { hi } else { lo };
-        return if (target - bound).abs() < (pos - bound).abs() {
+        // outside the travel: a step towards it is allowed as it is, one away from it or past its far end is not
+        let towards = if pos > hi {
+            target < pos && target >= lo - EPS
+        } else {
+            target > pos && target <= hi + EPS
+        };
+        return if towards {
             Step::Go(dist)
         } else {
             Step::Refuse
@@ -76,7 +80,7 @@ pub fn limit_step(pos: f64, dist: f64, range: (f64, f64)) -> Step {
     }
     let room = if dist > 0.0 { hi - pos } else { lo - pos };
     if room.abs() > EPS {
-        Step::Shorten(room)
+        Step::Past(room)
     } else {
         Step::Refuse
     }
@@ -107,9 +111,9 @@ mod tests {
     }
 
     #[test]
-    fn a_step_past_the_limit_is_shortened() {
-        assert_eq!(limit_step(95.0, 10.0, R), Step::Shorten(5.0));
-        assert_eq!(limit_step(3.0, -10.0, R), Step::Shorten(-3.0));
+    fn a_step_past_the_limit_is_refused_whole_and_the_room_is_told() {
+        assert_eq!(limit_step(95.0, 10.0, R), Step::Past(5.0));
+        assert_eq!(limit_step(3.0, -10.0, R), Step::Past(-3.0));
     }
 
     #[test]
@@ -137,15 +141,15 @@ mod tests {
     }
 
     #[test]
-    fn a_step_that_ends_on_a_limit_or_a_hair_past_it_goes_whole_and_one_further_is_shortened() {
+    fn a_step_that_ends_on_a_limit_or_a_hair_past_it_goes_whole_and_one_further_is_refused() {
         assert_eq!(limit_step(95.0, 5.0, R), Step::Go(5.0));
         assert_eq!(limit_step(5.0, -5.0, R), Step::Go(-5.0));
         // the rounding of the controller (a millionth of a mm) is not a step past the limit
         assert_eq!(limit_step(95.0, 5.000_000_5, R), Step::Go(5.000_000_5));
-        assert_eq!(limit_step(95.0, 5.01, R), Step::Shorten(5.0));
+        assert_eq!(limit_step(95.0, 5.01, R), Step::Past(5.0));
         // the room keeps the sign of the step
-        assert_eq!(limit_step(40.0, -100.0, R), Step::Shorten(-40.0));
-        assert_eq!(limit_step(40.0, 100.0, R), Step::Shorten(60.0));
+        assert_eq!(limit_step(40.0, -100.0, R), Step::Past(-40.0));
+        assert_eq!(limit_step(40.0, 100.0, R), Step::Past(60.0));
     }
 
     #[test]
@@ -168,7 +172,9 @@ mod tests {
         assert_eq!(limit_step(120.0, -10.0, R), Step::Go(-10.0));
         assert_eq!(limit_step(120.0, -20.0, R), Step::Go(-20.0));
         assert_eq!(limit_step(120.0, -30.0, R), Step::Go(-30.0));
-        // a step that crosses the whole travel and ends farther from it than it started is refused
+        // a step that crosses the whole travel and leaves it by the far end is refused, however near to it it would end
+        assert_eq!(limit_step(120.0, -125.0, R), Step::Refuse);
+        assert_eq!(limit_step(1000.0, -1050.0, R), Step::Refuse);
         assert_eq!(limit_step(120.0, -150.0, R), Step::Refuse);
         // the bottom side is the same
         assert_eq!(limit_step(-20.0, 30.0, R), Step::Go(30.0));

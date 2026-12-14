@@ -20,7 +20,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | ID | Requirement | State | Progress | Evidence | Test | Limits |
 |---|---|---|---|---|---|---|
 | PCNC-001 | Jog by a step and make the work position nothing with the zero. | implemented | done | simulator | `src/session::a_jog_moves_by_the_step_and_zero_makes_the_work_position_nothing` | - |
-| PCNC-002 | A step past the limit of the travel is shortened. | implemented | done | simulator | `src/jog::a_step_past_the_limit_is_shortened` | - |
+| PCNC-002 | A step past the limit of the travel is refused whole. | implemented | done | simulator | `src/jog::a_step_past_the_limit_is_refused_whole_and_the_room_is_told` | - |
 | PCNC-003 | A step from the limit outwards is refused. | implemented | done | simulator | `src/jog::a_step_from_the_limit_outwards_is_refused` | - |
 | PCNC-004 | The limits that need homing hold only after the machine was homed. | implemented | done | simulator | `src/session::the_limits_that_need_homing_hold_only_after_the_machine_was_homed` | - |
 | PCNC-005 | The travel of the controller shortens the travel of the settings and never lengthens it. | implemented | done | simulator | `src/session::the_travel_of_the_controller_shortens_the_travel_of_the_settings_and_never_lengthens_it` | - |

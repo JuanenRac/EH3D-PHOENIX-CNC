@@ -75,6 +75,12 @@ pub enum Pt {
     ProbeMap,
     ProbeNoMap,
     ProbeCorrected,
+    AutoTitle,
+    AutoMap,
+    AutoPreview,
+    AutoApply,
+    SetterBadLength,
+    SetterWriteFailed,
     // the panel of the wizards
     PanelWizards,
     WizDrill,
@@ -97,7 +103,7 @@ pub enum Pt {
 }
 
 /// All of them, for the tests and for anything that has to go through them.
-pub const ALL: [Pt; 72] = [
+pub const ALL: [Pt; 78] = [
     Pt::PanelProgram,
     Pt::PanelMachineState,
     Pt::PanelToolSetter,
@@ -153,6 +159,12 @@ pub const ALL: [Pt; 72] = [
     Pt::ProbeMap,
     Pt::ProbeNoMap,
     Pt::ProbeCorrected,
+    Pt::AutoTitle,
+    Pt::AutoMap,
+    Pt::AutoPreview,
+    Pt::AutoApply,
+    Pt::SetterBadLength,
+    Pt::SetterWriteFailed,
     Pt::PanelWizards,
     Pt::WizDrill,
     Pt::WizRect,
@@ -725,6 +737,66 @@ pub fn text8(w: Pt) -> Text8 {
             "程序已用高度图校正。",
             "プログラムは高さマップで補正されています。",
         ],
+        Pt::AutoTitle => [
+            "Autolevel",
+            "Autonivelado",
+            "Autolivellamento",
+            "Autolevel",
+            "Nivellement automatique",
+            "Autonivelamento",
+            "自动调平",
+            "オートレベル",
+        ],
+        Pt::AutoMap => [
+            "Map: {0} x {1} points, {2} x {3} mm",
+            "Mapa: {0} x {1} puntos, {2} x {3} mm",
+            "Mappa: {0} x {1} punti, {2} x {3} mm",
+            "Karte: {0} x {1} Punkte, {2} x {3} mm",
+            "Carte : {0} x {1} points, {2} x {3} mm",
+            "Mapa: {0} x {1} pontos, {2} x {3} mm",
+            "地图：{0} x {1} 个点，{2} x {3} 毫米",
+            "マップ：{0} x {1} 点、{2} x {3} mm",
+        ],
+        Pt::AutoPreview => [
+            "Preview the autolevel",
+            "Previsualizar el autonivelado",
+            "Anteprima dell'autolivellamento",
+            "Autolevel-Vorschau",
+            "Aperçu du nivellement",
+            "Pré-visualizar o autonivelamento",
+            "预览自动调平",
+            "オートレベルを確認",
+        ],
+        Pt::AutoApply => [
+            "Apply the autolevel",
+            "Aplicar el autonivelado",
+            "Applica l'autolivellamento",
+            "Autolevel anwenden",
+            "Appliquer le nivellement",
+            "Aplicar o autonivelamento",
+            "应用自动调平",
+            "オートレベルを適用",
+        ],
+        Pt::SetterBadLength => [
+            "The length is not a number the table of tools takes: nothing was written",
+            "La longitud no es un número que admita la tabla de herramientas: no se escribió nada",
+            "La lunghezza non è un numero accettato dalla tabella utensili: non è stato scritto nulla",
+            "Die Länge ist keine Zahl, die die Werkzeugtabelle annimmt: nichts wurde geschrieben",
+            "La longueur n'est pas un nombre accepté par la table d'outils : rien n'a été écrit",
+            "O comprimento não é um número que a tabela de ferramentas aceite: nada foi escrito",
+            "该长度不是刀具表接受的数值：未写入任何内容",
+            "この長さは工具テーブルが受け付ける数値ではありません：何も書き込んでいません",
+        ],
+        Pt::SetterWriteFailed => [
+            "The table of tools was not written: {0}",
+            "No se escribió la tabla de herramientas: {0}",
+            "La tabella utensili non è stata scritta: {0}",
+            "Die Werkzeugtabelle wurde nicht geschrieben: {0}",
+            "La table d'outils n'a pas été écrite : {0}",
+            "A tabela de ferramentas não foi escrita: {0}",
+            "刀具表未写入：{0}",
+            "工具テーブルは書き込まれませんでした：{0}",
+        ],
         Pt::PanelWizards => [
             "Wizards",
             "Asistentes",
@@ -952,8 +1024,8 @@ mod tests {
             assert!(seen.insert(w), "{w:?} twice");
         }
         // the number is the number of variants: a variant that is not in the list is not tested
-        assert_eq!(ALL.len(), 72);
-        assert_eq!(seen.len(), 72);
+        assert_eq!(ALL.len(), 78);
+        assert_eq!(seen.len(), 78);
     }
 
     #[test]
