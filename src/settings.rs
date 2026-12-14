@@ -114,7 +114,7 @@ pub struct Settings {
     /// When a program goes on after a failure it is taken up this many lines before the last one that was sent, because the controller keeps
     /// some lines in its buffer and may not have run them.
     pub resume_backoff_lines: u32,
-    /// A step of the jog that would take an axis past the travel is shortened to the limit, and one from the limit outwards is refused:
+    /// A step of the jog that would take an axis past the travel is refused whole, and so is one from the limit outwards:
     /// always, only after the machine was homed (the default) or never.
     pub jog_soft_limits: JogMode,
     /// What looks wrong in a program besides the travel is said in the summary (`lint`), and the floor under which a rapid move is said.

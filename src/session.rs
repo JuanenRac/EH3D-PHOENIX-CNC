@@ -26,7 +26,7 @@ use crate::gcode::{toolpath, words, Modal};
 use crate::heightmap::HeightMap;
 use crate::jog::{limit_step, Step as JogStep};
 use crate::logwords::{self, Lg};
-use crate::motioncfg::SetterCfg;
+use crate::motioncfg::{AutolevelCfg, SetterCfg};
 use crate::probe::{grid_script, z_touch_off_lines, Act, ProbeCfg};
 
 /// The jog steps offered, in mm.
@@ -156,7 +156,7 @@ pub struct Session {
     pub travel_asked: bool,
     /// Lines that start with `$` (settings and commands of the controller) are sent when the program has them; off by default, and then the program stops at such a line.
     pub allow_system_lines: bool,
-    /// The travel of X, Y and Z in the coordinates of the machine: a step of the jog past it is shortened and one from the limit outwards is refused (`None`: no limit).
+    /// The travel of X, Y and Z in the coordinates of the machine: a step of the jog that would pass it is refused whole (`None`: no limit).
     pub soft_limits: Option<[(f64, f64); 3]>,
     /// The soft limits hold only after the machine was homed (before that its coordinates mean nothing).
     pub limits_need_homing: bool,
@@ -477,9 +477,12 @@ impl Session {
             }
             match limit_step(self.status.machine_mm[axis], distance_mm, limits[axis]) {
                 JogStep::Go(d) => distance_mm = d,
-                JogStep::Shorten(d) => {
-                    distance_mm = d;
-                    self.tell(Lg::JogShortened, &[format!("{d:.3}")]);
+                JogStep::Past(room) => {
+                    self.tell(
+                        Lg::JogPast,
+                        &[format!("{distance_mm:.3}"), format!("{room:.3}")],
+                    );
+                    return;
                 }
                 JogStep::Refuse => {
                     self.note(Lg::JogEnd);
@@ -1386,6 +1389,43 @@ impl Session {
                     &[out.len().to_string(), self.program.len().to_string()],
                 );
                 self.uncorrected = Some(std::mem::replace(&mut self.program, out));
+                self.next = 0;
+                true
+            }
+            Err(e) => {
+                let why = e.text(&self.lang);
+                self.trouble("heightmap", &why);
+                false
+            }
+        }
+    }
+
+    /// Corrects the loaded program with the autolevel of the motion file (its limits, its pieces and its arcs; see [`crate::autolevel::level`]).
+    /// The program as it was is kept, as with [`Session::apply_height_map`]. It does nothing while the autolevel is off, and moves no machine.
+    pub fn apply_autolevel(&mut self, cfg: &AutolevelCfg) -> bool {
+        if self.running {
+            self.tell_about(Lg::ProgramRunning, "heightmap");
+            return false;
+        }
+        if self.uncorrected.is_some() {
+            self.note(Lg::MapAlready);
+            return false;
+        }
+        let Some(result) = self
+            .height_map
+            .as_ref()
+            .map(|m| crate::autolevel::level(m, &self.program, cfg))
+        else {
+            self.note(Lg::MapNone);
+            return false;
+        };
+        match result {
+            Ok(done) => {
+                self.tell(
+                    Lg::MapDone,
+                    &[done.lines.len().to_string(), self.program.len().to_string()],
+                );
+                self.uncorrected = Some(std::mem::replace(&mut self.program, done.lines));
                 self.next = 0;
                 true
             }
@@ -2908,10 +2948,14 @@ G0 X2",
         s.soft_limits = Some([(0.0, 15.0), (0.0, 100.0), (-50.0, 50.0)]);
         s.jog(0, 1.0);
         assert_eq!(s.status.machine_mm[0], 10.0);
-        // the second step would reach 20: it is shortened to the 15 where the travel ends
+        // the second step would reach 20, past the 15 where the travel ends: refused whole, not cut to fit
+        s.jog(0, 1.0);
+        assert_eq!(s.status.machine_mm[0], 10.0);
+        assert!(s.log.iter().any(|l| l.contains("refused")), "{:?}", s.log);
+        // a step that fits goes, up to the limit itself
+        s.step_mm = 5.0;
         s.jog(0, 1.0);
         assert_eq!(s.status.machine_mm[0], 15.0);
-        assert!(s.log.iter().any(|l| l.contains("shortened")), "{:?}", s.log);
         // from the limit outwards nothing moves
         s.jog(0, 1.0);
         assert_eq!(s.status.machine_mm[0], 15.0);
@@ -2921,6 +2965,7 @@ G0 X2",
             s.log
         );
         // and the way back is free
+        s.step_mm = 10.0;
         s.jog(0, -1.0);
         assert_eq!(s.status.machine_mm[0], 5.0);
     }
@@ -2942,7 +2987,7 @@ G0 X2",
         assert!(s.homed());
         s.jog(0, 1.0);
         s.jog(0, 1.0);
-        assert_eq!(s.status.machine_mm[0], 15.0);
+        assert_eq!(s.status.machine_mm[0], 10.0, "{:?}", s.log);
         // a reset takes the homing away
         s.estop();
         assert!(!s.homed());

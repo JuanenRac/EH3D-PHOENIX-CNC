@@ -47,6 +47,22 @@ pub(super) struct ImportUi {
     pub(super) result: Option<Result<Imported, String>>,
 }
 
+/// The program, the map, the limits and the language a preview of the autolevel was made with.
+#[derive(PartialEq)]
+pub(super) struct AutolevelKey {
+    program: u64,
+    map: crate::heightmap::HeightMap,
+    cfg: crate::motioncfg::AutolevelCfg,
+    lang: &'static str,
+}
+
+/// The last preview of the autolevel: what it said and whether the correction can be made.
+pub(super) struct AutolevelSeen {
+    key: AutolevelKey,
+    said: String,
+    good: bool,
+}
+
 /// What the panel of the tool setter holds between frames.
 pub(super) struct SetterUi {
     /// The number of the tool in the spindle (the line of the table the length goes to).
@@ -518,7 +534,17 @@ impl App {
                         .display()
                         .to_string()],
                 ),
-                Err(workflow::WriteError::Other(e)) => fill(lang, Pt::SetterNoTable, &[e]),
+                Err(workflow::WriteError::Length) => text(lang, Pt::SetterBadLength).to_string(),
+                Err(workflow::WriteError::Refused(code)) => fill(
+                    lang,
+                    Pt::SetterWriteFailed,
+                    &[crate::problem::refusal(
+                        &crate::tools::table_path(&self.settings_path),
+                        code,
+                        lang,
+                    )],
+                ),
+                Err(workflow::WriteError::Other(e)) => fill(lang, Pt::SetterWriteFailed, &[e]),
             },
         );
     }
@@ -585,8 +611,95 @@ impl App {
                     self.refresh_path();
                 }
                 ui.separator();
+                self.autolevel_rows(ui, idle);
+                ui.separator();
                 self.map_files_menu(ui);
             });
+    }
+
+    /// The autolevel of the motion file in the panel of the probe: what the map covers, a preview that says what the correction would do (or
+    /// why it refuses) and the button that makes it. Nothing is sent to the machine; "Undo the height correction" puts the program back.
+    fn autolevel_rows(&mut self, ui: &mut egui::Ui, idle: bool) {
+        self.heading(ui, self.pt(Pt::AutoTitle));
+        let Some(map) = self.session.height_map.as_ref() else {
+            ui.label(RichText::new(self.pt(Pt::ProbeNoMap)).color(col(self.theme.dim)));
+            return;
+        };
+        let area = map.area();
+        ui.label(fill(
+            self.lang.code(),
+            Pt::AutoMap,
+            &[
+                map.nx.to_string(),
+                map.ny.to_string(),
+                crate::heightmap::num(area[2] - area[0]),
+                crate::heightmap::num(area[3] - area[1]),
+            ],
+        ));
+        let ready = idle && !self.session.corrected() && !self.session.program.is_empty();
+        if ui
+            .add_enabled(ready, egui::Button::new(self.pt(Pt::AutoPreview)))
+            .clicked()
+        {
+            self.autolevel_preview();
+        }
+        // a report of another program, map, limits or language is not shown
+        let key = self.autolevel_key();
+        let shown = self
+            .autolevel_seen
+            .as_ref()
+            .filter(|seen| Some(&seen.key) == key.as_ref());
+        let good = shown.is_some_and(|seen| seen.good);
+        if let Some(seen) = shown {
+            let tint = if seen.good {
+                self.theme.ok
+            } else {
+                self.theme.warn
+            };
+            ui.colored_label(col(tint), &seen.said);
+        }
+        if ui
+            .add_enabled(ready && good, egui::Button::new(self.pt(Pt::AutoApply)))
+            .clicked()
+            && self.session.apply_autolevel(&self.motion.autolevel)
+        {
+            self.autolevel_seen = None;
+            self.refresh_path();
+        }
+    }
+
+    /// What a preview of the autolevel was made of.
+    fn autolevel_key(&self) -> Option<AutolevelKey> {
+        self.autolevel_seen.as_ref()?;
+        Some(AutolevelKey {
+            program: workflow::program_key(&self.session.program),
+            map: self.session.height_map.clone()?,
+            cfg: self.motion.autolevel,
+            lang: self.lang.code(),
+        })
+    }
+
+    /// Works out the autolevel of the program that is loaded and keeps what it says; the program is not changed.
+    fn autolevel_preview(&mut self) {
+        let Some(map) = self.session.height_map.clone() else {
+            return;
+        };
+        let lang = self.lang.code();
+        let cfg = self.motion.autolevel;
+        let (said, good) = match crate::autolevel::level(&map, &self.session.program, &cfg) {
+            Ok(done) => (done.report(lang, &|line| line), true),
+            Err(e) => (e.text(lang), false),
+        };
+        self.autolevel_seen = Some(AutolevelSeen {
+            key: AutolevelKey {
+                program: workflow::program_key(&self.session.program),
+                map,
+                cfg,
+                lang,
+            },
+            said,
+            good,
+        });
     }
 
     // ------------------------------------------------------------------------------------------------------------ the import
@@ -1190,6 +1303,41 @@ mod layout_tests {
             sent + 1,
             "one line of the log, no order"
         );
+    }
+
+    #[test]
+    fn the_autolevel_of_the_panel_previews_without_changing_the_program_and_corrects_only_when_it_is_on(
+    ) {
+        let mut a = App::new(&Options::default());
+        a.session
+            .load("G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X10\n");
+        let before = a.session.program.clone();
+        a.session.height_map = Some(
+            crate::heightmap::HeightMap::from_readings(
+                [0.0, 0.0, 10.0, 10.0],
+                2,
+                2,
+                &[0.0, 0.2, 0.2, 0.0],
+            )
+            .unwrap(),
+        );
+        // off in the motion file: the preview says why and nothing can be applied
+        a.motion.autolevel.enabled = false;
+        a.autolevel_preview();
+        assert!(!a.autolevel_seen.as_ref().unwrap().good);
+        assert!(!a.session.apply_autolevel(&a.motion.autolevel));
+        assert_eq!(a.session.program, before);
+        a.motion.autolevel.enabled = true;
+        // the report of the other limits is stale
+        assert!(a.autolevel_key().unwrap() != a.autolevel_seen.as_ref().unwrap().key);
+        a.autolevel_preview();
+        assert!(a.autolevel_seen.as_ref().unwrap().good);
+        assert!(a.autolevel_key().unwrap() == a.autolevel_seen.as_ref().unwrap().key);
+        assert_eq!(a.session.program, before, "a preview changes nothing");
+        assert!(a.session.apply_autolevel(&a.motion.autolevel));
+        assert!(a.session.corrected() && a.session.program != before);
+        assert!(a.session.drop_height_correction());
+        assert_eq!(a.session.program, before);
     }
 
     #[test]

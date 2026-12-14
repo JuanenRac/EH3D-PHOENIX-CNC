@@ -335,14 +335,14 @@
         {
           "name": "jog.rs",
           "desc": {
-            "en": "the soft limits of the jog: a step past the travel is shortened or refused",
-            "es": "los límites suaves del jog: un paso más allá del recorrido se acorta o se rechaza",
-            "de": "die weichen Grenzen des Jog: ein Schritt über den Verfahrweg hinaus wird gekürzt oder abgelehnt",
-            "fr": "les limites logicielles du jog : un pas au-delà de la course est raccourci ou refusé",
-            "it": "i limiti software del jog: un passo oltre la corsa viene accorciato o rifiutato",
-            "ja": "ジョグのソフトリミット：移動範囲を超えるステップは短縮または拒否されます",
-            "zh": "点动的软限位：超出行程的步进会被缩短或拒绝",
-            "pt": "os limites por software do jog: um passo além do curso é encurtado ou recusado"
+            "en": "the soft limits of the jog: a step past the travel is refused",
+            "es": "los límites suaves del jog: un paso más allá del recorrido se rechaza",
+            "de": "die weichen Grenzen des Jog: ein Schritt über den Verfahrweg hinaus wird abgelehnt",
+            "fr": "les limites logicielles du jog : un pas au-delà de la course est refusé",
+            "it": "i limiti software del jog: un passo oltre la corsa viene rifiutato",
+            "ja": "ジョグのソフトリミット：移動範囲を超えるステップは拒否されます",
+            "zh": "点动的软限位：超出行程的步进会被拒绝",
+            "pt": "os limites por software do jog: um passo além do curso é recusado"
           }
         },
         {

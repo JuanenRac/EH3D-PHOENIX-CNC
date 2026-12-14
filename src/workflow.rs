@@ -365,7 +365,11 @@ pub enum WriteError {
     NoTable,
     /// The table has no tool with that number.
     NoTool,
-    /// The table could not be read or written, or the length is not one the table takes.
+    /// The length is not a number the table takes.
+    Length,
+    /// The table is not a text this program reads (the code of the refusal): it is never rewritten from a reading that lost something.
+    Refused(&'static str),
+    /// The system could not read or write the file (its path and what the system said).
     Other(String),
 }
 
@@ -382,13 +386,13 @@ pub fn write_tool_length(
         _ => WriteError::Other(format!("{}: {e}", path.display())),
     })?;
     // a table in UTF-16 is refused, never rewritten from a lossy reading of its bytes
-    let text = crate::gcode::config_text(&bytes)
-        .map_err(|code| WriteError::Other(crate::problem::refusal(&path, code, "en")))?;
+    let text = crate::gcode::config_text(&bytes).map_err(WriteError::Refused)?;
     if crate::tools::ToolTable::parse(&text).find(number).is_none() {
         return Err(WriteError::NoTool);
     }
+    // the tool was found above: what is left to refuse is the length
     let new =
-        crate::toolsetter::with_length(&text, number, length_mm).map_err(WriteError::Other)?;
+        crate::toolsetter::with_length(&text, number, length_mm).map_err(|_| WriteError::Length)?;
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, new).map_err(|e| WriteError::Other(format!("{}: {e}", tmp.display())))?;
     std::fs::rename(&tmp, &path).map_err(|e| {
@@ -683,7 +687,7 @@ mod tests {
         let kept = std::fs::read_to_string(&table).unwrap();
         assert!(matches!(
             write_tool_length(&settings, 1, f64::NAN),
-            Err(WriteError::Other(_))
+            Err(WriteError::Length)
         ));
         assert_eq!(std::fs::read_to_string(&table).unwrap(), kept);
         assert!(

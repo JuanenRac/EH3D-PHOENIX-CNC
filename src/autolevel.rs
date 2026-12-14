@@ -42,7 +42,11 @@ impl Fail {
     pub fn text(&self, lang: &str) -> String {
         match self {
             Fail::Off => say::<&str>(lang, Msg::AutolevelOff, &[]),
-            Fail::Map(why) => say(lang, Msg::AutolevelMap, &[why.as_str()]),
+            Fail::Map(why) => say(
+                lang,
+                Msg::AutolevelMap,
+                &[crate::logwords::reason(lang, why)],
+            ),
             Fail::Reach { reach_mm, limit_mm } => {
                 say(lang, Msg::AutolevelReach, &[num(*reach_mm), num(*limit_mm)])
             }
@@ -133,7 +137,7 @@ pub fn read_map(bytes: &[u8]) -> Result<HeightMap, Fail> {
         )));
     }
     let text = crate::gcode::config_text(bytes).map_err(|code| Fail::Map(code.to_string()))?;
-    let map = HeightMap::parse(&text).map_err(Fail::Map)?;
+    let map = HeightMap::read(&text).map_err(Fail::Map)?;
     usable(&map)?;
     Ok(map)
 }

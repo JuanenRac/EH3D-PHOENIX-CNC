@@ -18,6 +18,7 @@ eh3d-view = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/view" }
 # the frame of the window: panels that dock, float and fold, workspaces, the menu bar; the model has no window, the drawing is the feature `gui`
 eh3d-dock = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/dock", default-features = false }
 eh3d-controller = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/controller" }
+eh3d-levelling = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/levelling" }
 # the materials a router works, with their starting points (feed, speed, depth), in the eight languages
 eh3d-materials = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/materials" }
 eh3d-filedialog = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/filedialog" }
@@ -52,6 +53,11 @@ required-features = ["gui"]
 [profile.dev]
 # a lighter debug build: the file and line of a panic stay, the full debug symbols (the bulk of the target folder) do not
 debug = "line-tables-only"
+
+# the release build with the checks of overflow on, for the tests of hostile files: `cargo test --profile release-checked --test hostile` (an integer that overflows is a panic, not a wrap)
+[profile.release-checked]
+inherits = "release"
+overflow-checks = true
 
 # the icon and the version information of the Windows executable (build.rs; nothing on other systems)
 [target.'cfg(windows)'.build-dependencies]

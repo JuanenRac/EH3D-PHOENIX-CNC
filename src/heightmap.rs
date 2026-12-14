@@ -267,6 +267,61 @@ impl HeightMap {
         out
     }
 
+    /// Reads a map from the text of its file, in either of the two formats: the one of this program ([`HeightMap::parse`]) or the one of the
+    /// levelling program of the suite (the first line is `levelling 1`, [`HeightMap::from_levelling`]).
+    pub fn read(text: &str) -> Result<HeightMap, String> {
+        let body = text.trim_start_matches('\u{feff}');
+        if body.lines().next().map(str::trim) == Some("levelling 1") {
+            HeightMap::from_levelling(body)
+        } else {
+            HeightMap::parse(text)
+        }
+    }
+
+    /// The map of the shared levelling crate as a map of this program. That crate keeps the heights as they were probed; here they are taken
+    /// relative to the point nearest to the zero of the work (the first in the order of the probe when two are equally near), as
+    /// [`HeightMap::from_readings`] does. A map with points that were not measured is refused: a height is never guessed.
+    pub fn from_levelling(text: &str) -> Result<HeightMap, String> {
+        let shared = eh3d_levelling::HeightMap::from_text(text).map_err(|e| match e.code() {
+            Some(code) => format!("the levelling map is not valid ({code})"),
+            None => "the levelling map is not valid".to_string(),
+        })?;
+        let grid = shared.grid;
+        let area = [grid.x0, grid.y0, grid.x1, grid.y1];
+        let (nx, ny) = (grid.cols, grid.rows);
+        check_grid(area, nx, ny)?;
+        let measured: Vec<f64> = (0..nx * ny).filter_map(|i| shared.get(i)).collect();
+        if measured.len() != nx * ny {
+            return Err(format!(
+                "the levelling map has {} of {} points measured",
+                measured.len(),
+                nx * ny
+            ));
+        }
+        if measured.iter().any(|v| !v.is_finite()) {
+            return Err("a height is not a finite number".to_string());
+        }
+        let mut nearest = (f64::INFINITY, 0);
+        for i in grid.route() {
+            let (x, y) = grid.point(i);
+            let d = x.hypot(y);
+            if d < nearest.0 {
+                nearest = (d, i);
+            }
+        }
+        let reference = measured[nearest.1];
+        let (dx, dy) = steps(area, nx, ny);
+        Ok(HeightMap {
+            x0: area[0],
+            y0: area[1],
+            dx,
+            dy,
+            nx,
+            ny,
+            z: measured.iter().map(|v| v - reference).collect(),
+        })
+    }
+
     /// Reads what [`HeightMap::to_text`] wrote; anything that does not fit the grid is an error.
     pub fn parse(text: &str) -> Result<HeightMap, String> {
         let mut lines = text.trim_start_matches('\u{feff}').lines();
@@ -540,6 +595,59 @@ fn rebuild(motion: u8, other: &[(char, f64)], xyz: [Option<f64>; 3], feed: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_map_of_the_levelling_crate_is_read_relative_to_the_point_nearest_to_the_zero() {
+        let grid = eh3d_levelling::Grid {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 20.0,
+            y1: 10.0,
+            cols: 3,
+            rows: 2,
+        };
+        let mut shared = eh3d_levelling::HeightMap::new(grid);
+        for (i, z) in [-5.0, -4.9, -4.8, -5.1, -5.0, -4.9].into_iter().enumerate() {
+            shared.set(i, z).unwrap();
+        }
+        let text = shared.to_text();
+        let map = HeightMap::read(&format!("\u{feff}{text}")).unwrap();
+        assert_eq!((map.nx, map.ny, map.area()), (3, 2, [0.0, 0.0, 20.0, 10.0]));
+        let want = [0.0, 0.1, 0.2, -0.1, 0.0, 0.1];
+        for (got, want) in map.z.iter().zip(want) {
+            assert!((got - want).abs() < 1e-9, "{:?}", map.z);
+        }
+        // the same heights as the shared crate gives, taken from its value at the zero
+        assert!(
+            (map.offset_at(15.0, 5.0) - (shared.height_at(15.0, 5.0).unwrap() + 5.0)).abs() < 1e-9
+        );
+        // the format of this program is read as before
+        assert_eq!(HeightMap::read(&map.to_text()).unwrap().nx, 3);
+    }
+
+    #[test]
+    fn a_map_of_the_levelling_crate_that_is_incomplete_or_broken_is_refused() {
+        let grid = eh3d_levelling::Grid {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 10.0,
+            y1: 10.0,
+            cols: 2,
+            rows: 2,
+        };
+        let mut shared = eh3d_levelling::HeightMap::new(grid);
+        shared.set(0, 1.0).unwrap();
+        assert_eq!(
+            HeightMap::read(&shared.to_text()),
+            Err("the levelling map has 1 of 4 points measured".to_string())
+        );
+        for text in ["levelling 1\n", "levelling 1\ngrid 0 0 10 10 2 2\n0 0\n"] {
+            let why = HeightMap::read(text).unwrap_err();
+            assert!(why.starts_with("the levelling map is not valid"), "{why}");
+        }
+        let why = HeightMap::read("levelling 1\ngrid 0 0 10 10 2 2\n0 nan\n0 0\n").unwrap_err();
+        assert!(why.contains("LEV-002"), "{why}");
+    }
 
     fn lines(s: &str) -> Vec<String> {
         s.lines().map(str::to_string).collect()

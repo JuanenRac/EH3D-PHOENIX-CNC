@@ -96,7 +96,7 @@
 <text x="577.82" y="874" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">the height map of the stock and the correction of a program</text>
 <line x1="392" y1="882" x2="1118" y2="882" stroke="#1A2430" stroke-width="1"/>
 <text x="392" y="901" font-family="'JetBrains Mono','Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="14.5" font-weight="600" fill="#E6EDF3" text-anchor="start">jog.rs</text>
-<text x="577.82" y="901" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">the soft limits of the jog: a step past the travel is shortened or refused</text>
+<text x="577.82" y="901" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">the soft limits of the jog: a step past the travel is refused</text>
 <line x1="392" y1="909" x2="1118" y2="909" stroke="#1A2430" stroke-width="1"/>
 <text x="392" y="928" font-family="'JetBrains Mono','Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="14.5" font-weight="600" fill="#E6EDF3" text-anchor="start">lint.rs</text>
 <text x="577.82" y="928" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">what looks wrong in a program: rapids, spindle, feed and speed</text>
