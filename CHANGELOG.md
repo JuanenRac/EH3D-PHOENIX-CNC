@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The button of the ribbon is the shared one of `eh3d-dock` (`ribbon_button`):** the copy of its drawing in `src/gui/ribbonui.rs` is removed, so the programs of the suite draw the same button; the buttons of the panels use it too. The sibling `EH3D-COMMON` is now taken at `v0.4.8` in the workflows (and in the workflow that takes the pictures of the window). Nothing changes for the user: the shared button is the same drawing, the same sizes and the same faint look for a button that is turned off.
+
 ## [0.3.1] - A jog past the travel is refused, the autolevel is in the window and a drawing has a time limit
 
 - **The autolevel in the window, and the map of the levelling program of the suite:** the panel of the probe says what the map covers, previews what the autolevel of the motion file would do (or why it refuses, such as `autolevel = off`) and applies it, with its limits, pieces and arcs; the preview changes nothing and the height correction is undone as before. The window and `--autolevel` also read the map of the shared levelling crate (`levelling 1`): its heights are taken relative to the point nearest to the zero of the work, and a map with points that were not measured is refused. The window has not been looked at on screen and nothing has run on a real machine.
