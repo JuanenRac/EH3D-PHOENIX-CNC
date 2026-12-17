@@ -817,7 +817,7 @@ version = "0.0.1"
 
 [[package]]
 name = "eh3d-cam"
-version = "0.1.7"
+version = "0.1.9"
 dependencies = [
  "eh3d-geometry",
  "eh3d-raster",
@@ -825,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-common"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "chrono",
  "eh3d-container",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-geometry"
-version = "0.1.7"
+version = "0.1.9"
 dependencies = [
  "eh3d-parser-excellon",
  "eh3d-parser-gerber",
@@ -912,18 +912,18 @@ dependencies = [
 
 [[package]]
 name = "eh3d-parser-common"
-version = "0.1.7"
+version = "0.1.9"
 
 [[package]]
 name = "eh3d-parser-excellon"
-version = "0.1.7"
+version = "0.1.9"
 dependencies = [
  "eh3d-parser-common",
 ]
 
 [[package]]
 name = "eh3d-parser-gerber"
-version = "0.1.7"
+version = "0.1.9"
 dependencies = [
  "eh3d-parser-common",
 ]
@@ -976,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-raster"
-version = "0.1.7"
+version = "0.1.9"
 
 [[package]]
 name = "eh3d-safepath"

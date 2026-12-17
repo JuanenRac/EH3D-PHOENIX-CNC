@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The lints are the same block in every Rust repository of the suite:** `[workspace.lints.rust]` refuses unsafe code and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes the block with `[lints] workspace = true`; the calls of the system that really need unsafe code carry an explicit allowance and the reason for it.
+
 ## [0.3.1] - A jog past the travel is refused, the autolevel is in the window and a drawing has a time limit
 
 - **The autolevel in the window, and the map of the levelling program of the suite:** the panel of the probe says what the map covers, previews what the autolevel of the motion file would do (or why it refuses, such as `autolevel = off`) and applies it, with its limits, pieces and arcs; the preview changes nothing and the height correction is undone as before. The window and `--autolevel` also read the map of the shared levelling crate (`levelling 1`): its heights are taken relative to the point nearest to the zero of the work, and a map with points that were not measured is refused. The window has not been looked at on screen and nothing has run on a real machine.
