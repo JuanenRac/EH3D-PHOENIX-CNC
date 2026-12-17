@@ -27,7 +27,7 @@ use crate::heightmap::HeightMap;
 use crate::jog::{limit_step, Step as JogStep};
 use crate::logwords::{self, Lg};
 use crate::motioncfg::{AutolevelCfg, SetterCfg};
-use crate::probe::{grid_script, z_touch_off_lines, Act, ProbeCfg};
+use crate::probe::{grid_script, z_touch_off_lines, z_touch_off_lines_marlin, Act, ProbeCfg};
 
 /// The jog steps offered, in mm.
 pub const STEPS: [f64; 5] = [0.01, 0.1, 1.0, 10.0, 100.0];
@@ -1231,12 +1231,19 @@ impl Session {
         if self.probe_refused("probe", confirmed) {
             return false;
         }
-        // the cycle ends in `G10 L20`, which Marlin does not take as the zero of the work: it is refused before anything moves
-        if self.family == Family::Marlin {
-            self.note(Lg::ProbeZMarlin);
+        // on Marlin the zero of the work after the touch is `G92` (it does not take `G10 L20`), which the controller follows; that needs the Z
+        // of the machine to be believed, so a Marlin that was not homed does not probe
+        let marlin = self.family == Family::Marlin;
+        if marlin && !self.position_trusted()[2] {
+            self.note(Lg::ProbeUntrusted);
             return false;
         }
-        match z_touch_off_lines(cfg) {
+        let lines = if marlin {
+            z_touch_off_lines_marlin(cfg)
+        } else {
+            z_touch_off_lines(cfg)
+        };
+        match lines {
             Ok(lines) => {
                 self.tell(
                     Lg::ProbeStart,
@@ -2521,6 +2528,7 @@ G0 X2",
         surface: fn(f64, f64) -> f64,
         miss_at: Option<usize>,
         touches: usize,
+        family: eh3d_controller::Family,
     }
 
     impl Touchy {
@@ -2533,6 +2541,7 @@ G0 X2",
                     surface,
                     miss_at: None,
                     touches: 0,
+                    family: eh3d_controller::Family::Grbl,
                 },
                 sent,
             )
@@ -2541,7 +2550,7 @@ G0 X2",
 
     impl Controller for Touchy {
         fn family(&self) -> eh3d_controller::Family {
-            eh3d_controller::Family::Grbl
+            self.family
         }
         fn capabilities(&self) -> eh3d_controller::Capabilities {
             eh3d_controller::Capabilities {
@@ -2595,11 +2604,38 @@ G0 X2",
     }
 
     #[test]
-    fn the_z_probe_is_refused_on_marlin_before_anything_is_sent() {
+    fn the_z_probe_is_refused_on_a_marlin_that_was_not_homed_before_anything_is_sent() {
         let mut s = marlin_session();
         assert!(!s.probe_z(&ProbeCfg::default(), true));
-        assert_eq!(said(&s, Lg::ProbeZMarlin), 1, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::ProbeUntrusted), 1, "{:?}", s.log);
         assert!(s.inflight.is_none());
+        // an order that was not confirmed is refused first, whatever the position
+        let mut s = marlin_session();
+        assert!(!s.probe_z(&ProbeCfg::default(), false));
+        assert_eq!(said(&s, Lg::ProbeUntrusted), 0, "{:?}", s.log);
+    }
+
+    #[test]
+    fn the_z_probe_on_marlin_sets_the_zero_with_g92_and_never_with_g10() {
+        let (mut c, sent) = Touchy::new(|_, _| 0.0);
+        c.family = eh3d_controller::Family::Marlin;
+        let mut s = Session::new(Box::new(c));
+        let cfg = ProbeCfg {
+            plate_mm: 1.2,
+            ..ProbeCfg::default()
+        };
+        assert!(s.probe_z(&cfg, true), "{:?}", s.log);
+        s.wait_idle();
+        let lines = sent.lock().unwrap().clone();
+        assert!(lines.iter().any(|l| l == "G38.2 Z-10 F20"), "{lines:?}");
+        assert!(lines.iter().any(|l| l == "G92 Z1.2"), "{lines:?}");
+        assert!(lines.iter().all(|l| !l.starts_with("G10")), "{lines:?}");
+        // a controller that is not Marlin keeps `G10 L20`
+        let (mut s, sent) = touchy_session(|_, _| 0.0);
+        assert!(s.probe_z(&cfg, true), "{:?}", s.log);
+        s.wait_idle();
+        let lines = sent.lock().unwrap().clone();
+        assert!(lines.iter().any(|l| l == "G10 L20 P0 Z1.2"), "{lines:?}");
     }
 
     /// Whether a line of the log says (in English) what the text of `needle` says.
