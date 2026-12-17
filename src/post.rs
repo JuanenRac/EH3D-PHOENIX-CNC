@@ -34,8 +34,21 @@ pub struct Post {
     pub decimals: Option<usize>,
     pub strip_comments: bool,
     pub uppercase: bool,
-    /// A script the post-processor asks for.
+    /// A script the post-processor asks for: a file in the folder of the post-processor.
     pub script: Option<String>,
+    /// The script runs before the rules instead of after them (`script_order = before`).
+    pub script_first: bool,
+    /// The folder the post-processor was read from, where its script is looked for (none for one that was not read from a file).
+    pub dir: Option<PathBuf>,
+}
+
+/// What the scripts of the post-processors may do in this run: the switch of the motion file, its limits and the language the failures are
+/// told in.
+#[derive(Debug, Clone, Copy)]
+pub struct ScriptEnv<'a> {
+    pub on: bool,
+    pub limits: crate::postscript::ScriptLimits,
+    pub lang: &'a str,
 }
 
 pub use crate::problem::{Problem, Why};
@@ -120,6 +133,11 @@ impl Post {
                         p.script = Some(v.to_string());
                     }
                 }
+                "script_order" => match v.to_ascii_lowercase().as_str() {
+                    "before" => p.script_first = true,
+                    "after" => p.script_first = false,
+                    _ => bad(Why::Choice, "before, after"),
+                },
                 _ => bad(Why::UnknownKey, ""),
             }
         }
@@ -131,7 +149,61 @@ impl Post {
 
     /// Whether the post-processor changes nothing at all.
     pub fn is_empty(&self) -> bool {
-        *self == Post::default()
+        Post {
+            dir: None,
+            ..self.clone()
+        } == Post::default()
+    }
+
+    /// The program after the post-processor and what is to be said about it (in `env.lang`): the rules, and the script when the post-processor
+    /// names one, `env.on` is set and the build has an engine. The order is the one of `script_order` (the script after the rules unless it
+    /// says `before`). A script that fails leaves the program as it was, with no rule applied either, and says why. With the switch off, or
+    /// in a build with no engine, the script is not run and only the rules are.
+    pub fn apply_scripted(&self, lines: &[String], env: &ScriptEnv) -> (Vec<String>, Vec<String>) {
+        self.apply_scripted_with(crate::postscript::engine().as_deref(), lines, env)
+    }
+
+    /// [`Post::apply_scripted`] with the engine given (none: the build has none).
+    pub fn apply_scripted_with(
+        &self,
+        engine: Option<&dyn crate::postscript::ScriptEngine>,
+        lines: &[String],
+        env: &ScriptEnv,
+    ) -> (Vec<String>, Vec<String>) {
+        use crate::postscript::{read_script, ScriptFail};
+        let Some(name) = &self.script else {
+            return (self.apply(lines), Vec::new());
+        };
+        if !env.on {
+            return (
+                self.apply(lines),
+                vec![crate::notes::Label::ScriptsOff.text(env.lang).to_string()],
+            );
+        }
+        let Some(engine) = engine else {
+            return (
+                self.apply(lines),
+                vec![crate::notes::Label::NoEngine.text(env.lang).to_string()],
+            );
+        };
+        let kept = |why: crate::postscript::ScriptError| (lines.to_vec(), vec![why.text(env.lang)]);
+        let Some(dir) = &self.dir else {
+            return kept(ScriptFail::NoFile.into());
+        };
+        let script = match read_script(dir, name, &env.limits) {
+            Ok(s) => s,
+            Err(e) => return kept(e),
+        };
+        let run = |input: &[String]| engine.run(&script, input, &env.limits);
+        let done = if self.script_first {
+            run(lines).map(|out| self.apply(&out))
+        } else {
+            run(&self.apply(lines))
+        };
+        match done {
+            Ok(out) => (out, Vec::new()),
+            Err(e) => kept(e),
+        }
     }
 
     /// The program after the post-processor. A script is never run here: the caller asks [`Post::script_state`] first.
@@ -320,8 +392,20 @@ pub fn read(path: &Path) -> Option<(Post, Vec<Problem>)> {
         return None;
     }
     let b = std::fs::read(path).ok()?;
+    // the script is looked for in the folder the file is in
+    let dir = path.parent().map(|d| {
+        if d.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            d.to_path_buf()
+        }
+    });
     match crate::gcode::config_text(&b) {
-        Ok(text) => Some(Post::parse(&text)),
+        Ok(text) => {
+            let (mut post, problems) = Post::parse(&text);
+            post.dir = dir;
+            Some((post, problems))
+        }
         Err(code) => Some((Post::default(), vec![crate::problem::refused(code)])),
     }
 }
@@ -424,6 +508,203 @@ decimals = 2\ncomments = strip\ncase = upper\n";
         assert_eq!(p.script_state(true), Err(Label::NoEngine));
         let (none, _) = Post::parse("header = G21\n");
         assert_eq!(none.script_state(false), Ok(()));
+    }
+
+    /// An engine that puts a comment `(S)` at the end of every line.
+    struct Suffix;
+
+    impl crate::postscript::ScriptEngine for Suffix {
+        fn run(
+            &self,
+            _script: &str,
+            lines: &[String],
+            _limits: &crate::postscript::ScriptLimits,
+        ) -> Result<Vec<String>, crate::postscript::ScriptError> {
+            Ok(lines.iter().map(|l| format!("{l} (S)")).collect())
+        }
+    }
+
+    /// An engine that always fails.
+    struct Failing;
+
+    impl crate::postscript::ScriptEngine for Failing {
+        fn run(
+            &self,
+            _script: &str,
+            _lines: &[String],
+            _limits: &crate::postscript::ScriptLimits,
+        ) -> Result<Vec<String>, crate::postscript::ScriptError> {
+            Err(crate::postscript::ScriptFail::Runtime.into())
+        }
+    }
+
+    struct Dir(PathBuf);
+
+    impl Dir {
+        fn new(tag: &str) -> Dir {
+            let p = std::env::temp_dir().join(format!("eh3d-post-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&p);
+            std::fs::create_dir_all(&p).unwrap();
+            std::fs::write(p.join("x.lua"), "return ...").unwrap();
+            Dir(p)
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn env(on: bool) -> ScriptEnv<'static> {
+        ScriptEnv {
+            on,
+            limits: crate::postscript::ScriptLimits::default(),
+            lang: "en",
+        }
+    }
+
+    fn with_dir(text: &str, dir: &Dir) -> Post {
+        let (mut p, problems) = Post::parse(text);
+        assert!(problems.is_empty(), "{problems:?}");
+        p.dir = Some(dir.0.clone());
+        p
+    }
+
+    #[test]
+    fn a_script_runs_in_the_order_the_post_processor_says_and_after_the_switch() {
+        let d = Dir::new("order");
+        let program = lines("g1 x1");
+        let after = with_dir("header = G21\nscript = x.lua\n", &d);
+        let (out, said) = after.apply_scripted_with(Some(&Suffix), &program, &env(true));
+        assert_eq!(
+            out,
+            ["G21 (S)", "g1 x1 (S)"],
+            "the rules first, the script after"
+        );
+        assert!(said.is_empty());
+        let before = with_dir("header = G21\nscript = x.lua\nscript_order = before\n", &d);
+        let (out, said) = before.apply_scripted_with(Some(&Suffix), &program, &env(true));
+        assert_eq!(
+            out,
+            ["G21", "g1 x1 (S)"],
+            "the script first, the rules after"
+        );
+        assert!(said.is_empty());
+        let (_, problems) = Post::parse("script_order = sometimes\n");
+        assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn with_the_switch_off_or_no_engine_or_no_script_only_the_rules_run_as_they_did() {
+        let d = Dir::new("off");
+        let program = lines("g1 x1");
+        let p = with_dir("header = G21\nscript = x.lua\n", &d);
+        let rules = p.apply(&program);
+        let (out, said) = p.apply_scripted_with(Some(&Suffix), &program, &env(false));
+        assert_eq!(
+            (out, said),
+            (
+                rules.clone(),
+                vec![Label::ScriptsOff.text("en").to_string()]
+            )
+        );
+        let (out, said) = p.apply_scripted_with(None, &program, &env(true));
+        assert_eq!(
+            (out, said),
+            (rules.clone(), vec![Label::NoEngine.text("en").to_string()])
+        );
+        // a post-processor that names no script is never told anything, whatever the switch and the engine
+        let (plain, _) = Post::parse("header = G21\n");
+        for on in [false, true] {
+            let (out, said) = plain.apply_scripted_with(Some(&Failing), &program, &env(on));
+            assert_eq!(out, plain.apply(&program));
+            assert!(said.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_script_that_fails_or_is_not_found_leaves_the_program_as_it_was_and_says_why() {
+        let d = Dir::new("fail");
+        let program = lines("g1 x1");
+        let p = with_dir("header = G21\nscript = x.lua\n", &d);
+        let (out, said) = p.apply_scripted_with(Some(&Failing), &program, &env(true));
+        assert_eq!(out, program, "not even the rules are left on a failure");
+        assert_eq!(said.len(), 1);
+        assert!(said[0].contains("stopped with an error") && said[0].ends_with("unchanged."));
+        let langs: Vec<String> = crate::ctltext::LANGS
+            .iter()
+            .map(|l| {
+                let e = ScriptEnv {
+                    lang: l,
+                    ..env(true)
+                };
+                p.apply_scripted_with(Some(&Failing), &program, &e)
+                    .1
+                    .remove(0)
+            })
+            .collect();
+        let mut sorted = langs.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), 8, "{langs:?}");
+        // not there, out of the folder, no folder
+        for name in ["missing.lua", "../x.lua", "/x.lua"] {
+            let p = with_dir(&format!("script = {name}\n"), &d);
+            let (out, said) = p.apply_scripted_with(Some(&Suffix), &program, &env(true));
+            assert_eq!(out, program, "{name}");
+            assert_eq!(said.len(), 1, "{name}");
+        }
+        let (loose, _) = Post::parse("script = x.lua\n");
+        let (out, said) = loose.apply_scripted_with(Some(&Suffix), &program, &env(true));
+        assert_eq!((out, said.len()), (program, 1));
+    }
+
+    #[test]
+    fn a_post_processor_read_from_a_file_looks_for_its_script_in_the_folder_of_the_file() {
+        let d = Dir::new("read");
+        let file = d.0.join("phoenix-cnc-post-t.txt");
+        std::fs::write(&file, "script = x.lua\n").unwrap();
+        let (p, problems) = read(&file).unwrap();
+        assert!(problems.is_empty());
+        assert_eq!(p.dir.as_deref(), Some(d.0.as_path()));
+        assert!(!p.is_empty());
+        // the folder is not part of what a post-processor changes
+        assert!(Post {
+            dir: Some(d.0.clone()),
+            ..Post::default()
+        }
+        .is_empty());
+    }
+
+    #[cfg(feature = "scripts")]
+    #[test]
+    fn the_engine_of_the_build_runs_the_script_of_a_file_beside_the_post_processor() {
+        let d = Dir::new("real");
+        std::fs::write(
+            d.0.join("x.lua"),
+            include_str!("../examples/post_renumber.lua"),
+        )
+        .unwrap();
+        let p = with_dir("script = x.lua\ncase = upper\n", &d);
+        let (out, said) = p.apply_scripted(&lines("g0 x1\ng1 y2"), &env(true));
+        assert_eq!(out, ["N10 G0 X1", "N20 G1 Y2"]);
+        assert!(said.is_empty(), "{said:?}");
+        // a script that does not end leaves the program as it was
+        std::fs::write(d.0.join("x.lua"), "while true do end").unwrap();
+        let quick = ScriptEnv {
+            limits: crate::postscript::ScriptLimits {
+                fuel: 10_000,
+                ..crate::postscript::ScriptLimits::default()
+            },
+            ..env(true)
+        };
+        let (out, said) = p.apply_scripted(&lines("g0 x1"), &quick);
+        assert_eq!(out, ["g0 x1"]);
+        assert!(
+            said[0].contains("more steps than post_script_fuel"),
+            "{said:?}"
+        );
     }
 
     #[test]

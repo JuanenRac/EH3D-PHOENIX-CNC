@@ -957,6 +957,19 @@
           }
         },
         {
+          "name": "postscript.rs",
+          "desc": {
+            "en": "the scripts of the post-processors: Lua in a sandbox with limits, off by default",
+            "es": "los scripts de los postprocesadores: Lua en un entorno aislado y con límites, apagado por defecto",
+            "de": "die Skripte der Postprozessoren: Lua in einer Sandbox mit Grenzen, standardmäßig aus",
+            "fr": "les scripts des post-processeurs : Lua dans un bac à sable avec limites, désactivé par défaut",
+            "it": "gli script dei post-processori: Lua in una sandbox con limiti, spento per impostazione predefinita",
+            "ja": "ポストプロセッサーのスクリプト：制限つきサンドボックスの Lua、初期値はオフ",
+            "zh": "后处理器的脚本：带限制的沙箱中的 Lua，默认关闭",
+            "pt": "os scripts dos pós-processadores: Lua numa sandbox com limites, desativado por defeito"
+          }
+        },
+        {
           "name": "toolsetter.rs",
           "desc": {
             "en": "the tool setter: tool length measured by touch, written to the table of tools",

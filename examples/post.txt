@@ -18,5 +18,8 @@ line_number_step = 10
 decimals = 3
 comments = keep
 case = keep
-# a script only runs with post_scripts = on in the motion file (off by default)
-# script = tidy.script
+# a script (Lua, in a sandbox) only runs with post_scripts = on in the motion file (off by default). It is a file in the folder of this file,
+# gets the lines of the program and gives them back (see examples/post_renumber.lua), after the rules above unless script_order = before.
+# Its limits are the keys post_script_* of the motion file. A script that fails leaves the program as it was.
+# script = post_renumber.lua
+# script_order = after

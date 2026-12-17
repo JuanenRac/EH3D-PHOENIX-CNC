@@ -77,6 +77,18 @@ pub fn z_touch_off_lines(cfg: &ProbeCfg) -> Result<Vec<String>, String> {
     ])
 }
 
+/// The lines of the Z cycle for Marlin: the same touch, and the zero of the work is `G92 Z<plate>` here (Marlin does not take `G10 L20` for
+/// that), which the Marlin controller of the suite follows so that the position of the machine is still believed afterwards.
+pub fn z_touch_off_lines_marlin(cfg: &ProbeCfg) -> Result<Vec<String>, String> {
+    let mut lines = z_touch_off_lines(cfg)?;
+    for line in lines.iter_mut() {
+        if line.starts_with("G10 L20") {
+            *line = format!("G92 Z{}", num(cfg.plate_mm));
+        }
+    }
+    Ok(lines)
+}
+
 /// What a grid needs from the machine.
 pub trait ProbeIo {
     /// Sends a line and waits for the controller to take it.
@@ -226,6 +238,35 @@ mod tests {
     }
 
     const AREA: [f64; 4] = [0.0, 0.0, 10.0, 10.0];
+
+    #[test]
+    fn the_z_cycle_of_marlin_sets_the_zero_with_g92_and_nothing_else_changes() {
+        let cfg = ProbeCfg {
+            plate_mm: 1.5,
+            ..ProbeCfg::default()
+        };
+        let marlin = z_touch_off_lines_marlin(&cfg).unwrap();
+        assert_eq!(
+            marlin,
+            vec![
+                "G91",
+                "G38.2 Z-10 F20",
+                "G90",
+                "G92 Z1.5",
+                "G91",
+                "G0 Z2",
+                "G90"
+            ]
+        );
+        assert!(marlin.iter().all(|l| !l.contains("G10")));
+        assert_eq!(marlin.len(), z_touch_off_lines(&cfg).unwrap().len());
+        // values that cannot be used are refused as for the other controllers
+        let bad = ProbeCfg {
+            depth_mm: 0.0,
+            ..ProbeCfg::default()
+        };
+        assert!(z_touch_off_lines_marlin(&bad).is_err());
+    }
 
     #[test]
     fn the_z_cycle_is_down_zero_and_up() {

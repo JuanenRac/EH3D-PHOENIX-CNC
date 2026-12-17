@@ -21,7 +21,7 @@ One program to drill, to route and to do 2D and 3D CNC work on the machine of a 
 * It does not decide that a program is safe to run: the limits, the interlocks and the emergency stop belong to the machine and its controller.
 * It does not open a serial port or a network connection unless the person names it, and it does not start a program on a real controller by itself.
 * It does not send the lines that address the controller itself (those that start with `$`) unless the settings allow it.
-* It does not run the scripts of a post-processor yet (the engine is decided in a record but not built).
+* It does not run the scripts of a post-processor unless `post_scripts = on` is in the motion file (off by default); they run in a sandbox with limits and a script that fails leaves the program as it was.
 * It does not claim that anything was proven on a real machine: the evidence of every capability is `simulator` or `host-test`.
 
 ## Where it sits

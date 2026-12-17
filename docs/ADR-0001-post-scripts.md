@@ -1,8 +1,30 @@
 # ADR 0001: the script engine of the post-processors
 
-Status: accepted as a direction. Nothing of the engine is written yet, because the crates it needs are not part of what this repository
-builds today; this note fixes the choice, the limits and the tests that are missing, so that the work starts from a decision and not from
-a discussion.
+Status: accepted and built, with one change to the choice of the engine (see "What was built"). The note fixes the choice, the limits and
+the tests, so that the work starts from a decision and not from a discussion.
+
+## What was built
+
+* The engine is **`mlua` with the Lua 5.4 source that its build crate carries** (MIT), not `piccolo`: the API of `piccolo` moves and its
+  standard library is partial, and the engine had to be built and tried in one pass; the fallback of point 2 of the decision is the way the
+  record allows. The price is the one the table below names: a C compiler in the build and C code in the process. It is behind the trait
+  `ScriptEngine` (`src/postscript.rs`) and in the build only with the feature `scripts`, which the feature `gui` brings; without it a
+  post-processor that names a script says that the build has no engine. With the switch `post_scripts` off (the default) nothing of it runs.
+* The sandbox loads only `string`, `table` and `math`; it takes out `dofile`, `loadfile`, `load`, `collectgarbage`, `print`, `require`,
+  `getmetatable`, `setmetatable`, `pcall` and `xpcall` (a `pcall` could swallow the stop of the limit of steps), `string.dump` and the random
+  functions. The steps are counted by a hook every thousand instructions; the memory is a limit of the allocator; the pattern functions of
+  `string` charge their work to the same steps and refuse a pattern with more than four repeats, one longer than 128 bytes or a subject
+  over a megabyte, because the work of a pattern is not counted by the instructions of the script.
+* The limits are the keys `post_script_fuel`, `post_script_memory_kb`, `post_script_max_lines`, `post_script_max_bytes` and
+  `post_script_max_file` of the motion file. The order of the work is the key `script_order` of the post-processor (`after` by default).
+* A script that is not text in UTF-8, bytecode, a link, a path out of the folder, or over the size is refused; a failure of any kind leaves
+  the program as it was (not even the rules are applied) and is told in the eight languages with the line of the script when there is one.
+* The tests 1 to 13 of the list below are in `src/postscript.rs` and `src/post.rs`, except that the 7th (the same lines on the three
+  systems) has only run on the system of the build; the 14th is the list of notices (the notice of Lua is
+  added by hand at the end of `docs/THIRD_PARTY_NOTICES`, because the tool that makes the list holds only the normal dependencies and the
+  Lua source comes with a build crate).
+* Still open: the same switch and limits as controls in Studio (the repository of Studio), and the real machine: a script has only run
+  on a computer.
 
 ## Context
 

@@ -9,7 +9,10 @@ readme = "README.md"
 
 [features]
 default = []
-gui = ["dep:eframe", "dep:png", "dep:arboard", "eh3d-view/gui", "eh3d-dock/gui", "eh3d-attachpanel/gui"]
+gui = ["scripts", "dep:eframe", "dep:png", "dep:arboard", "eh3d-view/gui", "eh3d-dock/gui", "eh3d-attachpanel/gui"]
+# the Lua engine of the scripts of the post-processors, in a sandbox (`post_scripts` in the motion file is still off by default); it builds the
+# C source of Lua 5.4 that the crate carries, so it needs a C compiler
+scripts = ["dep:mlua"]
 # GRBL, grblHAL and Marlin on a real serial port
 serial = ["eh3d-controller/serial"]
 
@@ -36,6 +39,8 @@ serde_json = "1"
 # the panel of the attachments of a project, shared by the programs: list, attach, link to a part, extract with a question and the viewer beside
 eh3d-attachpanel = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/attachpanel" }
 sha2 = "0.10"
+# Lua 5.4 (MIT) with its source carried by the crate: the engine of the scripts of the post-processors, only with the feature `scripts`
+mlua = { version = "0.10", default-features = false, features = ["lua54", "vendored"], optional = true }
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard"], optional = true }
 png = { version = "0.17", optional = true }
 # only to know whether the clipboard holds text (the menu of the right button greys Paste out when it does not)
