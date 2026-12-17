@@ -110,6 +110,8 @@ pub struct ImportCfg {
     pub curve_tolerance_mm: f64,
     /// The post-processors may run a script (off: a post-processor that names one is not run; the declarative rules always work).
     pub post_scripts: bool,
+    /// What a script of a post-processor may use (`post_script_fuel`, `post_script_memory_kb`, `post_script_max_lines`, `post_script_max_bytes`, `post_script_max_file`).
+    pub script: crate::postscript::ScriptLimits,
 }
 
 impl Default for ImportCfg {
@@ -125,6 +127,7 @@ impl Default for ImportCfg {
             safe_z_mm: 5.0,
             curve_tolerance_mm: 0.05,
             post_scripts: false,
+            script: crate::postscript::ScriptLimits::default(),
         }
     }
 }
@@ -810,6 +813,13 @@ impl MotionCfg {
             "import_plunge" => i.plunge_mm_min = ranged(v, 1.0, 100_000.0)?,
             "import_safe_z" => i.safe_z_mm = ranged(v, 0.1, 1000.0)?,
             "post_scripts" => i.post_scripts = flag(v)?,
+            "post_script_fuel" => i.script.fuel = ranged(v, 1000.0, 10_000_000_000.0)? as u64,
+            "post_script_memory_kb" => i.script.memory_kb = ranged(v, 256.0, 1_048_576.0)? as usize,
+            "post_script_max_lines" => i.script.max_lines = ranged(v, 1.0, 10_000_000.0)? as usize,
+            "post_script_max_bytes" => {
+                i.script.max_bytes = ranged(v, 1024.0, 1_073_741_824.0)? as usize
+            }
+            "post_script_max_file" => i.script.max_file = ranged(v, 64.0, 1_048_576.0)? as u64,
             "import_curve_tolerance" => i.curve_tolerance_mm = ranged(v, 0.0005, 5.0)?,
             "pcb_tool" => b.tool_mm = ranged(v, 0.02, 10.0)?,
             "pcb_passes" => b.passes = ranged(v, 1.0, 10.0)? as usize,
@@ -966,6 +976,11 @@ impl MotionCfg {
         t.push_str(&format!("import_max_points = {}\n", i.max_points));
         t.push_str(&format!("import_max_ms = {}\n", i.max_ms));
         t.push_str(&format!("post_scripts = {}\n", f(i.post_scripts)));
+        t.push_str(&format!("post_script_fuel = {}\n", i.script.fuel));
+        t.push_str(&format!("post_script_memory_kb = {}\n", i.script.memory_kb));
+        t.push_str(&format!("post_script_max_lines = {}\n", i.script.max_lines));
+        t.push_str(&format!("post_script_max_bytes = {}\n", i.script.max_bytes));
+        t.push_str(&format!("post_script_max_file = {}\n", i.script.max_file));
         for (k, v) in [
             ("import_depth", i.depth_mm),
             ("import_pass", i.pass_mm),
@@ -1148,6 +1163,49 @@ mod tests {
             c.guard.refuse_untrusted_position,
             "a value that cannot be used keeps the default"
         );
+    }
+
+    #[test]
+    fn the_limits_of_the_scripts_are_keys_of_the_motion_file_that_start_conservative_and_off() {
+        let (c, p) = MotionCfg::parse("");
+        assert!(p.is_empty() && !c.import.post_scripts, "scripts start off");
+        assert_eq!(c.import.script, crate::postscript::ScriptLimits::default());
+        let (c, p) = MotionCfg::parse(
+            "post_scripts = on\npost_script_fuel = 5000\npost_script_memory_kb = 512\npost_script_max_lines = 10\npost_script_max_bytes = 2048\npost_script_max_file = 128\n",
+        );
+        assert!(p.is_empty(), "{p:?}");
+        assert!(c.import.post_scripts);
+        assert_eq!(
+            c.import.script,
+            crate::postscript::ScriptLimits {
+                fuel: 5000,
+                memory_kb: 512,
+                max_lines: 10,
+                max_bytes: 2048,
+                max_file: 128,
+            }
+        );
+        let (back, problems) = MotionCfg::parse(&c.to_text());
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(back, c);
+        // a value out of its range or that is not a number is told and keeps the default
+        for bad in [
+            "post_script_fuel = 10\n",
+            "post_script_fuel = 99999999999\n",
+            "post_script_memory_kb = 0\n",
+            "post_script_max_lines = 0\n",
+            "post_script_max_bytes = 5\n",
+            "post_script_max_file = 9999999\n",
+            "post_script_fuel = many\n",
+        ] {
+            let (c, p) = MotionCfg::parse(bad);
+            assert_eq!(p.len(), 1, "{bad}: {p:?}");
+            assert_eq!(
+                c.import.script,
+                crate::postscript::ScriptLimits::default(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

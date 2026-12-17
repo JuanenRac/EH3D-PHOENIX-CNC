@@ -5,7 +5,7 @@ Good ideas that are not in the current version. Writing them here keeps anybody 
 | Idea | Why not yet | Revisit when |
 |---|---|---|
 | A real machine as the first proof | No real machine has been connected; the proof needs a person at a machine with the emergency stop in reach | the owner has a machine ready for the first run |
-| The scripts of the post-processors | The decision record fixes the direction (Lua in a sandbox) but no engine is built; the rules of a post-processor cover the usual cases | a post-processor needs logic that the rules cannot express |
+| A post-processor of a real controller written as a script | The Lua engine of the scripts is built and sandboxed and has only run on a computer, off by default; no post-processor of a real controller has been written with it | a post-processor needs logic that the rules cannot express |
 | The controller of HYDRA-UMC | The controller interface lists it, and the controller itself is not written on this side | the contract with HYDRA-UMC is accepted |
 | One program that drills and routes with the engines of the two programs of the suite | The engines are separate libraries today and a merged flow needs a decision about the jobs | both engines are used by this program |
 | A pendant or a hand wheel | It needs a real device and a decision about the protocol | a device is chosen |

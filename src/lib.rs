@@ -59,6 +59,7 @@ pub mod plan;
 pub mod pockets;
 pub mod post;
 pub mod postcheck;
+pub mod postscript;
 pub mod probe;
 pub mod problem;
 pub mod profiles;

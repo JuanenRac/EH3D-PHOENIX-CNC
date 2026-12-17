@@ -257,6 +257,18 @@ pub fn load_post(name: &str, settings_file: &Path, lang: &str) -> Result<LoadedP
     }
 }
 
+/// What the scripts of a post-processor may do in this run: the switch and the limits of the motion file.
+pub fn script_env<'a>(
+    cfg: &crate::motioncfg::MotionCfg,
+    lang: &'a str,
+) -> crate::post::ScriptEnv<'a> {
+    crate::post::ScriptEnv {
+        on: cfg.import.post_scripts,
+        limits: cfg.import.script,
+        lang,
+    }
+}
+
 /// What a board file was cut as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BoardInfo {
@@ -308,10 +320,9 @@ pub fn import_file_with(
         let mut lines = job.lines;
         if let Some(p) = post {
             notes.extend(p.problems.iter().cloned());
-            if let Err(label) = p.post.script_state(cfg.import.post_scripts) {
-                notes.push(label.text(lang).to_string());
-            }
-            lines = p.post.apply(&lines);
+            let (out, said) = p.post.apply_scripted(&lines, &script_env(cfg, lang));
+            notes.extend(said);
+            lines = out;
         }
         return Ok(Imported {
             lines,
@@ -338,10 +349,9 @@ pub fn import_file_with(
         .collect();
     if let Some(p) = post {
         notes.extend(p.problems.iter().cloned());
-        if let Err(label) = p.post.script_state(cfg.import.post_scripts) {
-            notes.push(label.text(lang).to_string());
-        }
-        lines = p.post.apply(&lines);
+        let (out, said) = p.post.apply_scripted(&lines, &script_env(cfg, lang));
+        notes.extend(said);
+        lines = out;
     }
     Ok(Imported {
         lines,

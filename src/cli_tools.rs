@@ -445,10 +445,13 @@ fn post_apply(
     lang: &str,
 ) -> (Vec<String>, String) {
     let mut said = post.1.clone();
-    if let Err(label) = post.0.script_state(cfg.import.post_scripts) {
-        said.push_str(&format!("{}\n", label.text(lang)));
+    let (out, notes) = post
+        .0
+        .apply_scripted(lines, &crate::workflow::script_env(cfg, lang));
+    for note in notes {
+        said.push_str(&format!("{note}\n"));
     }
-    (post.0.apply(lines), said)
+    (out, said)
 }
 
 fn joined(lines: &[String]) -> String {

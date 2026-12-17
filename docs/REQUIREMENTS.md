@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real machine: the controller is a simulator, a simulated GRBL, grblHAL or Marlin on a simulated cable, or a server in memory.
 
-The register has 227 requirements: 218 implemented, 2 prototype, 7 planned and 0 validated. By progress: 218 done, 2 partial, 1 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 227 requirements: 219 implemented, 2 prototype, 6 planned and 0 validated. By progress: 219 done, 2 partial, 0 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -165,7 +165,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PCNC-109 | A program is converted between millimetres and inches line by line, and nothing a machine can show is lost. | implemented | done | host-test | `src/units::there_and_back_again_loses_nothing_a_machine_can_show` | - |
 | PCNC-110 | Two equal programs do not differ and a longer cut is a line of the comparison. | implemented | done | host-test | `src/compare::a_longer_cut_a_new_tool_and_a_deeper_pass_are_each_a_line` | - |
 | PCNC-111 | A shift, a turn, a scale and a mirror transform a program and undo brings it back. | implemented | done | host-test | `src/transform::a_turn_and_its_opposite_bring_the_program_back` | - |
-| PCNC-112 | Run the scripts of a post-processor in a sandbox with every limit a key of the motion file. | planned | pending | none | `planned:post::a_script_runs_in_a_sandbox_with_its_limits` | Decided in a record, not built: this build has no engine and a post-processor that asks for a script says so. |
+| PCNC-112 | Run the scripts of a post-processor (Lua) in a sandbox with every limit a key of the motion file; off by default, and a script that fails leaves the program as it was. | implemented | done | host-test | `src/post::a_script_runs_in_the_order_the_post_processor_says_and_after_the_switch` | The tests of the sandbox, the limits (steps, memory, lines, bytes, file), the files and a seeded fuzz are in `src/postscript.rs` and run with the feature `scripts` (the window brings it); nothing ran on a machine. See `docs/ADR-0001-post-scripts.md`. |
 
 ## Settings, languages and the window
 

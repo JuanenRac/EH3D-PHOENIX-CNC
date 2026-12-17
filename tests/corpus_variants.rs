@@ -686,7 +686,12 @@ fn a_utf8_mark_changes_nothing_of_what_every_loader_reads() {
     let motion = dir.put(MOTION_FILE, &with_mark(MOTION));
     assert!(MotionCfg::read(&motion) == MotionCfg::parse(MOTION));
     let post = dir.put(POST_FILE, &with_mark(POST));
-    assert!(eh3d_phoenix_cnc::post::read(&post) == Some(eh3d_phoenix_cnc::post::Post::parse(POST)));
+    // what is read from a file also knows the folder it was read from (where its script is looked for): the rest is what the text says
+    let (mut read, read_problems) =
+        eh3d_phoenix_cnc::post::read(&post).expect("the post-processor");
+    assert_eq!(read.dir.as_deref(), post.parent());
+    read.dir = None;
+    assert!((read, read_problems) == eh3d_phoenix_cnc::post::Post::parse(POST));
     let macros = dir.put(MACROS_FILE, &with_mark(MACROS));
     assert!(Library::read(&macros, 100) == Library::parse(MACROS, 100));
     dir.put(MATERIALS_FILE, &with_mark(MATERIALS));
