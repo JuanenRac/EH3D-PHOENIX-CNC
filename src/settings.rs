@@ -191,7 +191,8 @@ impl Default for Settings {
             grbl_spindle_stop_on_pause: false,
             resume_plunge_feed_mm_min: 100.0,
             resume_backoff_lines: 16,
-            jog_soft_limits: JogMode::AfterHoming,
+            // a step past the travel is refused from the start, before the homing too; `homing` and `no` are the choice of the operator
+            jog_soft_limits: JogMode::Always,
             lint: LintCfg::default(),
             probe: ProbeCfg::default(),
             probe_grid_mm: 10.0,
@@ -1274,7 +1275,7 @@ server_jog_confirm_mm = 0
     #[test]
     fn the_probe_the_height_map_the_jog_limits_and_the_checks_are_in_the_settings_file() {
         let d = Settings::default();
-        assert!(d.jog_soft_limits == JogMode::AfterHoming && d.lint.enabled);
+        assert!(d.jog_soft_limits == JogMode::Always && d.lint.enabled);
         assert_eq!(d.probe, ProbeCfg::default());
         assert_eq!((d.probe_grid_mm, d.heightmap_segment_mm), (10.0, 1.0));
         assert_eq!((d.lint.max_feed_mm_min, d.lint.max_rpm), (5000.0, 24_000.0));
@@ -1289,8 +1290,14 @@ server_jog_confirm_mm = 0
         // a word that is not one keeps the default
         assert_eq!(
             Settings::parse("jog_soft_limits = maybe\n").jog_soft_limits,
+            JogMode::Always
+        );
+        // the other two are still chosen by name, and a file that says nothing refuses a jog past the travel before the homing
+        assert_eq!(
+            Settings::parse("jog_soft_limits = homing\n").jog_soft_limits,
             JogMode::AfterHoming
         );
+        assert_eq!(Settings::parse("").jog_soft_limits, JogMode::Always);
         assert_eq!(s.lint.rapid_floor_mm, -2.0);
         assert_eq!((s.lint.max_feed_mm_min, s.lint.max_rpm), (1800.0, 18_000.0));
         assert_eq!(

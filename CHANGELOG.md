@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A jog past the travel is refused from the start, before the homing too (`jog_soft_limits = always` is now the default):** a step by hand that would leave the travel is refused whole whether or not the machine was homed; what is refused after the homing is the same as before. `homing` (the limit holds only after the homing) and `no` stay as a choice of the operator in the settings file and in the settings window, and a word that is not one now keeps `always`. README of the eight languages and the tests of the default say so
 - **The button of the ribbon is the shared one of `eh3d-dock` (`ribbon_button`):** the copy of its drawing in `src/gui/ribbonui.rs` is removed, so the programs of the suite draw the same button; the buttons of the panels use it too. The sibling `EH3D-COMMON` is now taken at `v0.4.8` in the workflows (and in the workflow that takes the pictures of the window). Nothing changes for the user: the shared button is the same drawing, the same sizes and the same faint look for a button that is turned off.
 
 ## [0.3.1] - A jog past the travel is refused, the autolevel is in the window and a drawing has a time limit
