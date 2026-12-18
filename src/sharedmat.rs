@@ -169,7 +169,7 @@ fn dash(v: Option<f64>) -> String {
     v.map_or_else(|| "-".to_string(), num)
 }
 
-/// What a tool prints, what it says on the other stream and its exit code (0 it went through, 2 it could not be answered).
+/// What a tool prints, what it says on the other stream and its exit code (0 it went through, 1 it could not be answered, 2 the request is wrong).
 pub struct Said {
     pub out: String,
     pub err: String,
@@ -177,11 +177,20 @@ pub struct Said {
 }
 
 impl Said {
+    /// It could not be answered (exit code 1).
     fn fail(text: String) -> Said {
         Said {
             out: String::new(),
             err: format!("phoenix-cnc: {text}\n"),
+            code: 1,
+        }
+    }
+
+    /// The request is wrong: a material, a family or a request that does not exist (exit code 2).
+    fn usage(text: String) -> Said {
+        Said {
             code: 2,
+            ..Said::fail(text)
         }
     }
 }
@@ -245,14 +254,14 @@ fn warning_text(w: &StartWarning, lang: &str) -> String {
 pub fn feeds(spec: &str, lang: &str) -> Said {
     let req = match parse_request(spec) {
         Ok(r) => r,
-        Err(bad) => return Said::fail(say(lang, Msg::FeedsBadRequest, &[bad])),
+        Err(bad) => return Said::usage(say(lang, Msg::FeedsBadRequest, &[bad])),
     };
     let db = match database() {
         Ok(d) => d,
         Err(e) => return Said::fail(e),
     };
     let Some(w) = find(db, &req.material) else {
-        return Said::fail(say(lang, Msg::FeedsUnknown, &[req.material.as_str()]));
+        return Said::usage(say(lang, Msg::FeedsUnknown, &[req.material.as_str()]));
     };
     match (req.op, req.diameter_mm) {
         (op, None) => list_points(w, op, lang),
@@ -367,7 +376,7 @@ pub fn materials(family: &str, lang: &str) -> Said {
         Ok(f) => f,
         Err(()) => {
             let names = Family::ALL.map(Family::as_str).join(", ");
-            return Said::fail(say(
+            return Said::usage(say(
                 lang,
                 Msg::SharedUnknownFamily,
                 &[family.trim().to_string(), names],

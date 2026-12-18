@@ -244,9 +244,10 @@ fn feeds_tells_the_point_with_its_chip_load_and_what_a_person_should_know_in_eig
 #[test]
 fn feeds_refuses_with_the_exit_code_2_and_says_why() {
     for lang in LANGS {
-        for spec in ["unobtainium", "wood/mdf,contour,300"] {
+        // a material that does not exist is a wrong use (2); a request that cannot be worked out is 1
+        for (spec, want) in [("unobtainium", 2), ("wood/mdf,contour,300", 1)] {
             let r = feeds(spec, lang);
-            assert_eq!(r.code, 2, "{spec} {lang}");
+            assert_eq!(r.code, want, "{spec} {lang}");
             assert!(
                 r.out.is_empty() && r.err.starts_with("phoenix-cnc: "),
                 "{spec} {lang}"
@@ -262,7 +263,7 @@ fn feeds_refuses_with_the_exit_code_2_and_says_why() {
         assert!(bad.err.contains("carve"), "{lang}: {}", bad.err);
         let none = feeds("wood/mdf,drill", lang);
         assert_eq!(
-            none.code, 2,
+            none.code, 1,
             "{lang}: a material without that process is refused"
         );
     }
@@ -320,7 +321,7 @@ fn materials_lists_what_the_database_has_for_a_router_and_each_family_on_its_own
         let r = materials(f.as_str(), "en");
         let want = all.iter().filter(|w| w.family == f).count();
         if want == 0 {
-            assert_eq!(r.code, 2, "{f:?}");
+            assert_eq!(r.code, 1, "{f:?}");
         } else {
             assert_eq!(r.out.lines().count(), want + 1, "{f:?}");
             total += want;
@@ -626,7 +627,7 @@ fn the_help_names_the_new_tools_and_out_writes_what_they_print_to_a_new_file_onl
     );
     // never over a file that is there
     let second = run_in(&o, &s);
-    assert_eq!(second.code, 2);
+    assert_eq!(second.code, 1);
     assert_eq!(std::fs::read_to_string(&out).unwrap(), written);
     std::fs::remove_dir_all(&dir).unwrap();
 }

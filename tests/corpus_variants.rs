@@ -166,7 +166,7 @@ fn the_command_line_holds_the_ten_damaged_copies_of_a_program() {
                 );
                 assert!(start.elapsed() < TIME_LIMIT, "{tag}: Slow in {}", tool[0]);
                 if matches!(variant, Variant::Utf16Le | Variant::Utf16Be) {
-                    assert_eq!(done.code, 2, "{tag}: {} reads a program in UTF-16", tool[0]);
+                    assert_eq!(done.code, 1, "{tag}: {} reads a program in UTF-16", tool[0]);
                     assert!(done.err.contains(REFUSED_UTF16), "{tag}: {}", tool[0]);
                 }
             }
@@ -766,7 +766,7 @@ fn the_command_line_refuses_a_post_processor_or_a_motion_file_in_utf16() {
         ];
         let options = Options::parse(args).unwrap();
         let done = run_in(&options, &settings);
-        assert_eq!(done.code, 2, "{how}");
+        assert_eq!(done.code, 1, "{how}");
         assert!(done.err.contains(REFUSED_UTF16), "{how}: {}", done.err);
     }
     for (how, copy) in utf16_copies(MOTION) {
@@ -775,7 +775,7 @@ fn the_command_line_refuses_a_post_processor_or_a_motion_file_in_utf16() {
         let args = vec!["--times".to_string(), program.arg()];
         let options = Options::parse(args).unwrap();
         let done = run_with(&options, &settings, Some(&dir.settings()));
-        assert_eq!(done.code, 2, "{how}");
+        assert_eq!(done.code, 1, "{how}");
         assert!(done.err.contains(REFUSED_UTF16), "{how}: {}", done.err);
     }
 }

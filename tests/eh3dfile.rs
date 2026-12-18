@@ -507,7 +507,7 @@ fn the_command_saves_lists_opens_and_extracts() {
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("programs/01_square.nc"), "{out}");
     // what is there is never written over
-    assert_eq!(cli(&["extract", &file, "cnc", &into]).0, 2);
+    assert_eq!(cli(&["extract", &file, "cnc", &into]).0, 1);
     let other = text(&dir.join("other"));
     assert_eq!(cli(&["extract", &file, "cnc", &other]).0, 0);
     assert_eq!(cli(&["--help"]).0, 0);
@@ -521,19 +521,20 @@ fn a_wrong_request_creates_nothing() {
     let junk = text(&dir.join("junk.dxf"));
     fs::write(&junk, "garbage").unwrap();
     let nc = example("01_square.nc");
-    for args in [
-        vec![],
-        vec!["melt", &file],
-        vec!["save", &file],
-        vec!["save", &other, "--program", &nc],
-        vec!["save", &file, "--drawing", &junk],
-        vec!["save", &file, "--program", &nc, "--oops"],
-        vec!["import", &file, &junk],
-        vec!["open", &file],
-        vec!["take", &file, "cad", "outline.dxf"],
-        vec!["list"],
+    // 2 = a wrong use of the command, 1 = the work could not be done
+    for (args, want) in [
+        (vec![], 2),
+        (vec!["melt", &file], 2),
+        (vec!["save", &file], 2),
+        (vec!["save", &other, "--program", &nc], 1),
+        (vec!["save", &file, "--drawing", &junk], 1),
+        (vec!["save", &file, "--program", &nc, "--oops"], 2),
+        (vec!["import", &file, &junk], 1),
+        (vec!["open", &file], 1),
+        (vec!["take", &file, "cad", "outline.dxf"], 1),
+        (vec!["list"], 2),
     ] {
-        assert_eq!(cli(&args).0, 2, "{args:?}");
+        assert_eq!(cli(&args).0, want, "{args:?}");
         assert!(!Path::new(&file).exists(), "{args:?}");
         assert!(!Path::new(&other).exists(), "{args:?}");
     }
@@ -562,7 +563,7 @@ fn the_command_line_never_puts_the_credential_of_a_link_in_a_project() {
         .collect()
     };
     let out = eh3dcli::run(&words(&motion));
-    assert_eq!(out.code, 2);
+    assert_eq!(out.code, 1);
     assert!(out.err.contains("klipper.api_key"), "{}", out.err);
     assert!(!out.err.contains(&value) && !out.out.contains(&value));
     assert!(!path.exists(), "a refusal writes nothing");
@@ -573,6 +574,6 @@ fn the_command_line_never_puts_the_credential_of_a_link_in_a_project() {
     assert_eq!(out.code, 0, "{}", out.err);
     // and a refusal leaves a project that is there as it was
     let before = fs::read(&path).unwrap();
-    assert_eq!(eh3dcli::run(&words(&motion)).code, 2);
+    assert_eq!(eh3dcli::run(&words(&motion)).code, 1);
     assert_eq!(fs::read(&path).unwrap(), before);
 }
