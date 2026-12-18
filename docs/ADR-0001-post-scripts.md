@@ -23,6 +23,7 @@ the tests, so that the work starts from a decision and not from a discussion.
   systems) has only run on the system of the build; the 14th is the list of notices (the notice of Lua is
   added by hand at the end of `docs/THIRD_PARTY_NOTICES`, because the tool that makes the list holds only the normal dependencies and the
   Lua source comes with a build crate).
+* The CI builds it with `--features gui` on Linux and Windows, which have a C compiler, and the tests of the engine run on both (macOS is not in the matrix).
 * Still open: the same switch and limits as controls in Studio (the repository of Studio), and the real machine: a script has only run
   on a computer.
 

@@ -295,7 +295,7 @@ pub struct Imported {
 
 /// Reads a drawing (HPGL, DXF or SVG) or a board layer (Gerber or Excellon) within the limits of the motion file and turns it into the program
 /// that cuts along it. The post-processor, when one is given, writes the lines last; a script it asks for is not run unless `post_scripts` is on
-/// (and there is no engine yet).
+/// (and the build has the Lua engine, the feature `scripts`).
 pub fn import_file(
     path: &Path,
     cfg: &MotionCfg,

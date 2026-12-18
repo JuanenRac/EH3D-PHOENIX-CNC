@@ -1231,12 +1231,11 @@ impl Session {
         if self.probe_refused("probe", confirmed) {
             return false;
         }
-        // on Marlin the zero of the work after the touch is `G92` (it does not take `G10 L20`), which the controller follows; that needs the Z
-        // of the machine to be believed, so a Marlin that was not homed does not probe
+        // on Marlin the zero of the work after the touch is `G92` (it does not take `G10 L20`), which the controller follows; the touch does not
+        // need the Z of the machine to be believed (the owner allowed it without homing), so a Marlin that was not homed probes with a warning
         let marlin = self.family == Family::Marlin;
         if marlin && !self.position_trusted()[2] {
             self.note(Lg::ProbeUntrusted);
-            return false;
         }
         let lines = if marlin {
             z_touch_off_lines_marlin(cfg)
@@ -2604,11 +2603,18 @@ G0 X2",
     }
 
     #[test]
-    fn the_z_probe_is_refused_on_a_marlin_that_was_not_homed_before_anything_is_sent() {
+    fn the_z_probe_on_a_marlin_that_was_not_homed_goes_ahead_with_one_warning_and_the_z_stays_not_believed(
+    ) {
         let mut s = marlin_session();
-        assert!(!s.probe_z(&ProbeCfg::default(), true));
+        assert!(s.probe_z(&ProbeCfg::default(), true), "{:?}", s.log);
         assert_eq!(said(&s, Lg::ProbeUntrusted), 1, "{:?}", s.log);
-        assert!(s.inflight.is_none());
+        s.wait_idle();
+        assert!(!s.position_trusted()[2], "{:?}", s.log);
+        // a Marlin that was homed gets no warning
+        let mut s = marlin_session();
+        s.home();
+        assert!(s.probe_z(&ProbeCfg::default(), true), "{:?}", s.log);
+        assert_eq!(said(&s, Lg::ProbeUntrusted), 0, "{:?}", s.log);
         // an order that was not confirmed is refused first, whatever the position
         let mut s = marlin_session();
         assert!(!s.probe_z(&ProbeCfg::default(), false));
