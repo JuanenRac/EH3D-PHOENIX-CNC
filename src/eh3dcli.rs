@@ -131,7 +131,7 @@ fn job(mut args: Vec<String>) -> Result<Outcome, Fail> {
                     .push_str(&format!("{} branch(es)\n", listing.rows.len()));
                 notes(&mut o, &listing.warnings);
             }
-            o.code = i32::from(!listing.warnings.is_empty());
+            o.code = warnings_code(&listing.warnings);
         }
         "save" => {
             let inputs = Inputs {
@@ -217,7 +217,7 @@ fn job(mut args: Vec<String>) -> Result<Outcome, Fail> {
                     .push_str(&format!("{count} files written to {}\n", dir.display()));
             }
             notes(&mut o, &opened.warnings);
-            o.code = i32::from(!opened.warnings.is_empty());
+            o.code = warnings_code(&opened.warnings);
         }
         "take" => {
             let motion = eh3dfile::motion_of(flag(&mut args, "--motion")?.as_deref())?;
@@ -256,4 +256,13 @@ pub fn run(args: &[String]) -> Outcome {
         err: format!("phoenix-cnc: {}\n", why.message()),
         code: why.code(),
     })
+}
+
+/// The code of a reading that ended: 3 when it has warnings only, 0 when it has none.
+fn warnings_code(warnings: &[String]) -> i32 {
+    if warnings.is_empty() {
+        0
+    } else {
+        3
+    }
 }

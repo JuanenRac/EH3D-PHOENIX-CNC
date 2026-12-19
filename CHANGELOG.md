@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- `project list` and `project open` end with exit code 3, not 1, when they finish with warnings only, as the rest of the suite does.
+
 - **The Z probe on Marlin goes ahead without homing, with a warning:** a Marlin that was not homed (or lost its place) is no longer refused the probe: the cycle runs, the zero of the work is set with `G92 Z` where the head touches, and the log warns once, in the eight languages, that the Z of the machine stays not believed and the limits of the travel stay unknown until the homing. A Marlin that was homed gets no warning. README of the eight languages, the requirement PCNC-193 and its test say so. Tried on the simulated Marlin only; the translations of the warning have not been reviewed by a native speaker; nothing has run on a real machine
 - **Notes on the Lua engine of the post-processors:** the build needs a C compiler (the crate `mlua` builds the Lua 5.4 source it carries): the Linux and Windows jobs of the workflow have one, which is also what gives the same lines on both systems, and the comment of `import_file` no longer says that there is no engine
 - **The lints are the same block in every Rust repository of the suite:** `[workspace.lints.rust]` refuses unsafe code and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes the block with `[lints] workspace = true`; the calls of the system that really need unsafe code carry an explicit allowance and the reason for it.
