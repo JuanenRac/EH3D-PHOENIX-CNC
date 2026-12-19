@@ -194,7 +194,7 @@ fn the_damaged_programs_of_the_folder_are_read_or_refused_as_their_variant_says(
                     done.code
                 );
                 if matches!(variant, Variant::Utf16Le | Variant::Utf16Be) {
-                    assert_eq!(done.code, 2, "{tag}: the command line reads UTF-16");
+                    assert_eq!(done.code, 1, "{tag}: the command line reads UTF-16");
                 }
             }
             assert!(start.elapsed() < TIME_LIMIT, "{tag}: Slow");

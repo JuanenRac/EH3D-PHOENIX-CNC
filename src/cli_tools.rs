@@ -8,7 +8,7 @@
 //! profile file of the user), `--compare` (two programs), `--holder` (the tool holder against the material), `--life` (the wear of the tools pass by pass),
 //! `--restart` (the program as it restarts from a line) and `--template` / `--templates` (the settings of a kind of machine). The work is in `units`,
 //! `timesplit`, `offsets`, `postcheck`, `compare`, `holder`, `life`, `restart` and `templates`; this module reads the files, picks the language and the
-//! settings, and makes the text and the exit code (0 clean, 1 something to read, 2 error), so the binary only prints what it is given. With `--out` what
+//! settings, and makes the text and the exit code (0 clean, 1 something to read or the work not done, 2 wrong use), so the binary only prints what it is given. With `--out` what
 //! a tool prints goes to a new file instead, and never over one that is there. Nothing is sent to a machine.
 
 use std::io::Write;
@@ -31,16 +31,25 @@ pub struct Outcome {
     pub out: String,
     /// What goes to the standard error.
     pub err: String,
-    /// 0 clean, 1 something to read, 2 error.
+    /// The exit code of the suite: 0 clean, 1 a check was not passed (something to read) or the work could not be done, 2 the command line was used wrongly.
     pub code: i32,
 }
 
 impl Outcome {
+    /// The work could not be done (a file that cannot be read, a refusal of the tool): exit code 1, and the reason.
     fn failed(why: String) -> Outcome {
         Outcome {
             out: String::new(),
             err: format!("phoenix-cnc: {why}\n"),
+            code: 1,
+        }
+    }
+
+    /// The command line was used wrongly (a name that does not exist, something it needs that is missing): exit code 2, and the reason.
+    fn usage(why: String) -> Outcome {
+        Outcome {
             code: 2,
+            ..Outcome::failed(why)
         }
     }
 }
@@ -174,11 +183,11 @@ pub fn format_check_in(
                 code: i32::from(to_read(&found)),
             }
         }
-        Found::NotFound => Outcome::failed(say(lang, Msg::FmtUnknownProfile, &[profile.trim()])),
+        Found::NotFound => Outcome::usage(say(lang, Msg::FmtUnknownProfile, &[profile.trim()])),
         Found::Invalid(findings) => Outcome {
             out: String::new(),
             err: texts(&findings, lang),
-            code: 2,
+            code: 1,
         },
     }
 }
@@ -237,7 +246,7 @@ fn problems_text(file: &str, problems: &[crate::problem::Problem], lang: &str) -
 }
 
 /// `--flatten`: the program with its parameters, expressions, subroutines and loops worked out into plain lines. A program that cannot be
-/// worked out prints nothing, says the line and the reason, and gives the exit code 2.
+/// worked out prints nothing, says the line and the reason, and gives the exit code 1.
 pub fn flatten(lines: &[String], lang: &str) -> Outcome {
     match crate::params::flatten(lines) {
         Ok(f) => {
@@ -252,13 +261,13 @@ pub fn flatten(lines: &[String], lang: &str) -> Outcome {
         Err(why) => Outcome {
             out: String::new(),
             err: format!("phoenix-cnc: {}\n", why.text(lang)),
-            code: 2,
+            code: 1,
         },
     }
 }
 
 /// `--stock-sim`: what the program takes away from a block of stock, and where the tool meets material it should not (a rapid move through material, a cut
-/// below the bottom of the block). It simulates nothing (exit code 2, and the reason) while the motion file does not say `stock_sim = on`; the exit code is 1
+/// below the bottom of the block). It simulates nothing (exit code 1, and the reason) while the motion file does not say `stock_sim = on`; the exit code is 1
 /// when a finding is dangerous and 0 otherwise.
 pub fn stock_sim(
     lines: &[String],
@@ -288,13 +297,13 @@ pub fn stock_sim(
         Err(why) => Outcome {
             out: String::new(),
             err: format!("phoenix-cnc: {}\n{}", why.text(lang), eff.remark_text(lang)),
-            code: 2,
+            code: 1,
         },
     }
 }
 
 /// `--autolevel MAP`: the program corrected to follow the map of the height of the stock goes to the standard output, and the report of how much each move
-/// changes (with the lines of the program that was written) to the standard error. It makes nothing (exit code 2, and the reason) while the motion file does not
+/// changes (with the lines of the program that was written) to the standard error. It makes nothing (exit code 1, and the reason) while the motion file does not
 /// say `autolevel = on`, when the map cannot be read or moves a Z more than `autolevel_max_reach`, and when the program has something that cannot be corrected
 /// without guessing. Nothing is sent to a machine.
 pub fn autolevel(
@@ -307,7 +316,7 @@ pub fn autolevel(
     let refused = |why: Fail, eff: &Effective| Outcome {
         out: String::new(),
         err: format!("phoenix-cnc: {}\n{}", why.text(lang), eff.remark_text(lang)),
-        code: 2,
+        code: 1,
     };
     let eff = Effective::of(lines);
     if !cfg.autolevel.enabled {
@@ -480,11 +489,11 @@ fn said(s: crate::sharedmat::Said) -> Outcome {
     }
 }
 
-/// `--dialect-check`: the dialect against its simulator, on the cable of the motion file; exit code 0 when every step passed and 2 when one
+/// `--dialect-check`: the dialect against its simulator, on the cable of the motion file; exit code 0 when every step passed and 1 when one
 /// did not (the check was not passed).
 pub fn dialect_check(name: &str, settings_file: Option<&Path>, lang: &str) -> Outcome {
     let Some(d) = crate::link::Dialect::from_key(name) else {
-        return Outcome::failed(format!("unknown dialect '{name}'"));
+        return Outcome::usage(format!("unknown dialect '{name}'"));
     };
     let motion = settings_file
         .map(crate::motioncfg::motion_path)
@@ -503,18 +512,18 @@ pub fn dialect_check(name: &str, settings_file: Option<&Path>, lang: &str) -> Ou
     Outcome {
         out: report.text(lang),
         err: String::new(),
-        code: if report.passed() { 0 } else { 2 },
+        code: if report.passed() { 0 } else { 1 },
     }
 }
 
-/// `--drill-array`: the program of a grid of holes, from the `array_*` keys of the motion file. It makes nothing (exit code 2, and the reason) while
+/// `--drill-array`: the program of a grid of holes, from the `array_*` keys of the motion file. It makes nothing (exit code 1, and the reason) while
 /// the file does not say `drill_array = on`, and the lines of the file that could not be used are named before the reason.
 pub fn drill_array(settings_file: Option<&Path>, lang: &str) -> Outcome {
     wizard(crate::wizard::Kind::Drill, settings_file, lang)
 }
 
 /// `--pocket-rect` and `--pocket-round` (and `--drill-array`): the program of a wizard, from its keys of the motion file, the same one that the
-/// panel of the wizards shows. It makes nothing (exit code 2, and the reason) while the file does not switch the wizard on.
+/// panel of the wizards shows. It makes nothing (exit code 1, and the reason) while the file does not switch the wizard on.
 pub fn wizard(kind: crate::wizard::Kind, settings_file: Option<&Path>, lang: &str) -> Outcome {
     let (cfg, problems) = settings_file
         .map(crate::motioncfg::motion_path)
@@ -540,7 +549,7 @@ pub fn wizard(kind: crate::wizard::Kind, settings_file: Option<&Path>, lang: &st
         Some(why) => Outcome {
             out: String::new(),
             err: format!("{said}phoenix-cnc: {why}\n"),
-            code: 2,
+            code: 1,
         },
     }
 }
@@ -666,7 +675,7 @@ pub fn template(name: Option<&str>, lang: &str) -> Outcome {
                 err: String::new(),
                 code: 0,
             },
-            None => Outcome::failed(crate::templates::unknown(n, lang)),
+            None => Outcome::usage(crate::templates::unknown(n, lang)),
         },
     }
 }
@@ -686,9 +695,9 @@ pub fn deliver(o: &Options, r: Outcome, lang: &str) -> Outcome {
     let (said, code) = match wrote {
         Ok(()) => (say(lang, Msg::OutWritten, &[shown]), r.code),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            (say(lang, Msg::OutExists, &[shown]), 2)
+            (say(lang, Msg::OutExists, &[shown]), 1)
         }
-        Err(e) => (say(lang, Msg::OutError, &[shown, e.to_string()]), 2),
+        Err(e) => (say(lang, Msg::OutError, &[shown, e.to_string()]), 1),
     };
     Outcome {
         out: String::new(),
@@ -757,13 +766,13 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
         return template(Some(name), lang);
     }
     let Some(path) = o.file.as_ref() else {
-        return Outcome::failed("this needs a G-code file".to_string());
+        return Outcome::usage("this needs a G-code file".to_string());
     };
     let (cfg, cfg_problems) = settings_file
         .map(crate::motioncfg::motion_path)
         .map(|p| crate::motioncfg::MotionCfg::read(&p))
         .unwrap_or_default();
-    // a motion file in UTF-16 is refused (exit code 2), not run as one that says nothing
+    // a motion file in UTF-16 is refused (exit code 1), not run as one that says nothing
     if cfg_problems
         .iter()
         .any(|p| p.line == 0 && p.why == crate::problem::Why::Utf16)
@@ -859,7 +868,7 @@ fn run_on_file(
     }
     match o.format.as_deref() {
         Some(profile) => format_check_in(&lines, profile, lang, settings_file),
-        None => Outcome::failed("nothing to do".to_string()),
+        None => Outcome::usage("nothing to do".to_string()),
     }
 }
 
@@ -870,7 +879,7 @@ pub fn run(o: &Options) -> i32 {
         Err(code) => {
             let said = crate::problem::refusal(&crate::settings::settings_path(), code, "en");
             eprintln!("phoenix-cnc: {said}");
-            return 2;
+            return 1;
         }
     };
     if let Some(name) = o.profile.as_ref() {
@@ -1060,7 +1069,7 @@ mod tests {
         // a file that is not there is an error and says which
         let o = options(&["--offsets", "cnc11_no_such_file.nc"]);
         let r = run_in(&o, &s);
-        assert_eq!(r.code, 2);
+        assert_eq!(r.code, 1);
         assert!(r.err.contains("cnc11_no_such_file.nc"), "{}", r.err);
         // no tool asked for
         assert!(!wanted(&options(&[&a.arg()])));
@@ -1091,7 +1100,7 @@ mod tests {
             file: Some(PathBuf::from("cnc11_none.nc")),
             ..Options::default()
         };
-        assert_eq!(run_in(&nothing, &s).code, 2);
+        assert_eq!(run_in(&nothing, &s).code, 1);
     }
 
     /// A path in the temporary folder that nothing is at, removed when the test is over whatever was written there.
@@ -1137,7 +1146,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&out.0).unwrap(), "G20\nG1 X1 F10\n");
         // the same file again is refused and keeps what it had
         let again = run_in(&o, &s);
-        assert_eq!(again.code, 2);
+        assert_eq!(again.code, 1);
         assert!(
             again
                 .err
@@ -1148,7 +1157,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&out.0).unwrap(), "G20\nG1 X1 F10\n");
         // the program that was read is not written over either
         let same = options(&["--convert", "in", "--out", &input.arg(), &input.arg()]);
-        assert_eq!(run_in(&same, &s).code, 2);
+        assert_eq!(run_in(&same, &s).code, 1);
         assert_eq!(
             std::fs::read_to_string(&input.0).unwrap(),
             "G21\nG1 X25.4 F254\n"
@@ -1179,7 +1188,7 @@ mod tests {
             &options(&["--times", "--out", &nowhere.to_string_lossy(), &input.arg()]),
             &s,
         );
-        assert_eq!(bad.code, 2);
+        assert_eq!(bad.code, 1);
         assert!(bad.err.contains("could not be written"), "{}", bad.err);
     }
 
@@ -1223,7 +1232,7 @@ mod tests {
             "base = grbl\nflavour = sweet\nmax_line = lots\n",
         );
         let b = run_in(&options(&["--format", &broken.arg(), &program.arg()]), &s);
-        assert_eq!(b.code, 2);
+        assert_eq!(b.code, 1);
         assert!(
             b.err.contains("Line 2 of the profile: 'flavour'"),
             "{}",
@@ -1289,7 +1298,7 @@ mod tests {
             r.err
         );
         let past = run_in(&options(&["--restart", "99", &program.arg()]), &s);
-        assert_eq!(past.code, 2);
+        assert_eq!(past.code, 1);
         assert!(past.err.contains("there is no line 99"), "{}", past.err);
         // the templates need no program
         let t = run_in(&options(&["--template", "router"]), &s);
@@ -1322,7 +1331,7 @@ mod tests {
                 &s
             )
             .code,
-            2
+            1
         );
     }
 
@@ -1468,7 +1477,7 @@ mod tests {
         // a file that is not a drawing is an error in the language, and a missing one too
         let junk = Temp::new("imp.txt", "hello");
         let e = run_in(&options(&["--import", "--lang", "de", &junk.arg()]), &s);
-        assert_eq!(e.code, 2);
+        assert_eq!(e.code, 1);
         assert!(
             e.err.contains("Das Format der Datei ist nicht bekannt."),
             "{}",
@@ -1476,7 +1485,7 @@ mod tests {
         );
         assert_eq!(
             run_in(&options(&["--import", "cnc_no_such_drawing.svg"]), &s).code,
-            2
+            1
         );
     }
 
@@ -1505,7 +1514,7 @@ mod tests {
         assert!(i.out.starts_with("G21\n"), "{}", i.out);
         // a post-processor that is not there
         let none = run_in(&options(&["--post", "nothere", &program.arg()]), &s);
-        assert_eq!(none.code, 2);
+        assert_eq!(none.code, 1);
         assert!(none
             .err
             .contains("There is no post-processor with that name."));
@@ -1566,7 +1575,7 @@ mod tests {
         // a parameter that was never given a value: nothing is printed, the line and the reason are told in the language
         let bad = Temp::new("flatbad.nc", "G21\nG1 X#7 F100\n");
         let e = run_in(&options(&["--flatten", "--lang", "es", &bad.arg()]), &s);
-        assert_eq!(e.code, 2);
+        assert_eq!(e.code, 1);
         assert!(e.out.is_empty(), "{}", e.out);
         assert!(
             e.err.contains("Línea 2:") && e.err.contains("#7"),
@@ -1586,7 +1595,7 @@ mod tests {
         assert!(o.stock_sim && wanted(&o));
         // no motion file: the simulation is off, nothing is simulated and the reason is told
         let r = run_in(&o, &s);
-        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         assert!(r.err.contains("stock_sim = on"), "{}", r.err);
         let dir = std::env::temp_dir().join(format!("cnc_stocksim_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1630,7 +1639,7 @@ mod tests {
         assert!(o.autolevel.is_some() && wanted(&o));
         // no motion file: the autolevel is off, nothing is made and the reason is told
         let r = run_in(&o, &s);
-        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         assert!(r.err.contains("autolevel = on"), "{}", r.err);
         let dir = std::env::temp_dir().join(format!("cnc_autolevel_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1664,7 +1673,7 @@ mod tests {
         )
         .unwrap();
         let far = run_with(&o, &s, Some(&settings));
-        assert_eq!((far.code, far.out.as_str()), (2, ""), "{}", far.err);
+        assert_eq!((far.code, far.out.as_str()), (1, ""), "{}", far.err);
         assert!(far.err.contains("autolevel_max_reach"), "{}", far.err);
         std::fs::write(dir.join("phoenix-cnc-motion.txt"), "autolevel = on\n").unwrap();
         let gone = run_with(
@@ -1672,7 +1681,7 @@ mod tests {
             &s,
             Some(&settings),
         );
-        assert_eq!((gone.code, gone.out.as_str()), (2, ""), "{}", gone.err);
+        assert_eq!((gone.code, gone.out.as_str()), (1, ""), "{}", gone.err);
         let arc = Temp::new("autolevelarc.nc", "G0 X0 Y0\nG1 Z0 F1\nG2 X5 Y5 I1 J1\n");
         let curved = run_with(
             &options(&["--autolevel", &map.arg(), &arc.arg()]),
@@ -1681,7 +1690,7 @@ mod tests {
         );
         assert_eq!(
             (curved.code, curved.out.as_str()),
-            (2, ""),
+            (1, ""),
             "{}",
             curved.err
         );
@@ -1761,13 +1770,13 @@ mod tests {
             &BOARD_COPPER.replace("Copper,L1,Top", "Soldermask,Top"),
         );
         let w = run_in(&options(&["--import", "--lang", "de", &mask.arg()]), &s);
-        assert_eq!(w.code, 2);
+        assert_eq!(w.code, 1);
         assert!(w.err.contains("keine Lage"), "{}", w.err);
         let wrong = run_in(
             &options(&["--import", "--layer", "drill", &copper.arg()]),
             &s,
         );
-        assert_eq!(wrong.code, 2, "{}", wrong.err);
+        assert_eq!(wrong.code, 1, "{}", wrong.err);
         // the post-processor works on a board too
         let post = Temp::new("board-post.txt", "header = (board)\nreplace = G0 -> G00\n");
         let with = run_in(
@@ -1790,10 +1799,10 @@ mod tests {
         assert!(rect.pocket_rect && wanted(&rect) && round.pocket_round && wanted(&round));
         // no settings file at all: the defaults, which are off
         let r = run_in(&rect, &s);
-        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         assert!(r.err.contains("pocket_rect = on"), "{}", r.err);
         let r = run_in(&round, &s);
-        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         assert!(r.err.contains("pocket_round = on"), "{}", r.err);
         let dir = std::env::temp_dir().join(format!("cnc_pockets_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1809,7 +1818,7 @@ mod tests {
             Some("(rectangular pocket 40 x 25 at 0, 0, depth 3)")
         );
         let other = run_with(&round, &s, Some(&settings));
-        assert_eq!((other.code, other.out.as_str()), (2, ""));
+        assert_eq!((other.code, other.out.as_str()), (1, ""));
         // the numbers of the file, in the language of the window
         std::fs::write(
             &motion,
@@ -1834,7 +1843,7 @@ mod tests {
             &s,
             Some(&settings),
         );
-        assert_eq!(big.code, 2);
+        assert_eq!(big.code, 1);
         assert!(big.out.is_empty());
         assert!(
             big.err.contains("phoenix-cnc-motion.txt: 5:")
@@ -1852,7 +1861,7 @@ mod tests {
         assert!(o.drill_array && wanted(&o));
         // no settings file at all: the defaults, which are off
         let r = run_in(&o, &s);
-        assert_eq!((r.code, r.out.as_str()), (2, ""), "{}", r.err);
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         assert!(r.err.contains("drill_array = on"), "{}", r.err);
         let dir = std::env::temp_dir().join(format!("cnc_drillarray_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1865,7 +1874,7 @@ mod tests {
             &s,
             Some(&settings),
         );
-        assert_eq!(off.code, 2);
+        assert_eq!(off.code, 1);
         assert!(
             off.out.is_empty() && off.err.contains("apagada"),
             "{}",
@@ -1894,7 +1903,7 @@ mod tests {
             &s,
             Some(&settings),
         );
-        assert_eq!(many.code, 2);
+        assert_eq!(many.code, 1);
         assert!(many.out.is_empty());
         assert!(
             many.err.contains("phoenix-cnc-motion.txt: 5:") && many.err.contains("400 Löcher"),

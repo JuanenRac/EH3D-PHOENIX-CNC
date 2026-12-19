@@ -53,7 +53,7 @@ fn main() -> eframe::Result {
 }
 
 /// `--gcode WORD`: prints the help of a G-code word, or of the words of a line, and returns the exit code (0 when there is help, 2 when
-/// no word of the argument has any).
+/// no word of the argument has any: the argument is wrong).
 fn print_gcode_help(o: &Options) -> i32 {
     let arg = o.gcode.as_deref().unwrap_or("");
     let lang = o.lang.map_or("en", |l| l.code());
@@ -69,8 +69,8 @@ fn print_gcode_help(o: &Options) -> i32 {
     }
 }
 
-/// `--macros FILE`: checks a file of macros and returns the exit code (0 when nothing needs reading, 1 when something does, 2 when the
-/// file cannot be read). The settings come from the settings file, as in the window.
+/// `--macros FILE`: checks a file of macros and returns the exit code (0 when nothing needs reading, 1 when something does or the
+/// file cannot be read, 2 when no file is named). The settings come from the settings file, as in the window.
 fn print_macros_check(o: &Options) -> i32 {
     use eh3d_phoenix_cnc::{macrocheck, settings};
     let Some(path) = o.macros.as_ref() else {
@@ -83,11 +83,11 @@ fn print_macros_check(o: &Options) -> i32 {
                 "phoenix-cnc: {} is too big for a file of macros",
                 path.display()
             );
-            return 2;
+            return 1;
         }
         Err(e) => {
             eprintln!("phoenix-cnc: {}: {e}", path.display());
-            return 2;
+            return 1;
         }
     };
     let s = match settings::Settings::read(&settings::settings_path()) {
@@ -97,7 +97,7 @@ fn print_macros_check(o: &Options) -> i32 {
                 "phoenix-cnc: {}",
                 eh3d_phoenix_cnc::problem::refusal(&settings::settings_path(), code, "en")
             );
-            return 2;
+            return 1;
         }
     };
     let lang = o.lang.unwrap_or(s.lang).code();
@@ -108,7 +108,7 @@ fn print_macros_check(o: &Options) -> i32 {
                 "phoenix-cnc: {}",
                 eh3d_phoenix_cnc::problem::refusal(path, code, lang)
             );
-            return 2;
+            return 1;
         }
     };
     let (text, problems) = macrocheck::validate_text(&text, &s.tuning, lang);
@@ -116,8 +116,8 @@ fn print_macros_check(o: &Options) -> i32 {
     i32::from(problems > 0)
 }
 
-/// `--report FILE`: prints the report of the program and returns the exit code (0 when nothing needs reading, 1 when something does, 2 when
-/// the file cannot be read). The settings come from the settings file, as in the window.
+/// `--report FILE`: prints the report of the program and returns the exit code (0 when nothing needs reading, 1 when something does or
+/// the file cannot be read, 2 when no file is named or the machine profile does not exist). The settings come from the settings file, as in the window.
 fn print_report(o: &Options) -> i32 {
     use eh3d_phoenix_cnc::{report, settings};
     let Some(path) = o.file.as_ref() else {
@@ -127,11 +127,11 @@ fn print_report(o: &Options) -> i32 {
         Ok(b) if b.len() <= 64 * 1024 * 1024 => b,
         Ok(_) => {
             eprintln!("phoenix-cnc: {} is too big for a report", path.display());
-            return 2;
+            return 1;
         }
         Err(e) => {
             eprintln!("phoenix-cnc: {}: {e}", path.display());
-            return 2;
+            return 1;
         }
     };
     // the same reading as the program: every byte is a character, so a file in any code page is read
@@ -142,7 +142,7 @@ fn print_report(o: &Options) -> i32 {
                 "phoenix-cnc: {}: not read ({code}: the file is text in UTF-16)",
                 path.display()
             );
-            return 2;
+            return 1;
         }
     };
     let mut s = match settings::Settings::read(&settings::settings_path()) {
@@ -152,7 +152,7 @@ fn print_report(o: &Options) -> i32 {
                 "phoenix-cnc: {}",
                 eh3d_phoenix_cnc::problem::refusal(&settings::settings_path(), code, "en")
             );
-            return 2;
+            return 1;
         }
     };
     if let Some(name) = o.profile.as_ref() {
@@ -193,7 +193,7 @@ fn print_report(o: &Options) -> i32 {
             Ok(()) => eprintln!("phoenix-cnc: work report written to {}", out.display()),
             Err(e) => {
                 eprintln!("phoenix-cnc: {}: {e}", out.display());
-                return 2;
+                return 1;
             }
         }
     }

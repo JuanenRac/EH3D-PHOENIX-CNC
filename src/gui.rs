@@ -1185,7 +1185,7 @@ pub fn run(o: &Options) -> eframe::Result {
         Ok(l) => l,
         Err(e) => {
             eprintln!("phoenix-cnc: {e}");
-            std::process::exit(2);
+            std::process::exit(1);
         }
     };
     let picture = o.shot.is_some();

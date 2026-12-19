@@ -13,26 +13,56 @@ use crate::eh3dfile::{self, Identity, Inputs};
 /// How `project` is written.
 pub const USAGE: &str = "usage:\n  phoenix-cnc project list FILE.eh3d [--json]\n  phoenix-cnc project save FILE.eh3d [--program P.nc] [--drawing D] [--tools T] [--motion M] [--name NAME] [--id ID]\n  phoenix-cnc project import FILE.eh3d PROGRAM.nc|DRAWING [--motion M] [--name NAME] [--id ID]\n  phoenix-cnc project open FILE.eh3d [--into DIR]\n  phoenix-cnc project take FILE.eh3d BRANCH NAME [--motion M]\n  phoenix-cnc project extract FILE.eh3d BRANCH DIR\n";
 
-fn flag(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> {
+/// Why `project` ended badly: the words were used wrongly (exit code 2) or the work could not be done (exit code 1).
+#[derive(Debug)]
+pub enum Fail {
+    Usage(String),
+    Work(String),
+}
+
+impl From<String> for Fail {
+    fn from(message: String) -> Self {
+        Fail::Work(message)
+    }
+}
+
+impl Fail {
+    /// The exit code of the suite.
+    pub fn code(&self) -> i32 {
+        match self {
+            Fail::Usage(_) => 2,
+            Fail::Work(_) => 1,
+        }
+    }
+
+    /// What is said.
+    pub fn message(&self) -> &str {
+        match self {
+            Fail::Usage(m) | Fail::Work(m) => m,
+        }
+    }
+}
+
+fn flag(args: &mut Vec<String>, name: &str) -> Result<Option<String>, Fail> {
     let Some(i) = args.iter().position(|a| a == name) else {
         return Ok(None);
     };
     let value = args
         .get(i + 1)
-        .ok_or_else(|| format!("{name} needs a value"))?
+        .ok_or_else(|| Fail::Usage(format!("{name} needs a value")))?
         .clone();
     args.drain(i..=i + 1);
     Ok(Some(value))
 }
 
-fn words<const N: usize>(args: &[String], what: &str) -> Result<[String; N], String> {
+fn words<const N: usize>(args: &[String], what: &str) -> Result<[String; N], Fail> {
     if let Some(option) = args.iter().find(|a| a.starts_with("--")) {
-        return Err(format!("{option}: unknown option"));
+        return Err(Fail::Usage(format!("{option}: unknown option")));
     }
-    <[String; N]>::try_from(args.to_vec()).map_err(|_| format!("project {what}"))
+    <[String; N]>::try_from(args.to_vec()).map_err(|_| Fail::Usage(format!("project {what}")))
 }
 
-fn identity(args: &mut Vec<String>) -> Result<Identity, String> {
+fn identity(args: &mut Vec<String>) -> Result<Identity, Fail> {
     Ok(Identity {
         name: flag(args, "--name")?,
         id: flag(args, "--id")?,
@@ -45,9 +75,11 @@ fn notes(out: &mut Outcome, list: &[String]) {
     }
 }
 
-fn job(mut args: Vec<String>) -> Result<Outcome, String> {
+fn job(mut args: Vec<String>) -> Result<Outcome, Fail> {
     if args.is_empty() {
-        return Err("project needs list, save, import, open, take or extract".into());
+        return Err(Fail::Usage(
+            "project needs list, save, import, open, take or extract".into(),
+        ));
     }
     let what = args.remove(0);
     let mut o = Outcome {
@@ -110,6 +142,16 @@ fn job(mut args: Vec<String>) -> Result<Outcome, String> {
             };
             let who = identity(&mut args)?;
             let [file] = words::<1>(&args, "save needs FILE.eh3d")?;
+            if inputs.program.is_none()
+                && inputs.drawing.is_none()
+                && inputs.tools.is_none()
+                && inputs.motion.is_none()
+            {
+                return Err(Fail::Usage(
+                    "save needs something to save: --program, --drawing, --tools or --motion"
+                        .to_string(),
+                ));
+            }
             let said = eh3dfile::save(Path::new(&file), &inputs, &who)?;
             notes(&mut o, &said);
             o.out = format!("the branch cnc of {file} was saved\n");
@@ -192,15 +234,15 @@ fn job(mut args: Vec<String>) -> Result<Outcome, String> {
             o.out = format!("{count} files written to {dir}\n");
         }
         other => {
-            return Err(format!(
+            return Err(Fail::Usage(format!(
                 "project {other}: it is list, save, import, open, take or extract"
-            ))
+            )))
         }
     }
     Ok(o)
 }
 
-/// Runs the words after `project`: what goes to the standard output and error, and the exit code (0 clean, 1 something to read, 2 error).
+/// Runs the words after `project`: what goes to the standard output and error, and the exit code (0 clean, 1 something to read or the work not done, 2 wrong use).
 pub fn run(args: &[String]) -> Outcome {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         return Outcome {
@@ -211,7 +253,7 @@ pub fn run(args: &[String]) -> Outcome {
     }
     job(args.to_vec()).unwrap_or_else(|why| Outcome {
         out: String::new(),
-        err: format!("phoenix-cnc: {why}\n"),
-        code: 2,
+        err: format!("phoenix-cnc: {}\n", why.message()),
+        code: why.code(),
     })
 }
