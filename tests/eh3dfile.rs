@@ -250,7 +250,7 @@ fn a_copy_taken_from_cad_is_told_as_out_of_date_and_taken_again() {
     eh3dfile::save(&file, &program(), &Identity::default()).unwrap();
     assert!(!eh3dfile::open(&file, None).unwrap().warnings.is_empty());
     let (code, _, err) = cli(&["list", &text(&file)]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3);
     assert!(err.contains("OUT OF DATE"), "{err}");
 
     eh3dfile::take(&file, "cad", "outline.dxf", &motion()).unwrap();
