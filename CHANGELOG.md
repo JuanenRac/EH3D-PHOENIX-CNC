@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.3] - The exit codes of the suite, and the Z probe on Marlin goes ahead without homing, with a warning that the Z of the machine is not believed
+
 - `project list` and `project open` end with exit code 3, not 1, when they finish with warnings only, as the rest of the suite does.
 
 - **The Z probe on Marlin goes ahead without homing, with a warning:** a Marlin that was not homed (or lost its place) is no longer refused the probe: the cycle runs, the zero of the work is set with `G92 Z` where the head touches, and the log warns once, in the eight languages, that the Z of the machine stays not believed and the limits of the travel stay unknown until the homing. A Marlin that was homed gets no warning. README of the eight languages, the requirement PCNC-193 and its test say so. Tried on the simulated Marlin only; the translations of the warning have not been reviewed by a native speaker; nothing has run on a real machine

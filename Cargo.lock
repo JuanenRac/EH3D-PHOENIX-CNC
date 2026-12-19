@@ -835,7 +835,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-common"
-version = "0.4.8"
+version = "0.4.9"
 dependencies = [
  "chrono",
  "eh3d-container",
@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-phoenix-cnc"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "arboard",
  "eframe",
