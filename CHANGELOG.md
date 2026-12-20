@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now starts with the name and e-mail of the author.
+
 ## [0.3.3] - The exit codes of the suite, and the Z probe on Marlin goes ahead without homing, with a warning that the Z of the machine is not believed
 
 - `project list` and `project open` end with exit code 3, not 1, when they finish with warnings only, as the rest of the suite does.
