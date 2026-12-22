@@ -408,6 +408,8 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
         if !word.is_empty() {
             words.push(word);
         }
+        // a line whose axis words are not a move: `G92` says where the tool already stands; `G4`, `G10` and `G52` wait or write offsets
+        let (mut names_position, mut no_move) = (false, false);
         for w in &words {
             // the first character may be one that is not a letter of A to Z (and is more than one byte long)
             let (letter, num) = w.split_at(w.chars().next().map_or(0, char::len_utf8));
@@ -430,6 +432,8 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                     190 => plane = 19,
                     200 => scale = 25.4,
                     210 => scale = 1.0,
+                    40 | 100 | 520 => no_move = true,
+                    920 => names_position = true,
                     _ => {}
                 },
                 "X" => target[0] = Some(v * scale),
@@ -450,6 +454,17 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
             _ => off[0].is_some() || off[1].is_some(),
         };
         let full_circle_word = arc && radius.is_none() && centre_given;
+        if no_move || names_position {
+            if names_position {
+                // the program counts from the numbers of the line: nothing moved
+                pos = (
+                    target[0].unwrap_or(pos.0),
+                    target[1].unwrap_or(pos.1),
+                    target[2].unwrap_or(pos.2),
+                );
+            }
+            continue;
+        }
         if target.iter().any(Option::is_some) || full_circle_word {
             let pick = |t: Option<f64>, now: f64| match (t, absolute) {
                 (Some(v), true) => v,
@@ -932,6 +947,24 @@ mod tests {
             vec![('G', 1.0), ('X', 10.5), ('Y', -2.0)]
         );
         assert!(words("; nothing").is_empty());
+    }
+
+    #[test]
+    fn offsets_and_waits_with_axis_words_are_not_moves() {
+        let path = toolpath(&lines(
+            "G0 X10 Y10\nG92 X0 Y0\nG1 X5 F100\nG10 L20 P1 X0 Y0\nG52 X3\nG4 X2\nG1 Y1\nG92.1\nG1 X6",
+        ));
+        let moves: Vec<_> = path.iter().map(|s| (s.line, s.from, s.to)).collect();
+        assert_eq!(
+            moves,
+            [
+                (0, (0.0, 0.0, 0.0), (10.0, 10.0, 0.0)),
+                // after `G92 X0 Y0` the program counts from zero where the tool stands
+                (2, (0.0, 0.0, 0.0), (5.0, 0.0, 0.0)),
+                (6, (5.0, 0.0, 0.0), (5.0, 1.0, 0.0)),
+                (8, (5.0, 1.0, 0.0), (6.0, 1.0, 0.0)),
+            ]
+        );
     }
 
     #[test]

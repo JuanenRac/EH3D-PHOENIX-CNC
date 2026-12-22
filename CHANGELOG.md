@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Lines that set or wait are no longer read as moves:** the axis words of `G92`, `G10`, `G52` and `G4` were drawn as moves, so the path view, the times, the travel check and the other readers of the path showed a move that the machine does not make (`G92 X0 Y0` looked like a move back to the zero). After `G92` the program is now counted from the numbers of its line. Host test.
+
 - **The steps of a post-processor script count the work of a pattern and of repeated text as they really are (the scripts are off by default; tested with hostile scripts, nothing was run on a machine):** a pattern that backtracks costs one power of the subject more than its repeats (it was charged one power less, so `('a'):rep(1048576):find('a-b')` took minutes while it was charged a few thousand steps), the longest subject of a pattern function is 64 KiB (it was 1 MiB), every match of `gmatch` is charged by the length of the subject and `string.rep` is charged one step for each 16 bytes it makes. One test with hostile scripts; the test of the long subject uses 60,000 bytes.
 
 - **Portuguese of Portugal in the notes:** the time with a stop at each move reads "Tempo parado em cada movimento" instead of a Brazilian gerund.
