@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **`--convert` leaves controller lines and messages alone:** the numbers in `$` settings and jog lines, `%` lines and the text of `M117`/`M118` were rewritten. Host test.
+
+- **`--convert` converts the lengths it left as they were:** the thread pitch `P` and the `E` of a LinuxCNC `G76`, the diameter `D` of `G41.1`/`G42.1`, the tolerance `P` of `G64` and the control point `P` of a `G5` spline kept their number while the rest of the line changed unit. Host test.
+
+- **`--convert` no longer converts angles as if they were lengths:** the `R` of `G68` and of `G10 L2`/`L20` (a rotation), the `I`, `J` and `Q` of `G10 L1` (angles and orientation of a tool) and the `Q` (slide angle) and `R` (degression) of a LinuxCNC `G76` were multiplied or divided by 25.4. Host test.
+
 - **Transform refuses what it would have moved only in part:** a `G73` or `G74` cycle (and `G76`) was not in the list of cycles, so a shift in Z left its `R` plane where it was; threads (`G33`), splines (`G5`), rotations and scales of the coordinates (`G50`, `G51`, `G68`), a `G52` offset and, with a change of scale, a cutter diameter in the line (`G41.1`, `G42.1`) are refused too, with the line and the reason in the eight languages. Host tests; the translations have not been reviewed by a native speaker.
 
 - **A start after `G52` is told about the local offset:** the notes of a restart named the shifts of `G92` and `G10` only; `G52` is named with them, in the eight languages. Host test.

@@ -35,6 +35,30 @@ fn is_length(letter: char) -> bool {
     )
 }
 
+/// Whether the number of this letter is a length (or the feed) on a line with these `G` codes (in tenths) and this `L` word. Some codes give a letter
+/// another meaning: the `R` of `G68` and of `G10 L2`/`L20` is an angle, the `I`, `J` and `Q` of `G10 L1`/`L10`/`L11` are angles and an orientation, the
+/// `P` of `G5`, `G64` and (LinuxCNC) `G76` is a length, and so are the `D` of `G41.1`/`G42.1` and the `E` of `G76`, whose `Q` is an angle and whose `R`
+/// is a degression with no unit.
+fn carries_a_unit(letter: char, codes: &[i32], l_word: Option<i32>) -> bool {
+    let has = |c: i32| codes.contains(&c);
+    let thread = has(760) && crate::cycles::configured().dialect == crate::cycles::CycleDialect::LinuxCnc;
+    match letter {
+        'R' if has(680) || thread || (has(100) && matches!(l_word, Some(2 | 20))) => false,
+        'I' | 'J' | 'Q' if has(100) && matches!(l_word, Some(1 | 10 | 11)) => false,
+        'Q' if thread => false,
+        'P' => has(50) || has(640) || thread,
+        'E' => thread,
+        'D' => has(411) || has(421),
+        _ => is_length(letter) || letter == 'F',
+    }
+}
+
+/// Whether the line is not words of G-code: a line the controller takes for itself (`$`, `%`) or the text of a message (`M117`, `M118`).
+fn is_not_words(line: &str) -> bool {
+    let code = crate::gcode::code_of(line).trim_start().to_ascii_uppercase();
+    code.starts_with(['$', '%']) || code.starts_with("M117") || code.starts_with("M118")
+}
+
 /// A number written for the unit asked for: five decimals in inches and four in millimetres, without the zeros at the end.
 fn write_number(v: f64, to_inches: bool) -> String {
     let decimals = if to_inches { 5 } else { 4 };
@@ -71,6 +95,16 @@ fn rewrite(line: &str, state: &LineState, to_inches: bool) -> (String, usize, Ve
     } else {
         Some(MM_PER_INCH)
     };
+    if is_not_words(line) {
+        return (line.to_string(), 0, Vec::new());
+    }
+    let parsed = words(line);
+    let codes: Vec<i32> = parsed
+        .iter()
+        .filter(|(l, _)| *l == 'G')
+        .map(|(_, v)| (v * 10.0).round() as i32)
+        .collect();
+    let l_word = parsed.iter().find(|(l, _)| *l == 'L').map(|(_, v)| *v as i32);
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::with_capacity(line.len() + 4);
     let (mut converted, mut skipped) = (0usize, Vec::new());
@@ -111,7 +145,7 @@ fn rewrite(line: &str, state: &LineState, to_inches: bool) -> (String, usize, Ve
         let number: String = chars[start..j].iter().collect();
         let value = number.parse::<f64>().ok();
         let letter = c.to_ascii_uppercase();
-        let wants = is_length(c) || (letter == 'F' && !state.inverse_feed);
+        let wants = carries_a_unit(letter, &codes, l_word) && !(letter == 'F' && state.inverse_feed);
         match value {
             Some(v) if letter == 'G' && (v == 20.0 || v == 21.0) => {
                 out.push(c);
@@ -268,6 +302,59 @@ mod tests {
         assert_eq!(c.lines[1], "N10 G2 X1 Y0 I0.5 J0 F20 S12000 (cut X99 here)");
         assert_eq!(c.lines[2], "G83 Z-1 R0.1 Q0.2 P1");
         assert_eq!(c.lines[3], "A90 B180 T3 M6 H3 D3 ; X25.4");
+    }
+
+    #[test]
+    fn angles_and_exponents_are_not_converted_as_lengths() {
+        let c = convert(
+            &lines("G21\nG68 X25.4 Y0 R90\nG10 L2 P1 X25.4 R30\nG10 L1 P1 R25.4 I85 J5 Q2\nG76 P2.54 Z-25.4 I-25.4 J2.54 K25.4 R2 Q29.5 E25.4 L3"),
+            true,
+        );
+        assert_eq!(
+            c.lines[1..],
+            [
+                "G68 X1 Y0 R90",
+                "G10 L2 P1 X1 R30",
+                "G10 L1 P1 R1 I85 J5 Q2",
+                "G76 P0.1 Z-1 I-1 J0.1 K1 R2 Q29.5 E1 L3",
+            ]
+        );
+    }
+
+    #[test]
+    fn lengths_under_other_letters_are_converted() {
+        let c = convert(
+            &lines("G21\nG41.1 D25.4 G1 X25.4 F254\nG64 P0.254 Q0.254\nG5 X25.4 Y25.4 I25.4 J0 P-25.4 Q2.54\nG4 P2\nG43 H3 D3"),
+            true,
+        );
+        assert_eq!(
+            c.lines[1..],
+            [
+                "G41.1 D1 G1 X1 F10",
+                "G64 P0.01 Q0.01",
+                "G5 X1 Y1 I1 J0 P-1 Q0.1",
+                "G4 P2",
+                "G43 H3 D3",
+            ]
+        );
+    }
+
+    #[test]
+    fn settings_of_the_controller_and_messages_are_left_as_written() {
+        let text = "G21\n$110=500\n$J=G21 X10 F100\nM117 X25.4 done\nM118 F12\n%\nG1 X25.4";
+        let c = convert(&lines(text), true);
+        assert_eq!(
+            c.lines,
+            [
+                "G20",
+                "$110=500",
+                "$J=G21 X10 F100",
+                "M117 X25.4 done",
+                "M118 F12",
+                "%",
+                "G1 X1"
+            ]
+        );
     }
 
     #[test]
