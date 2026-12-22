@@ -43,7 +43,7 @@ fn relies_on_motion(rest: &[String]) -> bool {
             l == 'G'
                 && (matches!(t, 0 | 10 | 20 | 30 | 800)
                     || (381..=385).contains(&t)
-                    || (810..=890).contains(&t))
+                    || crate::cycles::stays_on(t))
         });
         let ends = ws
             .iter()
@@ -52,7 +52,7 @@ fn relies_on_motion(rest: &[String]) -> bool {
             return false;
         }
         // these take the axis words for themselves
-        if has(&[100, 280, 300, 431, 920]) {
+        if has(&[100, 280, 300, 431, 520, 920]) {
             continue;
         }
         if ws
@@ -134,7 +134,7 @@ pub enum Note {
     Coolant(u8),
     /// No feed rate was set before the line, and a cutting move comes before the first `F`.
     NoFeed,
-    /// The zero was shifted (`G92`, `G10`) at this line (from 1): the machine has to have the same shift, it is not repeated.
+    /// The zero was shifted (`G92`, `G10`, `G52`) at this line (from 1): the machine has to have the same shift, it is not repeated.
     Offset(usize),
 }
 
@@ -178,10 +178,10 @@ pub fn check(program: &[String], index: usize) -> StartCheck {
         for (letter, v) in words(t) {
             match (letter, (v * 10.0).round() as i32) {
                 ('G', 800) => cycle = None,
-                ('G', 810..=890) => cycle = Some(n + 1),
+                ('G', t) if crate::cycles::stays_on(t) => cycle = Some(n + 1),
                 ('G', 400) => comp = None,
                 ('G', 410 | 420) => comp = Some(n + 1),
-                ('G', 100 | 920 | 923) => offset = Some(n + 1),
+                ('G', 100 | 520 | 920 | 923) => offset = Some(n + 1),
                 ('G', 921 | 922) => offset = None,
                 ('T', _) if v >= 0.0 => tool = Some(v as u32),
                 _ => {}
@@ -327,6 +327,18 @@ mod tests {
         let comp = lines("G0 X0\nG41 D1\nG1 X5 F10\nG40\nG0 X9");
         assert_eq!(check(&comp, 2).refusal, Some(Refusal::Compensation(2)));
         assert_eq!(check(&comp, 4).refusal, None);
+    }
+
+    #[test]
+    fn a_pecking_cycle_and_a_local_offset_are_seen_before_the_start() {
+        // `G73` and `G74` stay on like the other cycles: a line of holes is not a straight move
+        for code in ["G73", "G74"] {
+            let p = lines(&format!("{code} X1 Y1 Z-1 R1 Q0.5 F10\nX2 Y2\nG80\nG0 X0"));
+            assert_eq!(check(&p, 1).refusal, Some(Refusal::Cycle(1)), "{code}");
+            assert_eq!(check(&p, 3).refusal, None, "{code}");
+        }
+        let p = lines("G90\nG52 X10\nG0 X0\nG1 X5 F100");
+        assert!(check(&p, 3).notes.contains(&Note::Offset(2)));
     }
 
     #[test]

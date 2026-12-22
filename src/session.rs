@@ -949,10 +949,10 @@ impl Session {
                 }
                 match (v * 10.0).round() as i32 {
                     800 => cycle = None,
-                    810..=890 => cycle = Some(n + 1),
+                    t if crate::cycles::stays_on(t) => cycle = Some(n + 1),
                     400 => comp = None,
                     410 | 420 => comp = Some(n + 1),
-                    920 | 923 => {
+                    520 | 920 | 923 => {
                         shifted = Some(n + 1);
                         offset = true;
                     }

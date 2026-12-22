@@ -237,6 +237,14 @@ fn is_cycle(tenths: i32) -> bool {
     matches!(tenths, 730 | 740 | 760) || ((810..=890).contains(&tenths) && tenths % 10 == 0)
 }
 
+/// Whether this code (in tenths) leaves a canned cycle on for the lines after it, so that a start in the middle of the program cannot be given it
+/// back: `G73`, `G74`, `G81` to `G89`, and `G76` where it is the boring cycle of a Fanuc mill (elsewhere it is one block).
+pub(crate) fn stays_on(tenths: i32) -> bool {
+    matches!(tenths, 730 | 740)
+        || (810..=890).contains(&tenths)
+        || (tenths == 760 && configured().dialect == CycleDialect::FanucMill)
+}
+
 /// Whether the program has any canned cycle code.
 pub fn has_cycles(lines: &[String]) -> bool {
     lines.iter().any(|l| {
