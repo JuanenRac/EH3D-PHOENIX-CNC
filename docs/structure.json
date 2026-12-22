@@ -1449,6 +1449,45 @@
             "zh": "窗口中的功能区：急停、状态行、尚未提供的功能",
             "pt": "a faixa na janela: paragem de emergência, estado, o que ainda falta"
           }
+        },
+        {
+          "name": "link.rs",
+          "desc": {
+            "en": "the controller the program drives: simulated, GRBL, grblHAL or Marlin",
+            "es": "el controlador que maneja el programa: el simulado, GRBL, grblHAL o Marlin en un puerto serie",
+            "de": "die Steuerung, die das Programm ansteuert: die simulierte, GRBL, grblHAL oder Marlin an einer seriellen Schnittstelle",
+            "fr": "le contrôleur que le programme pilote : le simulé, GRBL, grblHAL ou Marlin sur un port série",
+            "it": "il controllore che il programma pilota: quello simulato, GRBL, grblHAL o Marlin su una porta seriale",
+            "ja": "プログラムが制御するコントローラー：シミュレーター、またはシリアルポート上の GRBL、grblHAL、Marlin",
+            "zh": "程序所驱动的控制器：模拟控制器，或串口上的 GRBL、grblHAL、Marlin",
+            "pt": "o controlador que o programa comanda: o simulado, GRBL, grblHAL ou Marlin numa porta série"
+          }
+        },
+        {
+          "name": "recovery.rs",
+          "desc": {
+            "en": "the work saved while a program runs, to go on after a failure",
+            "es": "el trabajo guardado mientras corre un programa, para seguir tras caer la ventana, el equipo o el enlace",
+            "de": "die gesicherte Arbeit während ein Programm läuft, zum Weitermachen nach Absturz von Fenster, Rechner oder Verbindung",
+            "fr": "le travail sauvegardé pendant qu'un programme tourne, pour reprendre après une chute de la fenêtre, de l'ordinateur ou de la liaison",
+            "it": "il lavoro salvato mentre un programma gira, per riprendere dopo la caduta di finestra, computer o collegamento",
+            "ja": "プログラム実行中に保存される作業：ウィンドウ、コンピューター、リンクが落ちたあとに続行するため",
+            "zh": "程序运行时保存的工作：窗口、电脑或连接中断后可从此继续",
+            "pt": "o trabalho guardado enquanto um programa corre, para continuar depois de a janela, o computador ou a ligação falharem"
+          }
+        },
+        {
+          "name": "gui/clipmenu.rs",
+          "desc": {
+            "en": "the menu of the right button over a text box: cut, copy, paste, select all, undo",
+            "es": "el menú del botón derecho sobre un cuadro de texto: cortar, copiar, pegar, seleccionar todo, deshacer",
+            "de": "das Menü der rechten Maustaste über einem Textfeld: ausschneiden, kopieren, einfügen, alles markieren, rückgängig",
+            "fr": "le menu du bouton droit sur une zone de texte : couper, copier, coller, tout sélectionner, annuler",
+            "it": "il menu del tasto destro su una casella di testo: taglia, copia, incolla, seleziona tutto, annulla",
+            "ja": "テキストボックス上の右クリックメニュー：切り取り、コピー、貼り付け、すべて選択、元に戻す",
+            "zh": "文本框上的右键菜单：剪切、复制、粘贴、全选、撤销",
+            "pt": "o menu do botão direito sobre uma caixa de texto: cortar, copiar, colar, selecionar tudo, anular"
+          }
         }
       ]
     },

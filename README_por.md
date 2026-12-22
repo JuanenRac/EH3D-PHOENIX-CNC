@@ -19,12 +19,12 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.3.3-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-4CAF50.svg" alt="Maturity">
-  <img src="https://img.shields.io/badge/Tests-1503-0f6cbd.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-1508-0f6cbd.svg" alt="Tests">
 </p>
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** um programa em Rust com uma janela (`phoenix-cnc`) que comanda uma máquina **simulada**: mostra a posição da máquina (peça e máquina), move-a à mão com um teclado de jog, põe o zero, faz a referência, aceita os comandos escritos pelo operador, executa um programa G-code linha a linha (com pausa, paragem e paragem de emergência), desenha a trajetória do programa na mesa, em planta ou em 3D, com as linhas feitas marcadas, e pára no que o controlador recusa. Além disso verifica, mede e prepara programas (arcos, ciclos fixos, compensação de raio, caixas proibidas, um apalpador, um mapa de alturas, um trocador de ferramentas, uma tabela de ferramentas e uma de materiais), importa desenhos e os ficheiros Gerber e Excellon de placas, e envia um programa ao servidor EH3D. A interface de controladores (`eh3d-controller`, no EH3D-COMMON) é comandada para GRBL, grblHAL, Marlin e Klipper contra simuladores dos seus dialetos em cabos simulados; as outras famílias que lista não são comandadas. 1503 testes correm num computador. **Nada aqui foi executado numa máquina real**: só se abre uma porta série para GRBL, grblHAL ou Marlin e uma ligação de rede só ao enviar um programa ao servidor ou ao alcançar o Klipper com `--klipper`. As máquinas simuladas só aceitam movimentos retos e recusam arcos, ciclos fixos e apalpação, por isso estes são medidos, verificados e cronometrados no papel, a trajetória desenhada mostra um arco como a sua corda, e um programa que os contém pára nessa linha no simulador. A janela tem onze temas e oferece oito idiomas, os da vista partilhada do EH3D-COMMON: as suas palavras existem em inglês, espanhol, alemão, francês, italiano, japonês, chinês e português europeu.
+**Verificação de honestidade - o que funciona hoje:** um programa em Rust com uma janela (`phoenix-cnc`) que comanda uma máquina **simulada**: mostra a posição da máquina (peça e máquina), move-a à mão com um teclado de jog, põe o zero, faz a referência, aceita os comandos escritos pelo operador, executa um programa G-code linha a linha (com pausa, paragem e paragem de emergência), desenha a trajetória do programa na mesa, em planta ou em 3D, com as linhas feitas marcadas, e pára no que o controlador recusa. Além disso verifica, mede e prepara programas (arcos, ciclos fixos, compensação de raio, caixas proibidas, um apalpador, um mapa de alturas, um trocador de ferramentas, uma tabela de ferramentas e uma de materiais), importa desenhos e os ficheiros Gerber e Excellon de placas, e envia um programa ao servidor EH3D. A interface de controladores (`eh3d-controller`, no EH3D-COMMON) é comandada para GRBL, grblHAL, Marlin e Klipper contra simuladores dos seus dialetos em cabos simulados; as outras famílias que lista não são comandadas. 1508 testes correm num computador. **Nada aqui foi executado numa máquina real**: só se abre uma porta série para GRBL, grblHAL ou Marlin e uma ligação de rede só ao enviar um programa ao servidor ou ao alcançar o Klipper com `--klipper`. As máquinas simuladas só aceitam movimentos retos e recusam arcos, ciclos fixos e apalpação, por isso estes são medidos, verificados e cronometrados no papel, a trajetória desenhada mostra um arco como a sua corda, e um programa que os contém pára nessa linha no simulador. A janela tem onze temas e oferece oito idiomas, os da vista partilhada do EH3D-COMMON: as suas palavras existem em inglês, espanhol, alemão, francês, italiano, japonês, chinês e português europeu.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versão | `0.3.3` |
 | Maturidade | Funcional |
-| Testes | 1503 |
+| Testes | 1508 |
 | Tecnologias | Rust |
 | Em hardware real | Não: por defeito comanda uma máquina simulada; um controlador GRBL real (`--grbl`) nunca foi experimentado |
 
@@ -53,7 +53,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. Esc
 | Biblioteca base | 🟡 | Um crate de Rust que reexporta `scene`, `texts` e `theme` do `eh3d-view` com o nome deste programa; precisa da pasta do EH3D-COMMON ao lado. |
 | Cena e vistas | 🟡 | Escrita e testada no EH3D-COMMON; a janela deste programa desenha a trajetória de um programa na mesa e a posição da ferramenta (vista num computador). |
 | Temas e textos | 🟡 | Onze temas e as palavras da interface: a janela oferece os oito idiomas da vista partilhada, e as palavras dos painéis e ferramentas próprios deste programa estão nos mesmos oito; vistos na janela deste programa. |
-| Testes | 🟡 | Passam 1503 testes num computador (`cargo test --features gui`): a sessão (jog, zero, referência, um programa, pausa, alarme, paragem de emergência), a trajetória de um programa e a linha de comandos; o controlador simulado é testado no EH3D-COMMON. |
+| Testes | 🟡 | Passam 1508 testes num computador (`cargo test --features gui`): a sessão (jog, zero, referência, um programa, pausa, alarme, paragem de emergência), a trajetória de um programa e a linha de comandos; o controlador simulado é testado no EH3D-COMMON. |
 | Janela e jog | 🟡 | Funciona num computador com o controlador simulado: posição, teclado de jog, passos, avanço, referência, zero, desbloqueio, uma linha de comandos e um registo; sem máquina real. |
 | Controlo de máquina | 🟠 | Só simuladores: um programa corre linha a linha com pausa, paragem e paragem de emergência na máquina simulada ou num GRBL, grblHAL, Marlin ou Klipper simulado; a porta série do GRBL, do grblHAL e do Marlin está atrás de uma funcionalidade de compilação, a ligação HTTP do Klipper só encontrou um Moonraker de substituição e nenhum controlador real foi ligado. |
 | Documentação | 🟡 | README em oito idiomas, as duas imagens, três programas de exemplo e o changelog. |
@@ -194,7 +194,7 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 ## 🧪 Testes
 
-`cargo test --features gui` executa 1503 testes: a sessão (jog e zero, um programa linha a linha, pausa e continuar, uma linha recusada, a paragem de emergência e o alarme, o registo dos comandos, a referência), a trajetória de um programa e a linha de comandos; a vista e o controlador simulado são testados no EH3D-COMMON. A CI também executa `cargo fmt --check` e `cargo clippy` com avisos como erros, e `python -I tools/ci_validate.py` verifica o manifesto, as versões, o changelog e os oito README.
+`cargo test --features gui` executa 1508 testes: a sessão (jog e zero, um programa linha a linha, pausa e continuar, uma linha recusada, a paragem de emergência e o alarme, o registo dos comandos, a referência), a trajetória de um programa e a linha de comandos; a vista e o controlador simulado são testados no EH3D-COMMON. A CI também executa `cargo fmt --check` e `cargo clippy` com avisos como erros, e `python -I tools/ci_validate.py` verifica o manifesto, as versões, o changelog e os oito README.
 
 ## 🏗️ Compilação e publicação
 
@@ -320,7 +320,10 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/glyphs.rs                            os desenhos dos botões, feitos para este programa
 │   ├── gui/ribbon.rs                            a faixa sem a janela: quatro vistas e só os botões que servem agora
 │   ├── gui/ribbonui.rs                          o desenho da faixa: botões que respondem ao ponteiro
-│   └── gui/ribbonwin.rs                         a faixa na janela: paragem de emergência, estado, o que ainda falta
+│   ├── gui/ribbonwin.rs                         a faixa na janela: paragem de emergência, estado, o que ainda falta
+│   ├── link.rs                                  o controlador que o programa comanda: o simulado, GRBL, grblHAL ou Marlin numa porta série
+│   ├── recovery.rs                              o trabalho guardado enquanto um programa corre, para continuar depois de a janela, o computador ou a ligação falharem
+│   └── gui/clipmenu.rs                          o menu do botão direito sobre uma caixa de texto: cortar, copiar, colar, selecionar tudo, anular
 ├── examples/                                    três programas G-code de exemplo, de um quadrado a uma espiral longa
 ├── tests/                                       testes do registo, do README e das ferramentas
 ├── tools/                                       verificação de CI, do README e ferramentas de imagens
@@ -376,6 +379,8 @@ O README e os textos existem em inglês, espanhol, francês, italiano, alemão, 
 * [Requisitos](docs/REQUIREMENTS.md): o registo das capacidades, o estado de cada uma e o teste que a mostra.
 * [Estado](docs/STATUS.md): o que existe, o que falta e o que continua em aberto.
 * [Ainda não](docs/NOT_YET.md): boas ideias que ficam fora desta versão.
+* [Avisos de terceiros](docs/THIRD_PARTY_NOTICES): os crates com que o programa é compilado, as suas licenças e os seus avisos de direitos de autor.
+* [Scripts de pós-processador](docs/ADR-0001-post-scripts.md): o registo da decisão sobre o motor de scripts dos pós-processadores, os seus limites e os seus testes.
 * [Regras para alterar o repositório](AGENTS.md): as regras para quem altera o repositório.
 * [Política de segurança](SECURITY.md) e [suporte](SUPPORT.md)
 * A vista de um trabalho está documentada no EH3D-COMMON, onde vive.

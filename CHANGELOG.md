@@ -8,6 +8,12 @@ All notable changes to this project are documented here.
 
 - The README now starts with the name and e-mail of the author.
 
+- The count of tests in the README files (all eight languages) is the one of the code, 1508 (the tests that need the private collection are left out).
+
+- The README files link the third-party notices and the record of the decision on the script engine; the Repository Structure (text tree and picture) lists the controller link, the recovery and the text-box menu modules.
+
+- The status page names the tags of EH3D-COMMON and EH3D-CORE-LIBS that the workflows take.
+
 ## [0.3.3] - The exit codes of the suite, and the Z probe on Marlin goes ahead without homing, with a warning that the Z of the machine is not believed
 
 - `project list` and `project open` end with exit code 3, not 1, when they finish with warnings only, as the rest of the suite does.

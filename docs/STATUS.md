@@ -30,8 +30,8 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## What it needs from other repositories
 
-* EH3D-COMMON: the controller interface and the simulated controller, the view, the docking frame, the server client and the project container. The workflows take its tag v0.4.2.
-* EH3D-CORE-LIBS: the readers of Gerber and Excellon files. The workflows take its tag v0.1.4, which holds the notices of what the drill reader supposes.
+* EH3D-COMMON: the controller interface and the simulated controller, the view, the docking frame, the server client and the project container. The workflows take its tag v0.4.9.
+* EH3D-CORE-LIBS: the readers of Gerber and Excellon files. The workflows take its tag v0.1.9, which holds the notices of what the drill reader supposes.
 * A real machine with GRBL, grblHAL, Marlin or Klipper, a probe, a tool setter and a changer, for the proofs that no simulator can give.
 
 ## Known technical debt and omitted tests
