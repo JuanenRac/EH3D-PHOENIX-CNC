@@ -378,7 +378,7 @@ mod lua {
     /// The longest pattern and the longest subject the pattern functions take, and the most repeats in a pattern: past those the work of a
     /// pattern is not bounded by anything the script counts.
     const MAX_PATTERN: usize = 128;
-    const MAX_SUBJECT: usize = 1 << 20;
+    const MAX_SUBJECT: usize = 1 << 16;
     const MAX_REPEATS: usize = 4;
     /// A pattern work that costs one step.
     const PATTERN_WORK_PER_STEP: u64 = 8;
@@ -443,7 +443,8 @@ mod lua {
             return None;
         }
         let n = subject.max(1) as u64;
-        Some(n.saturating_pow(repeats.max(1) as u32))
+        // a pattern that backtracks costs up to one power more than its repeats
+        Some(n.saturating_pow(repeats as u32 + 1))
     }
 
     fn text_len(v: &Value) -> Option<usize> {
@@ -455,9 +456,14 @@ mod lua {
     }
 
     /// A pattern function of `string` that charges its work to the meter and refuses what cannot be bounded.
-    fn guarded(lua: &Lua, original: Function, meter: &Arc<Meter>) -> Result<Function, LuaError> {
+    fn guarded(
+        lua: &Lua,
+        original: Function,
+        meter: &Arc<Meter>,
+        iterator: bool,
+    ) -> Result<Function, LuaError> {
         let meter = Arc::clone(meter);
-        lua.create_function(move |_, args: MultiValue| {
+        lua.create_function(move |lua, args: MultiValue| {
             // the wrong arguments are the error of the original function to say
             let work = match (args.front(), args.get(1)) {
                 (Some(subject), Some(Value::String(pattern))) => {
@@ -473,6 +479,39 @@ mod lua {
                 Some(None) => return Err(LuaError::runtime("pattern too complex")),
                 None => {}
             }
+            let per_turn = match (iterator, args.front().and_then(text_len)) {
+                (true, Some(n)) => Some((n as u64) / PATTERN_WORK_PER_STEP + 1),
+                _ => None,
+            };
+            let result = original.call::<MultiValue>(args)?;
+            // `gmatch` gives a function that is called once for each match: each call is charged by the length of the subject, not only the first
+            if let (Some(cost), Some(Value::Function(next))) = (per_turn, result.front()) {
+                let (next, meter) = (next.clone(), Arc::clone(&meter));
+                let turn = lua.create_function(move |_, args: MultiValue| {
+                    meter.charge(cost)?;
+                    next.call::<MultiValue>(args)
+                })?;
+                return Ok(MultiValue::from_iter([Value::Function(turn)]));
+            }
+            Ok(result)
+        })
+    }
+
+    /// `string.rep` with the bytes it makes charged to the meter (one step for 16 bytes), so that repeating a text again and again is not free.
+    fn guarded_rep(
+        lua: &Lua,
+        original: Function,
+        meter: &Arc<Meter>,
+    ) -> Result<Function, LuaError> {
+        let meter = Arc::clone(meter);
+        lua.create_function(move |_, args: MultiValue| {
+            let text = args.front().and_then(text_len).unwrap_or(0) as u64;
+            let times = match args.get(1) {
+                Some(Value::Integer(n)) => u64::try_from(*n).unwrap_or(0),
+                Some(Value::Number(n)) if *n > 0.0 => *n as u64,
+                _ => 0,
+            };
+            meter.charge(text.saturating_mul(times) / 16)?;
             original.call::<MultiValue>(args)
         })
     }
@@ -483,10 +522,12 @@ mod lua {
             globals.raw_set(name, Value::Nil)?;
         }
         let string: Table = globals.get("string")?;
+        let rep: Function = string.get("rep")?;
+        string.raw_set("rep", guarded_rep(lua, rep, meter)?)?;
         string.raw_set("dump", Value::Nil)?;
         for name in ["find", "match", "gmatch", "gsub"] {
             let original: Function = string.get(name)?;
-            string.raw_set(name, guarded(lua, original, meter)?)?;
+            string.raw_set(name, guarded(lua, original, meter, name == "gmatch")?)?;
         }
         let math: Table = globals.get("math")?;
         for name in ["random", "randomseed"] {
@@ -961,7 +1002,7 @@ mod tests {
             );
             // a long subject with a pattern that repeats is charged to the steps
             let e = run_with(
-                "local s = ('a'):rep(100000); return {tostring(s:find('.-.-b'))}",
+                "local s = ('a'):rep(60000); return {tostring(s:find('.-.-b'))}",
                 &["G0"],
                 &limits,
             )
@@ -984,6 +1025,51 @@ mod tests {
                 run("return {tostring(('abc'):match('b'))}", &["x"]).unwrap(),
                 ["b"]
             );
+        }
+
+        #[test]
+        fn a_backtracking_pattern_a_long_subject_and_the_repeat_of_text_are_charged_to_the_steps() {
+            let limits = ScriptLimits {
+                fuel: 1_000_000,
+                ..ScriptLimits::default()
+            };
+            let started = std::time::Instant::now();
+            // one repeat on a long subject backtracks to the square of its length: it is stopped by the steps and not run
+            let e = run_with(
+                "local s = ('a'):rep(60000); return {tostring(s:find('a-b'))}",
+                &["G0"],
+                &limits,
+            )
+            .unwrap_err();
+            assert_eq!(e.fail, ScriptFail::OutOfSteps);
+            // a subject over 64 KiB is refused outright
+            assert_eq!(
+                run_with(
+                    "local s = ('a'):rep(70000); return {tostring(s:find('a-b'))}",
+                    &["G0"],
+                    &limits
+                )
+                .unwrap_err()
+                .fail,
+                ScriptFail::Runtime
+            );
+            // text repeated again and again spends the steps even when no pattern is used
+            let e = run_with(
+                "local n = 0; for i = 1, 100000 do n = n + #(('x'):rep(60000)) end return {tostring(n)}",
+                &["G0"],
+                &limits,
+            )
+            .unwrap_err();
+            assert_eq!(e.fail, ScriptFail::OutOfSteps);
+            // each match of `gmatch` is charged by the length of the subject
+            let e = run_with(
+                "local s = ('a '):rep(30000); local n = 0; for w in s:gmatch('%S') do n = n + 1 end return {tostring(n)}",
+                &["G0"],
+                &limits,
+            )
+            .unwrap_err();
+            assert_eq!(e.fail, ScriptFail::OutOfSteps);
+            assert!(started.elapsed().as_secs() < 30);
         }
 
         #[test]
