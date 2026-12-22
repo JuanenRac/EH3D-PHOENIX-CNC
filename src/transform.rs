@@ -97,6 +97,9 @@ pub enum Why {
     AbsoluteCentre,
     /// A word of the line cannot be read (an expression, a variable), so it would stay where it was.
     Unreadable,
+    /// A thread (`G33`), a spline (`G5`), a rotation or a scale of the coordinates (`G50`, `G51`, `G68`), or a cutter diameter in the line
+    /// (`G41.1`, `G42.1`) with a change of scale: words of the line would not follow the change.
+    Unsupported,
 }
 
 /// A refusal: the reason and the line (from 1; 0 when it is not about a line).
@@ -104,6 +107,24 @@ pub enum Why {
 pub struct Refusal {
     pub why: Why,
     pub line: usize,
+}
+
+impl Refusal {
+    /// The sentence for the refusal, in a language.
+    pub fn text(&self, lang: &str) -> String {
+        use crate::words::Msg;
+        let msg = match self.why {
+            Why::BadScale => Msg::TfWhyScale,
+            Why::Relative => Msg::TfWhyRelative,
+            Why::Plane => Msg::TfWhyPlane,
+            Why::Cycle => Msg::TfWhyCycle,
+            Why::Zero => Msg::TfWhyZero,
+            Why::AbsoluteCentre => Msg::TfWhyCentre,
+            Why::Unreadable => Msg::TfWhyUnreadable,
+            Why::Unsupported => Msg::TfWhyUnsupported,
+        };
+        crate::words::say(lang, msg, &[self.line.to_string()])
+    }
 }
 
 /// One word of a line: its letter, the bytes of its number in the line and its value.
@@ -295,10 +316,14 @@ impl Transform {
                     180 | 190 => return Err(refuse(Why::Plane)),
                     910 => return Err(refuse(Why::Relative)),
                     901 => return Err(refuse(Why::AbsoluteCentre)),
-                    380..=385 | 810..=890 => return Err(refuse(Why::Cycle)),
-                    100 | 280 | 281 | 300 | 301 | 530 | 431 | 920..=923 => {
+                    380..=385 | 730 | 740 | 760 | 810..=890 => return Err(refuse(Why::Cycle)),
+                    100 | 280 | 281 | 300 | 301 | 520 | 530 | 431 | 920..=923 => {
                         return Err(refuse(Why::Zero))
                     }
+                    // words the change does not know: the pitch of a thread, the control points of a spline, a rotation of the coordinates
+                    50..=52 | 330 | 331 | 500 | 510 | 680 => return Err(refuse(Why::Unsupported)),
+                    // the diameter of the cutter is in the line and would stay as it was
+                    411 | 421 if self.scale != 1.0 => return Err(refuse(Why::Unsupported)),
                     _ => {}
                 }
             }
@@ -452,6 +477,41 @@ mod tests {
         let same = "G1  X1.50   Y2 F10 (a)";
         assert_eq!(run(&Transform::default(), same), [same]);
         assert!(Transform::default().is_identity() && !t.is_identity());
+    }
+
+    #[test]
+    fn codes_whose_words_would_not_follow_the_change_are_refused() {
+        let t = shifted(1.0, 0.0, 5.0);
+        // the R of a pecking cycle and the K of a thread would have stayed where they were
+        for (line, why) in [
+            ("G73 X1 Y1 Z-3 R1 Q1", Why::Cycle),
+            ("G74 X1 Y1 Z-3 R1", Why::Cycle),
+            ("G76 P1 Z-5 I-1 J0.5 K1", Why::Cycle),
+            ("G52 X5", Why::Zero),
+            ("G33 X1 Z-5 K1", Why::Unsupported),
+            ("G5.1 X1 Y1 I1 J0", Why::Unsupported),
+            ("G68 X0 Y0 R90", Why::Unsupported),
+            ("G51 X0 Y0 P2", Why::Unsupported),
+        ] {
+            let p = format!("G21 G90\n{line}");
+            assert_eq!(refused(&t, &p), Refusal { why, line: 2 }, "{line}");
+        }
+        // a diameter in the line matters only when the scale changes
+        let p = "G41.1 D3 G1 X5 Y0";
+        assert!(t.apply(&lines(p)).is_ok());
+        let double = Transform {
+            scale: 2.0,
+            ..Transform::default()
+        };
+        assert_eq!(refused(&double, p).why, Why::Unsupported);
+        for lang in crate::words::LANGS {
+            let said = Refusal {
+                why: Why::Unsupported,
+                line: 7,
+            }
+            .text(lang);
+            assert!(said.contains('7') && !said.contains('{'), "{lang}: {said}");
+        }
     }
 
     #[test]

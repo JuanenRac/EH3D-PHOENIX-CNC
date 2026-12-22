@@ -8,7 +8,7 @@
 //! program that Undo brings back. Nothing here moves a machine, and a program that runs is never changed.
 
 use super::*;
-use crate::transform::{Refusal, Transform, Why};
+use crate::transform::{Refusal, Transform};
 use crate::words::Msg;
 
 /// What the window says after the last Apply.
@@ -75,20 +75,6 @@ impl App {
             self.session.load(&before.join("\n"));
             self.refresh_path();
         }
-    }
-
-    /// The sentence for a refusal.
-    pub(super) fn refusal_text(&self, r: &Refusal) -> String {
-        let msg = match r.why {
-            Why::BadScale => Msg::TfWhyScale,
-            Why::Relative => Msg::TfWhyRelative,
-            Why::Plane => Msg::TfWhyPlane,
-            Why::Cycle => Msg::TfWhyCycle,
-            Why::Zero => Msg::TfWhyZero,
-            Why::AbsoluteCentre => Msg::TfWhyCentre,
-            Why::Unreadable => Msg::TfWhyUnreadable,
-        };
-        self.ws(msg, &[r.line.to_string()])
     }
 
     pub(super) fn xform_window(
@@ -180,7 +166,7 @@ impl App {
                         ui.colored_label(col(t.dim), self.w(Msg::TfNothing));
                     }
                     Some(Outcome::Refused(r)) => {
-                        ui.colored_label(col(t.danger), self.refusal_text(&r));
+                        ui.colored_label(col(t.danger), r.text(self.lang.code()));
                     }
                     None => {}
                 }
@@ -210,6 +196,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::transform::Why;
 
     fn app_with(program: &str) -> App {
         let mut a = App::isolated();
@@ -285,12 +272,12 @@ mod tests {
             unreachable!()
         };
         assert_eq!(
-            a.refusal_text(&r),
+            r.text(a.lang.code()),
             "Line 2: relative distances (G91) cannot be transformed"
         );
         a.settings.lang = Lang::Es;
         a.apply_settings();
-        assert!(a.refusal_text(&r).starts_with("Línea 2:"));
+        assert!(r.text(a.lang.code()).starts_with("Línea 2:"));
     }
 
     #[test]

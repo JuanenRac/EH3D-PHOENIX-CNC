@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Transform refuses what it would have moved only in part:** a `G73` or `G74` cycle (and `G76`) was not in the list of cycles, so a shift in Z left its `R` plane where it was; threads (`G33`), splines (`G5`), rotations and scales of the coordinates (`G50`, `G51`, `G68`), a `G52` offset and, with a change of scale, a cutter diameter in the line (`G41.1`, `G42.1`) are refused too, with the line and the reason in the eight languages. Host tests; the translations have not been reviewed by a native speaker.
+
 - **A start after `G52` is told about the local offset:** the notes of a restart named the shifts of `G92` and `G10` only; `G52` is named with them, in the eight languages. Host test.
 
 - **A start in the middle of a `G73` or `G74` cycle is refused:** `--restart`, the start from a line of the window and the recovery of a stopped program knew only `G81` to `G89` (and `G73`, `G74` not at all), so starting after the line of the cycle would have run the next holes as plain moves. They are refused like the other cycles, and so is `G76` where the motion file says it is the boring cycle of a Fanuc mill. Host tests; not tried on a machine.
