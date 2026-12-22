@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Portuguese of Portugal in the notes:** the time with a stop at each move reads "Tempo parado em cada movimento" instead of a Brazilian gerund.
+
 ### Added
 
 - **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages): what the program protects, what it does not trust, the entry points (the programs and their checks, the link to the controller and its guard, the scripts of the post-processors, the server and the recovery files), the controls that stand and what stays open, among it that the code of the program has had no independent safety review and that nothing was tried on a real machine.

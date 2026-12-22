@@ -427,7 +427,7 @@ impl Label {
                 "Tempo fermandosi a ogni movimento",
                 "移動ごとに停止する場合の時間",
                 "每次运动都停止的时间",
-                "Tempo parando em cada movimento",
+                "Tempo parado em cada movimento",
             ],
             Label::Blocks => [
                 "Moves",
