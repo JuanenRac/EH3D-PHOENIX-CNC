@@ -380,6 +380,7 @@ README y textos existen en inglés, español, francés, italiano, alemán, chino
 * [Alcance](docs/SCOPE.md): para qué sirve el programa, qué no hará y qué no decide nunca.
 * [Requisitos](docs/REQUIREMENTS.md): el registro de capacidades, el estado de cada una y la prueba que la muestra.
 * [Estado](docs/STATUS.md): qué existe, qué falta y qué sigue abierto.
+* [Modelo de amenazas](docs/THREAT_MODEL.md): qué protege el programa, de qué no se fía y qué queda abierto.
 * [Todavía no](docs/NOT_YET.md): buenas ideas que quedan fuera de esta versión.
 * [Avisos de terceros](docs/THIRD_PARTY_NOTICES): las bibliotecas con las que se compila el programa, sus licencias y sus avisos de derechos de autor.
 * [Scripts de posprocesador](docs/ADR-0001-post-scripts.md): el registro de la decisión sobre el motor de scripts de los posprocesadores, sus límites y sus pruebas.

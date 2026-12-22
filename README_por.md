@@ -380,6 +380,7 @@ O README e os textos existem em inglês, espanhol, francês, italiano, alemão, 
 * [Âmbito](docs/SCOPE.md): para que serve o programa, o que não fará e o que nunca decide.
 * [Requisitos](docs/REQUIREMENTS.md): o registo das capacidades, o estado de cada uma e o teste que a mostra.
 * [Estado](docs/STATUS.md): o que existe, o que falta e o que continua em aberto.
+* [Modelo de ameaças](docs/THREAT_MODEL.md): o que o programa protege, em que não confia e o que fica em aberto.
 * [Ainda não](docs/NOT_YET.md): boas ideias que ficam fora desta versão.
 * [Avisos de terceiros](docs/THIRD_PARTY_NOTICES): os crates com que o programa é compilado, as suas licenças e os seus avisos de direitos de autor.
 * [Scripts de pós-processador](docs/ADR-0001-post-scripts.md): o registo da decisão sobre o motor de scripts dos pós-processadores, os seus limites e os seus testes.

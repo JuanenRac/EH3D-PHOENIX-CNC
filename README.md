@@ -380,6 +380,7 @@ README and texts exist in English, Spanish, French, Italian, German, Chinese, Ja
 * [Scope](docs/SCOPE.md): what the program is for, what it will not do and what it never decides.
 * [Requirements](docs/REQUIREMENTS.md): the register of capabilities, the state of each and the test that shows it.
 * [Status](docs/STATUS.md): what exists, what is missing and what is still open.
+* [Threat model](docs/THREAT_MODEL.md): what the program protects, what it does not trust and what stays open.
 * [Not yet](docs/NOT_YET.md): good ideas that are left out of this version.
 * [Third-party notices](docs/THIRD_PARTY_NOTICES): the crates the program is built with, their licences and their copyright notices.
 * [Post-processor scripts](docs/ADR-0001-post-scripts.md): the record of the decision on the script engine of the post-processors, its limits and its tests.
