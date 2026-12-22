@@ -83,6 +83,7 @@ pub use eh3d_project::suitetext;
 pub use eh3d_project::suiteview as suitecore;
 pub mod templates;
 pub mod timesplit;
+pub mod toolio;
 pub mod tools;
 pub mod toolsetter;
 pub mod transform;

@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **The table of tools goes in and out of other programs' files:** `phoenix-cnc --tools-export FORMAT` prints the table of the operator as comma-separated values (`csv`), as the lines of the tool table of LinuxCNC (`linuxcnc`, built from its public documentation: `T1 P1 Z-12.5 D3.175 ;name`) or in the own format (`phoenix`), and `--tools-import FILE` reads a file of any of the three (the format is told from its first line, the columns of a table of values by the names in its first line) and prints the table in the own format, ready to be saved as `phoenix-cnc-tools.txt`. Nothing writes the table of the operator; `--out` writes what is printed to a new file. The limits of the table hold for what is read (up to 64 tools, numbers from 1 to 255, a diameter above 0, a file of up to 16 KiB): a line that does not fit is left out and named with its number and the reason, in the eight languages, and the tool ends with `3` when some lines were left out, `1` when no tool could be read or there is no table to export, `2` for a format that does not exist. The LinuxCNC line has no place for flutes, reach, life or minutes used: the export says how many tools lose one. 4 new messages, 9 new tests (one of them from a fixed seed with damaged copies); host-tested only, never compared with a real LinuxCNC table, and the translations have not been reviewed by a native speaker.
+
 ### Changed
 
 - The README now starts with the name and e-mail of the author.

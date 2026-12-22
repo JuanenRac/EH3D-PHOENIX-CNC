@@ -78,6 +78,8 @@ pub fn wanted(o: &Options) -> bool {
         || o.dialect_check.is_some()
         || o.feeds.is_some()
         || o.materials.is_some()
+        || o.tools_export.is_some()
+        || o.tools_import.is_some()
 }
 
 /// The lines of a program file: every byte is a character, so a file in any code page is read (as the report reads it).
@@ -740,7 +742,83 @@ pub fn run_with(o: &Options, s: &Settings, settings_file: Option<&Path>) -> Outc
     deliver(o, r, lang)
 }
 
+/// `--tools-export`: the table of tools of the operator written in a format. With no table (no file, or no tool in it) nothing is printed and the
+/// tool ends with 1.
+pub fn tools_export(
+    format: crate::toolio::Format,
+    settings_file: Option<&Path>,
+    lang: &str,
+) -> Outcome {
+    let (table, shown) = match settings_file {
+        Some(f) => (
+            crate::tools::load(f),
+            crate::tools::table_path(f).display().to_string(),
+        ),
+        None => (crate::tools::ToolTable::default(), String::new()),
+    };
+    if table.tools.is_empty() {
+        return Outcome::failed(say(lang, Msg::ToolsIoNoTable, &[shown]));
+    }
+    let lost = crate::toolio::lost_in_linuxcnc(&table);
+    let err = if format == crate::toolio::Format::LinuxCnc && lost > 0 {
+        format!("{}\n", say(lang, Msg::ToolsIoLossy, &[lost.to_string()]))
+    } else {
+        String::new()
+    };
+    Outcome {
+        out: crate::toolio::export(&table, format),
+        err,
+        code: 0,
+    }
+}
+
+/// `--tools-import`: a table of tools read from a file of any of the formats and printed in the own format. The lines left out are named on the
+/// error output with their numbers; with some of them left out it ends with 3, with no tool read at all with 1.
+pub fn tools_import(path: &Path, lang: &str) -> Outcome {
+    let table = crate::toolio::import_file(path);
+    let mut err = String::new();
+    for i in &table.issues {
+        let why = say(lang, i.error.msg(), &[] as &[&str]);
+        let said = if i.line == 0 {
+            say(lang, Msg::ToolsIssueFile, &[why])
+        } else {
+            say(lang, Msg::ToolsIssue, &[i.line.to_string(), why])
+        };
+        err.push_str(&said);
+        err.push('\n');
+    }
+    if table.tools.is_empty() {
+        err.push_str(&say(lang, Msg::ToolsIoNothing, &[] as &[&str]));
+        err.push('\n');
+        return Outcome {
+            out: String::new(),
+            err,
+            code: 1,
+        };
+    }
+    let (tools, left) = (table.tools.len(), table.issues.len());
+    if left > 0 {
+        err.push_str(&say(
+            lang,
+            Msg::ToolsIoSummary,
+            &[tools.to_string(), left.to_string()],
+        ));
+        err.push('\n');
+    }
+    Outcome {
+        out: crate::toolio::phoenix_text(&table),
+        err,
+        code: if left > 0 { 3 } else { 0 },
+    }
+}
+
 fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str) -> Outcome {
+    if let Some(format) = o.tools_export {
+        return tools_export(format, settings_file, lang);
+    }
+    if let Some(path) = o.tools_import.as_deref() {
+        return tools_import(path, lang);
+    }
     if let Some(name) = o.dialect_check.as_deref() {
         return dialect_check(name, settings_file, lang);
     }
@@ -1910,6 +1988,101 @@ mod tests {
             "{}",
             many.err
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_table_of_tools_is_exported_and_imported_from_the_command_line() {
+        let s = Settings::default();
+        let dir = std::env::temp_dir().join(format!("cnc_toolio_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        // no table: nothing is printed and the tool ends with 1, with the reason in the language
+        let none = run_with(&options(&["--tools-export", "csv"]), &s, Some(&settings));
+        assert_eq!((none.code, none.out.as_str()), (1, ""));
+        assert!(none.err.contains("phoenix-cnc-tools.txt"), "{}", none.err);
+        let none_es = run_with(
+            &options(&["--tools-export", "csv", "--lang", "es"]),
+            &s,
+            Some(&settings),
+        );
+        assert!(none_es.err.contains("no hay tabla"), "{}", none_es.err);
+        std::fs::write(
+            dir.join("phoenix-cnc-tools.txt"),
+            "tool = 1 | name=V bit | diameter=0.2 | flutes=1\ntool = 2 | name=Mill | diameter=2 | length=-3\n",
+        )
+        .unwrap();
+        let csv = run_with(&options(&["--tools-export", "csv"]), &s, Some(&settings));
+        assert_eq!(csv.code, 0, "{}", csv.err);
+        assert!(csv.out.contains("1,V bit,0.2,0,1,0,0,0\n"), "{}", csv.out);
+        // the line of LinuxCNC says that the flutes are not kept
+        let lc = run_with(
+            &options(&["--tools-export", "linuxcnc"]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(lc.code, 0);
+        assert_eq!(lc.out, "T1 P1 Z0 D0.2 ;V bit\nT2 P2 Z-3 D2 ;Mill\n");
+        assert!(lc.err.contains("1 tools hold"), "{}", lc.err);
+        // the file that goes out is read back by the import, and goes to a new file with --out
+        let written = dir.join("table.csv");
+        std::fs::write(&written, &csv.out).unwrap();
+        let back = run_with(
+            &options(&["--tools-import", &written.to_string_lossy()]),
+            &s,
+            None,
+        );
+        assert_eq!(back.code, 0, "{}", back.err);
+        assert_eq!(
+            back.out,
+            std::fs::read_to_string(dir.join("phoenix-cnc-tools.txt")).unwrap()
+        );
+        let out = dir.join("saved.txt");
+        let to_file = run_with(
+            &options(&["--tools-export", "phoenix", "--out", &out.to_string_lossy()]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(to_file.code, 0, "{}", to_file.err);
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), back.out);
+        let again = run_with(
+            &options(&["--tools-export", "phoenix", "--out", &out.to_string_lossy()]),
+            &s,
+            Some(&settings),
+        );
+        assert_eq!(again.code, 1, "a file that is there is never written over");
+        // lines left out: exit code 3 with the line and the reason; nothing read: 1; not a file: 1
+        let part = dir.join("part.tbl");
+        std::fs::write(&part, "T1 P1 D3\nT0 P1 D3\n").unwrap();
+        let some = run_with(
+            &options(&["--tools-import", &part.to_string_lossy(), "--lang", "de"]),
+            &s,
+            None,
+        );
+        assert_eq!(some.code, 3, "{}", some.err);
+        assert_eq!(some.out, "tool = 1 | diameter=3\n");
+        assert!(
+            some.err.contains("Zeile 2 der Werkzeugtabelle")
+                && some
+                    .err
+                    .contains("1 Werkzeuge gelesen, 1 Zeilen ausgelassen"),
+            "{}",
+            some.err
+        );
+        let nothing = dir.join("none.tbl");
+        std::fs::write(&nothing, "T1 P1 D0\n").unwrap();
+        let r = run_with(
+            &options(&["--tools-import", &nothing.to_string_lossy()]),
+            &s,
+            None,
+        );
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+        let missing = run_with(
+            &options(&["--tools-import", &dir.join("nowhere").to_string_lossy()]),
+            &s,
+            None,
+        );
+        assert_eq!(missing.code, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

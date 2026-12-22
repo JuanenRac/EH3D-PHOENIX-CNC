@@ -337,6 +337,10 @@ pub enum Msg {
     ToolsMissingAt,
     ToolsIssue,
     ToolsIssueFile,
+    ToolsIoSummary,
+    ToolsIoNothing,
+    ToolsIoNoTable,
+    ToolsIoLossy,
     ToolsErrSyntax,
     ToolsErrNumber,
     ToolsErrName,
@@ -529,7 +533,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 511] = [
+pub const ALL: [Msg; 515] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -854,6 +858,10 @@ pub const ALL: [Msg; 511] = [
     Msg::ToolsMissingAt,
     Msg::ToolsIssue,
     Msg::ToolsIssueFile,
+    Msg::ToolsIoSummary,
+    Msg::ToolsIoNothing,
+    Msg::ToolsIoNoTable,
+    Msg::ToolsIoLossy,
     Msg::ToolsErrSyntax,
     Msg::ToolsErrNumber,
     Msg::ToolsErrName,
@@ -4286,6 +4294,46 @@ fn table(m: Msg) -> [&'static str; 8] {
             "刀具表文件：{0}",
             "ficheiro da tabela de ferramentas: {0}",
         ],
+        Msg::ToolsIoSummary => [
+            "{0} tools read, {1} lines left out",
+            "{0} herramientas leídas, {1} líneas descartadas",
+            "{0} Werkzeuge gelesen, {1} Zeilen ausgelassen",
+            "{0} outils lus, {1} lignes laissées de côté",
+            "{0} utensili letti, {1} righe escluse",
+            "工具 {0} 件を読み込み、{1} 行を除外しました",
+            "已读取 {0} 个刀具，{1} 行被略过",
+            "{0} ferramentas lidas, {1} linhas postas de parte",
+        ],
+        Msg::ToolsIoNothing => [
+            "no tool could be read from the file",
+            "no se pudo leer ninguna herramienta del fichero",
+            "aus der Datei konnte kein Werkzeug gelesen werden",
+            "aucun outil n'a pu être lu dans le fichier",
+            "dal file non è stato possibile leggere alcun utensile",
+            "ファイルから工具を1件も読み込めませんでした",
+            "无法从该文件读取任何刀具",
+            "não foi possível ler nenhuma ferramenta do ficheiro",
+        ],
+        Msg::ToolsIoNoTable => [
+            "there is no table of tools to write out: {0} has no tool",
+            "no hay tabla de herramientas que escribir: {0} no tiene ninguna herramienta",
+            "es gibt keine Werkzeugtabelle zum Schreiben: {0} enthält kein Werkzeug",
+            "il n'y a pas de table d'outils à écrire : {0} ne contient aucun outil",
+            "non c'è una tabella utensili da scrivere: {0} non contiene utensili",
+            "書き出す工具表がありません：{0} に工具がありません",
+            "没有可写出的刀具表：{0} 中没有刀具",
+            "não há tabela de ferramentas para escrever: {0} não tem nenhuma ferramenta",
+        ],
+        Msg::ToolsIoLossy => [
+            "{0} tools hold flutes, a reach or a life that this format cannot keep",
+            "{0} herramientas tienen filos, un alcance o una vida que este formato no puede guardar",
+            "{0} Werkzeuge haben Schneiden, eine Auskragung oder eine Standzeit, die dieses Format nicht speichern kann",
+            "{0} outils ont des dents, une portée ou une durée de vie que ce format ne peut pas conserver",
+            "{0} utensili hanno taglienti, uno sbalzo o una vita che questo formato non può conservare",
+            "{0} 件の工具には、この形式で保持できない刃数・突き出し・寿命があります",
+            "有 {0} 个刀具带有此格式无法保存的刃数、伸出长度或寿命",
+            "{0} ferramentas têm dentes, um alcance ou uma vida que este formato não consegue guardar",
+        ],
         Msg::ToolsErrSyntax => [
             "it is not written as tool = NUMBER | diameter=MM",
             "no está escrita como tool = NÚMERO | diameter=MM",
@@ -6219,7 +6267,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 511);
+        assert_eq!(seen.len(), 515);
     }
 
     #[test]

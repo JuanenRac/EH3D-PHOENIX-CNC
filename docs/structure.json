@@ -177,6 +177,19 @@
           }
         },
         {
+          "name": "toolio.rs",
+          "desc": {
+            "en": "the table of tools in and out of csv and LinuxCNC files (--tools-export, --tools-import)",
+            "es": "la tabla de herramientas de entrada y salida de ficheros csv y LinuxCNC (--tools-export, --tools-import)",
+            "de": "die Werkzeugtabelle aus und in csv- und LinuxCNC-Dateien (--tools-export, --tools-import)",
+            "fr": "la table d'outils depuis et vers des fichiers csv et LinuxCNC (--tools-export, --tools-import)",
+            "it": "la tabella utensili da e verso file csv e LinuxCNC (--tools-export, --tools-import)",
+            "ja": "csv と LinuxCNC のファイルとの間で工具表を入出力（--tools-export、--tools-import）",
+            "zh": "刀具表与 csv 和 LinuxCNC 文件的导入导出（--tools-export、--tools-import）",
+            "pt": "a tabela de ferramentas de entrada e saída de ficheiros csv e LinuxCNC (--tools-export, --tools-import)"
+          }
+        },
+        {
           "name": "tools.rs",
           "desc": {
             "en": "the table of tools (name, diameter, flutes) read from a file and listed in the report",

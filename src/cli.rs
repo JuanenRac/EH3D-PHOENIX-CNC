@@ -69,6 +69,10 @@ pub struct Options {
     pub feeds: Option<String>,
     /// Lists the materials of the shared database that have starting points for a router, of a family or of all, and leaves (`--materials FAMILY|all`).
     pub materials: Option<String>,
+    /// Prints the table of tools of the operator as `csv`, `linuxcnc` or `phoenix` and leaves (`--tools-export FORMAT`); no file, nothing moves.
+    pub tools_export: Option<crate::toolio::Format>,
+    /// Reads a table of tools in any of those formats and prints it in the own format and leaves (`--tools-import FILE`); no program.
+    pub tools_import: Option<PathBuf>,
     /// With `--import` of a board file: what the layer is cut as (`--layer isolation|profile|drill`; `auto` is what the file says) and
     /// whether it is mirrored about the Y axis (`--mirror`).
     pub layer: Option<String>,
@@ -225,6 +229,8 @@ pub fn help_text() -> String {
          \x20 --restart LINE     print the program as it restarts from that line (from 1), with the state before it rebuilt and a pause before the first move, and leave\n\
          \x20 --template NAME    print the settings of a kind of machine (small-mill, router, engraver, pcb-mill) to start from, and leave\n\
          \x20 --templates        list the machine templates, and leave\n\
+         \x20 --tools-export FMT print the table of tools as csv, linuxcnc or phoenix, and leave (exit code 0 done, 1 no table, 2 error)\n\
+         \x20 --tools-import FILE read a table of tools (csv, linuxcnc or the own format) and print it in the own format, and leave (exit code 0 clean, 3 some lines left out, 1 none read, 2 error)\n\
          \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave\n\
          \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave\n\
          \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave\n\
@@ -498,6 +504,16 @@ impl Options {
                     }
                     o.materials = Some(v.trim().to_ascii_lowercase());
                 }
+                "--tools-export" => {
+                    let v = value("--tools-export")?;
+                    o.tools_export = Some(crate::toolio::Format::parse(&v).ok_or_else(|| {
+                        format!(
+                            "--tools-export needs one of {}, not '{v}'",
+                            crate::toolio::FORMATS.join(", ")
+                        )
+                    })?);
+                }
+                "--tools-import" => o.tools_import = Some(PathBuf::from(value("--tools-import")?)),
                 "--templates" => o.templates = true,
                 "--drill-array" => o.drill_array = true,
                 "--pocket-rect" => o.pocket_rect = true,
@@ -544,7 +560,7 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials, --tools-export, --tools-import)"
                     .to_string(),
             );
         }
@@ -746,6 +762,35 @@ mod tests {
         for name in WINDOWS {
             assert!(seen.insert(name), "{name} twice");
         }
+    }
+
+    #[test]
+    fn the_export_and_the_import_of_the_table_of_tools_are_read() {
+        use crate::toolio::Format;
+        assert_eq!(
+            parse("--tools-export CSV").unwrap().tools_export,
+            Some(Format::Csv)
+        );
+        assert_eq!(
+            parse("--tools-export linuxcnc --out t.tbl")
+                .unwrap()
+                .tools_export,
+            Some(Format::LinuxCnc)
+        );
+        assert!(parse("--tools-export excel").is_err());
+        assert!(parse("--tools-export").is_err());
+        assert_eq!(
+            parse("--tools-import t.csv").unwrap().tools_import,
+            Some(PathBuf::from("t.csv"))
+        );
+        assert!(parse("--tools-import").is_err());
+        assert!(crate::cli_tools::wanted(
+            &parse("--tools-import t.csv").unwrap()
+        ));
+        assert!(crate::cli_tools::wanted(
+            &parse("--tools-export csv").unwrap()
+        ));
+        assert!(help_text().contains("--tools-export") && help_text().contains("--tools-import"));
     }
 
     #[test]
