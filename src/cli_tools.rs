@@ -1275,7 +1275,7 @@ fn run_on_lines(
         return autolevel(lines, map, cfg, lang);
     }
     if let Some(p) = post {
-        return post_program(p, cfg, &lines, lang);
+        return post_program(p, cfg, lines, lang);
     }
     match o.format.as_deref() {
         Some(profile) => format_check_in(lines, profile, lang, settings_file),
