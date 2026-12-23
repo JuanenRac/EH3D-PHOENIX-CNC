@@ -719,14 +719,11 @@ pub fn extents(lines: &[String], s: &Settings, lang: &str) -> Outcome {
         eff.lines()
     };
     let path = crate::gcode::toolpath(walked);
-    let curves = match crate::gcode::arc_curves_capped(
-        walked,
-        crate::report::KEEPOUT_STEP_MM,
-        s.tuning.arc_points_max,
-    ) {
-        Ok(c) => c,
-        Err(e) => return Outcome::failed(e.text(lang)),
-    };
+    let curves =
+        match crate::gcode::arc_curves_within_capped(walked, 0.001, s.tuning.arc_points_max) {
+            Ok(c) => c,
+            Err(e) => return Outcome::failed(e.text(lang)),
+        };
     let (mut all, mut cuts, mut chords) = (Vec::new(), Vec::new(), 0usize);
     for seg in &path {
         let curve = curves.iter().find(|(l, _)| seg.arc && *l == seg.line);
@@ -748,7 +745,7 @@ pub fn extents(lines: &[String], s: &Settings, lang: &str) -> Outcome {
     };
     let six = |b: [(f64, f64); 3]| {
         b.iter()
-            .flat_map(|(lo, hi)| [format!("{lo:.3}"), format!("{hi:.3}")])
+            .flat_map(|(lo, hi)| [format!("{lo:.2}"), format!("{hi:.2}")])
             .collect::<Vec<_>>()
     };
     let mut out = say(lang, Msg::ExtentsAll, &six(whole));
@@ -761,7 +758,7 @@ pub fn extents(lines: &[String], s: &Settings, lang: &str) -> Outcome {
     out.push_str(&say(
         lang,
         Msg::ExtentsSize,
-        &size.map(|v| format!("{v:.3}")),
+        &size.map(|v| format!("{v:.2}")),
     ));
     out.push('\n');
     if chords > 0 {
@@ -778,8 +775,8 @@ pub fn extents(lines: &[String], s: &Settings, lang: &str) -> Outcome {
                 Msg::ExtentsTooBig,
                 &[
                     axis.to_string(),
-                    format!("{:.3}", size[i]),
-                    format!("{travel:.3}"),
+                    format!("{:.2}", size[i]),
+                    format!("{travel:.2}"),
                 ],
             ));
             out.push('\n');
@@ -838,6 +835,7 @@ pub fn tool_list(lines: &[String], s: &Settings, lang: &str) -> Outcome {
                 .collect();
             let slow = feeds.iter().copied().fold(f64::MAX, f64::min);
             let fast = feeds.iter().copied().fold(0.0, f64::max);
+            out.push_str("  ");
             out.push_str(&say(
                 lang,
                 Msg::ToolListDepth,
@@ -852,6 +850,7 @@ pub fn tool_list(lines: &[String], s: &Settings, lang: &str) -> Outcome {
         match s.tuning.tools.find(tool) {
             Some(t) => {
                 let name = if t.name.is_empty() { "-" } else { &t.name };
+                out.push_str("  ");
                 out.push_str(&say(
                     lang,
                     Msg::ToolListName,
@@ -861,6 +860,7 @@ pub fn tool_list(lines: &[String], s: &Settings, lang: &str) -> Outcome {
             }
             None if !s.tuning.tools.tools.is_empty() => {
                 code = 1;
+                out.push_str("  ");
                 out.push_str(&say(lang, Msg::ToolListMissing, none));
                 out.push('\n');
             }
@@ -1321,17 +1321,16 @@ mod tests {
             "en",
         );
         assert_eq!(r.code, 0, "{}", r.out);
-        assert!(r.out.contains("Y 0.000 to 10.000"), "{}", r.out);
+        assert!(r.out.contains("Y 0.00 to 10.00"), "{}", r.out);
         assert!(
-            r.out
-                .contains("Size of all moves: 20.000 x 10.000 x 6.000 mm"),
+            r.out.contains("Size of all moves: 20.00 x 10.00 x 6.00 mm"),
             "{}",
             r.out
         );
         let wide = extents(&lines("G0 X-200\nG1 X200 F100"), &s, "es");
         assert_eq!(wide.code, 1);
         assert!(
-            wide.out.contains("Eje X: el programa abarca 400.000 mm"),
+            wide.out.contains("Eje X: el programa abarca 400.00 mm"),
             "{}",
             wide.out
         );
