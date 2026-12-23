@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.5] - Canned cycles drawn right, post-processor examples and tool tables (not tried on a machine)
+
 ### Fixed
 
 - **The text of a message is not read as G-code:** the letters and numbers after `M117` and `M118` were read as words, so `M117 Drilling X10` drew a move and a `T` or `M6` in a message changed the tool. Host test.
