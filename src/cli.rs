@@ -234,7 +234,7 @@ pub const WINDOWS: [&str; 22] = [
 
 /// The views of the ribbon, as `--ribbon` names them.
 /// Every option, to suggest the one meant by a mistyped word.
-const OPTION_NAMES: [&str; 63] = [
+const OPTION_NAMES: [&str; 64] = [
     "--autolevel",
     "--centre",
     "--extents",

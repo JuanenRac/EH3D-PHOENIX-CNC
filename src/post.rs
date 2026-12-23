@@ -235,7 +235,7 @@ impl Post {
             // the block delete mark stays the first character, and the checksum is kept only on a line that comes out as it went in
             let (text, checksum) = match crate::gcode::checksum_at(raw.trim_end()) {
                 Some(at) => raw.trim_end().split_at(at),
-                None => (raw, ""),
+                None => (raw.as_str(), ""),
             };
             let (slash, text) = match text.trim_start().strip_prefix('/') {
                 Some(rest) => ("/", rest),
