@@ -144,8 +144,13 @@ impl Cache {
             .ok()
             .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_nanos());
+        // the zero of the machine moves the `G53` moves of the path: a time worked out with another one is not this one
+        let zero = crate::gcode::machine_zero().map_or(0, |z| {
+            z.iter().fold(1u64, |h, v| h.rotate_left(21) ^ v.to_bits())
+        });
         let rates = (
             r.rapid.to_bits()
+                ^ zero
                 ^ change_s.to_bits().rotate_left(17)
                 ^ accel_mm_s2.to_bits().rotate_left(31),
             r.default_feed.to_bits(),

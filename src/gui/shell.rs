@@ -243,6 +243,7 @@ impl App {
         self.bookmarks.clear();
         self.path_toolpath.clear();
         self.path_extras = crate::sim::Extras::default();
+        self.path_g53 = None;
         self.viewer.refresh(&[], &[]);
     }
 

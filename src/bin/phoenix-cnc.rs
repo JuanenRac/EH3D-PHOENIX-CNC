@@ -29,7 +29,19 @@ fn main() -> eframe::Result {
     let motion_file = eh3d_phoenix_cnc::motioncfg::motion_path(&settings_file);
     let (motion, _) = eh3d_phoenix_cnc::motioncfg::MotionCfg::read(&motion_file);
     eh3d_phoenix_cnc::cycles::configure(motion.cycles);
-    match Options::parse(words) {
+    let parsed = Options::parse(words);
+    // where the zero of the machine is, for the `G53` moves: the command line first, then the settings
+    let machine_zero = parsed
+        .as_ref()
+        .ok()
+        .and_then(|o| o.machine_zero)
+        .unwrap_or_else(|| {
+            eh3d_phoenix_cnc::settings::Settings::read(&settings_file)
+                .ok()
+                .and_then(|s| s.tuning.machine_zero)
+        });
+    eh3d_phoenix_cnc::gcode::set_machine_zero(machine_zero);
+    match parsed {
         Ok(o) if o.version => {
             println!("phoenix-cnc {}", env!("CARGO_PKG_VERSION"));
             std::process::exit(0);

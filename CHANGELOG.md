@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **The zero of the machine for `G53` moves:** `machine_zero = X Y Z` (mm from the zero of the program) in the settings, **Checks** in the settings window, or `--machine-zero X,Y,Z`; off by default. With it, moves in machine coordinates are drawn, timed, simulated and checked against the travel in their place (their own axes are judged as machine places, whatever the work offset), the shift of `G92` is followed, and a resume or a start from a line keeps giving positions of the program. Host test; not tried on a machine.
+
+### Changed
+
+- **A `G53` move is no longer shown as if its numbers were those of the program:** without `machine_zero`, or after `G10`, `G52` or `G92.3`, it is left out of the drawing, the times, the travel and box checks and the simulation, with the moves after it until the program names those axes again. The window says it over the path, in the statistics, in the summary before the start and in the log; `--report` and the tools that read the path say it in the eight languages and end with 1. A `G53` height is not judged by the rapid-below-surface check without the zero, and a canned cycle after it goes back to its `R` plane. Host test; not tried on a machine.
+
 ## [0.3.5] - Canned cycles drawn right, post-processor examples and tool tables (not tried on a machine)
 
 ### Fixed

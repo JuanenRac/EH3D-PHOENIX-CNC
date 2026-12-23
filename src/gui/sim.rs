@@ -41,6 +41,17 @@ impl App {
             .with_accel(self.settings.tuning.accel_mm_s2);
         self.viewer
             .refresh(&self.session.program, &self.path_toolpath);
+        self.path_g53 = crate::report::machine_warning(&self.session.program, self.lang.code())
+            .map(|w| (self.lang, w.1));
+    }
+
+    /// The warning about the `G53` moves that are not in the path, in the language of the window.
+    pub(super) fn g53_warning(&mut self) -> Option<String> {
+        if self.path_g53.as_ref().is_some_and(|w| w.0 != self.lang) {
+            self.path_g53 = crate::report::machine_warning(&self.session.program, self.lang.code())
+                .map(|w| (self.lang, w.1));
+        }
+        self.path_g53.as_ref().map(|w| w.1.clone())
     }
 
     pub(super) fn sim_rates(&self) -> Rates {
@@ -68,7 +79,13 @@ impl App {
                     self.change_seconds(),
                     self.settings.tuning.accel_mm_s2,
                 );
-                let mut lines = stats.lines(self.lang.code());
+                // figures that leave `G53` moves out say so first
+                let mut lines: Vec<String> =
+                    crate::report::machine_warning(&self.session.program, self.lang.code())
+                        .map(|w| w.1)
+                        .into_iter()
+                        .collect();
+                lines.extend(stats.lines(self.lang.code()));
                 lines.extend(stats.layer_lines(self.lang.code()));
                 lines.extend(crate::atc::report_lines(
                     &self.session.program,
@@ -281,6 +298,23 @@ mod tests {
         a.session.load("G21 G90\nG1 X60 F600\nG1 Y60");
         a.path_toolpath = gcode::toolpath(&a.session.program);
         a
+    }
+
+    #[test]
+    fn a_machine_move_that_cannot_be_placed_is_said_over_the_path_in_the_language_of_the_window() {
+        let mut a = App::isolated();
+        a.session
+            .load("G21\nG0 Z5\nG1 X5 F100\nG53 G0 Z0\nG0 X9\nM30");
+        a.refresh_path();
+        assert_eq!(a.path_toolpath.len(), 2);
+        let en = a.g53_warning().unwrap();
+        assert!(en.contains("machine_zero"), "{en}");
+        assert_eq!(a.sim_state().lines[0], en);
+        a.lang = Lang::Es;
+        assert!(a.g53_warning().unwrap().contains("cero de máquina"));
+        a.session.load("G21\nG1 X5 F100\nM30");
+        a.refresh_path();
+        assert_eq!(a.g53_warning(), None);
     }
 
     #[test]

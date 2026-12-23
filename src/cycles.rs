@@ -489,6 +489,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         holes: 0,
     };
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
+    let mut z_unknown = false;
     let (mut absolute, mut plane, mut back_to_initial) = (true, 17, true);
     let mut spindle = 5;
     let (mut rpm, mut inches) = (0.0f64, false);
@@ -511,6 +512,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         let (mut r_word, mut q_word, mut p_word) = (None, None, None);
         // a code that takes the axis words of its line for itself (`holds`), and whether those words still say where the tool is
         let (mut holds, mut places) = (false, false);
+        let mut in_machine = false;
         for &(c, v) in &ws {
             let t = (v * 10.0).round() as i32;
             match c {
@@ -524,7 +526,8 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 'G' if matches!(t, 0 | 10 | 30 | 50 | 51 | 52 | 330) => motion = true,
                 'G' if (381..=385).contains(&t) => motion = true,
                 'G' if matches!(t, 280 | 300 | 530) || (920..=923).contains(&t) => {
-                    (holds, places) = (true, true)
+                    (holds, places) = (true, true);
+                    in_machine |= t == 530;
                 }
                 'G' if matches!(t, 40 | 100 | 281 | 301 | 411 | 421 | 431 | 520) => holds = true,
                 'G' if t == 900 => absolute = true,
@@ -563,7 +566,13 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         }
         if let Some(code) = cycle_code {
             if !cancel {
-                let initial_z = active.map_or(pos.2, |a| a.initial_z);
+                // after a `G53` with no zero of the machine the height is not known: the cycle goes back to its R plane
+                let level = if z_unknown {
+                    r_word.unwrap_or(pos.2)
+                } else {
+                    pos.2
+                };
+                let initial_z = active.map_or(level, |a| a.initial_z);
                 let started = active.map_or(n, |a| a.started);
                 active = Some(Active {
                     code,
@@ -655,6 +664,19 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
             out.lines.push(raw.clone());
             out.origin.push(n);
             if !holds || places {
+                let mut target = target;
+                if in_machine && absolute {
+                    // the line is in the coordinates of the machine: the cycles after it count from those of the program
+                    let zero = crate::gcode::machine_zero();
+                    let unit = if inches { 25.4 } else { 1.0 };
+                    z_unknown |= zero.is_none() && target[2].is_some();
+                    for (i, t) in target.iter_mut().enumerate() {
+                        *t = t.zip(zero).map(|(v, zero)| v + zero[i] / unit);
+                    }
+                }
+                if absolute && target[2].is_some() {
+                    z_unknown = false;
+                }
                 if let Some(next) = move_to(pos, target, absolute) {
                     pos = next;
                 }

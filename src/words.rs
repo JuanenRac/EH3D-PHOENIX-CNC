@@ -544,10 +544,15 @@ pub enum Msg {
     FileUtf16,
     /// The same for a profile of format (the hole is its path).
     FmtProfileUtf16,
+    /// `G53` moves that are not in the path (holes: how many, the line of the first, how many later moves).
+    G53Left,
+    /// The setting of the zero of the machine in the settings window, and its help.
+    SetMachineZero,
+    SetMachineZeroHelp,
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 529] = [
+pub const ALL: [Msg; 532] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -1077,6 +1082,9 @@ pub const ALL: [Msg; 529] = [
     Msg::PocketToolTooBig,
     Msg::FileUtf16,
     Msg::FmtProfileUtf16,
+    Msg::G53Left,
+    Msg::SetMachineZero,
+    Msg::SetMachineZeroHelp,
 ];
 
 /// The eight texts of a message, in the order of `LANGS`.
@@ -6372,6 +6380,36 @@ fn table(m: Msg) -> [&'static str; 8] {
             "格式配置 {0} 是 UTF-16 文本 (utf16)，未读取：请另存为 UTF-8",
             "O perfil de formato {0} é texto em UTF-16 (utf16) e não foi lido: guarde-o como UTF-8",
         ],
+        Msg::G53Left => [
+            "{0} G53 move(s) could not be put in their place (the first on line {1}). They and {2} later move(s) are left out of the drawing, the times, the travel and box checks and the simulation, which are therefore incomplete. Set the zero of the machine (machine_zero); after G10, G52 or G92.3 it cannot be used.",
+            "{0} movimiento(s) G53 no se han podido situar (el primero en la línea {1}). Ellos y {2} movimiento(s) posteriores quedan fuera del dibujo, de los tiempos, de las comprobaciones de recorrido y de cajas y de la simulación, que por tanto están incompletos. Indica el cero de máquina (machine_zero); después de G10, G52 o G92.3 no se puede usar.",
+            "{0} G53-Bewegung(en) konnten nicht eingeordnet werden (die erste in Zeile {1}). Sie und {2} spätere Bewegung(en) fehlen in Zeichnung, Zeiten, Prüfung von Verfahrweg und Sperrzonen und Simulation, die deshalb unvollständig sind. Geben Sie den Maschinennullpunkt an (machine_zero); nach G10, G52 oder G92.3 ist er nicht nutzbar.",
+            "{0} mouvement(s) G53 n'ont pas pu être placés (le premier à la ligne {1}). Eux et {2} mouvement(s) suivants sont absents du dessin, des temps, des contrôles de course et de zones interdites et de la simulation, qui sont donc incomplets. Indiquez le zéro machine (machine_zero) ; après G10, G52 ou G92.3 il ne peut pas servir.",
+            "Non è stato possibile posizionare {0} movimento/i G53 (il primo alla riga {1}). Essi e {2} movimento/i successivi mancano nel disegno, nei tempi, nei controlli della corsa e delle zone vietate e nella simulazione, che sono quindi incompleti. Indicare lo zero macchina (machine_zero); dopo G10, G52 o G92.3 non si può usare.",
+            "G53 の移動 {0} 件を配置できませんでした（最初は {1} 行目）。これらと後続の移動 {2} 件は、描画、時間、移動範囲と立入禁止領域の確認、シミュレーションに含まれないため、結果は不完全です。機械原点（machine_zero）を指定してください。G10、G52、G92.3 の後は使えません。",
+            "有 {0} 个 G53 移动无法定位（第一个在第 {1} 行）。它们以及之后的 {2} 个移动未计入绘图、时间、行程和禁区检查以及仿真，因此这些结果不完整。请设置机床零点（machine_zero）；在 G10、G52 或 G92.3 之后无法使用。",
+            "Não foi possível colocar {0} movimento(s) G53 (o primeiro na linha {1}). Eles e {2} movimento(s) posteriores ficam fora do desenho, dos tempos, das verificações de curso e de zonas proibidas e da simulação, que estão por isso incompletos. Indique o zero da máquina (machine_zero); depois de G10, G52 ou G92.3 não pode ser usado.",
+        ],
+        Msg::SetMachineZero => [
+            "Zero of the machine from the zero of the program (G53)",
+            "Cero de máquina respecto al cero del programa (G53)",
+            "Maschinennullpunkt bezogen auf den Programmnullpunkt (G53)",
+            "Zéro machine par rapport au zéro programme (G53)",
+            "Zero macchina rispetto allo zero programma (G53)",
+            "プログラム原点から見た機械原点（G53）",
+            "机床零点相对于程序零点的位置（G53）",
+            "Zero da máquina em relação ao zero do programa (G53)",
+        ],
+        Msg::SetMachineZeroHelp => [
+            "X, Y and Z in mm. G53 moves are then drawn, timed and checked in their place. Off: they are left out and the program says so. It holds for the work zero the program starts with.",
+            "X, Y y Z en mm. Los movimientos G53 se dibujan, cronometran y comprueban entonces en su sitio. Desactivado: quedan fuera y el programa lo avisa. Vale para el cero de pieza con el que empieza el programa.",
+            "X, Y und Z in mm. G53-Bewegungen werden dann an ihrer Stelle gezeichnet, gezählt und geprüft. Aus: sie fehlen und das Programm sagt es. Gilt für den Werkstücknullpunkt, mit dem das Programm beginnt.",
+            "X, Y et Z en mm. Les mouvements G53 sont alors dessinés, chronométrés et contrôlés à leur place. Désactivé : ils sont omis et le programme le signale. Vaut pour le zéro pièce avec lequel le programme commence.",
+            "X, Y e Z in mm. I movimenti G53 vengono così disegnati, cronometrati e controllati al loro posto. Disattivato: vengono omessi e il programma lo segnala. Vale per lo zero pezzo con cui il programma inizia.",
+            "X、Y、Z を mm で指定します。G53 の移動は正しい位置で描画、時間計算、確認されます。オフの場合は除外され、その旨が表示されます。プログラム開始時のワーク原点に対して有効です。",
+            "以 mm 为单位的 X、Y、Z。设置后 G53 移动会在其实际位置绘制、计时和检查。关闭时将其排除并给出提示。适用于程序开始时的工件零点。",
+            "X, Y e Z em mm. Os movimentos G53 são então desenhados, cronometrados e verificados no seu lugar. Desligado: ficam de fora e o programa avisa. Vale para o zero da peça com que o programa começa.",
+        ],
     }
 }
 
@@ -6435,7 +6473,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 529);
+        assert_eq!(seen.len(), 532);
     }
 
     #[test]

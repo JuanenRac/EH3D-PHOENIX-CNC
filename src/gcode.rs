@@ -9,6 +9,61 @@
 /// A point of the machine: X, Y and Z in mm.
 pub type Point = (f64, f64, f64);
 
+/// The furthest the zero of the machine may be said to be from the zero of the program on an axis, in mm.
+pub const MACHINE_ZERO_LIMIT: f64 = 100_000.0;
+
+/// The position of the zero of the machine from the zero of the program (`machine_zero`), when it has been given.
+static MACHINE_ZERO: std::sync::RwLock<Option<[f64; 3]>> = std::sync::RwLock::new(None);
+
+/// Sets where the zero of the machine is from the zero of the program, in mm; `None` when it is not known. The program calls it once it has
+/// read its settings; it changes only what is drawn, timed and checked, never what is sent to a machine.
+pub fn set_machine_zero(zero: Option<[f64; 3]>) {
+    let zero = zero.filter(|z| {
+        z.iter()
+            .all(|v| v.is_finite() && v.abs() <= MACHINE_ZERO_LIMIT)
+    });
+    *MACHINE_ZERO
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = zero;
+}
+
+/// The position in force (see [`set_machine_zero`]).
+pub fn machine_zero() -> Option<[f64; 3]> {
+    *MACHINE_ZERO
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Reads `X Y Z` (or `X,Y,Z`) in mm; `off` or nothing is "not known". `None` for what is neither: three numbers within
+/// [`MACHINE_ZERO_LIMIT`] are asked for. With spaces or `;` between them a comma is the decimal mark.
+pub fn parse_machine_zero(text: &str) -> Option<Option<[f64; 3]>> {
+    let text = text.trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("off") {
+        return Some(None);
+    }
+    let mut words: Vec<&str> = text
+        .split(|c: char| c == ';' || c.is_whitespace())
+        .map(|w| w.trim_end_matches(','))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let decimal_comma = words.len() > 1;
+    if !decimal_comma {
+        words = text.split(',').map(str::trim).collect();
+    }
+    if words.len() != 3 {
+        return None;
+    }
+    let mut out = [0.0; 3];
+    for (slot, word) in out.iter_mut().zip(words) {
+        *slot = word
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && v.abs() <= MACHINE_ZERO_LIMIT)?;
+    }
+    Some(Some(out))
+}
+
 /// One straight move of the program.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Segment {
@@ -24,16 +79,60 @@ pub struct Segment {
     pub arc: bool,
 }
 
-/// The straight moves of the program, in order, starting at the origin.
+/// The straight moves of the program, in order, starting at the origin. A `G53` move is put where the zero of the machine says (see
+/// [`set_machine_zero`]); when that is not known it is left out, and so are the moves after it until the program places its axes again
+/// (see [`machine_places`]).
 pub fn toolpath(lines: &[String]) -> Vec<Segment> {
-    trace(lines).0
+    trace(lines).segments
+}
+
+/// As [`toolpath`], with the zero of the machine given.
+pub fn toolpath_with(lines: &[String], zero: Option<[f64; 3]>) -> Vec<Segment> {
+    trace_with(lines, zero).segments
+}
+
+/// Where the last move of the program ends, in the coordinates of the program. Unlike the last segment of [`toolpath`] it does not depend
+/// on whether a move after a `G53` could be drawn: an axis the program has named since holds its value.
+pub fn end_position(lines: &[String]) -> Option<Point> {
+    trace(lines).end
+}
+
+/// What the `G53` moves of a program (moves in the coordinates of the machine) became in its path.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MachinePlaces {
+    /// The lines (from 0) of the moves that end with an axis where a `G53` left it, with the machine coordinate of those axes in mm.
+    pub held: Vec<(usize, [Option<f64>; 3])>,
+    /// The lines of the `G53` moves that could not be put in their place: the zero of the machine is not known, or the program changed
+    /// its own zero in a way that is not followed (`G10`, `G52`, `G92.3`).
+    pub unplaced: Vec<usize>,
+    /// How many later moves are left out because they start or end with an axis whose place is not known.
+    pub left_out: usize,
+}
+
+impl MachinePlaces {
+    /// The machine coordinates a `G53` gives the end of the move of a line, for the axes it has them for.
+    pub fn at(&self, line: usize) -> [Option<f64>; 3] {
+        self.held
+            .binary_search_by_key(&line, |h| h.0)
+            .map_or([None; 3], |i| self.held[i].1)
+    }
+}
+
+/// What became of the `G53` moves with the zero of the machine in force.
+pub fn machine_places(lines: &[String]) -> MachinePlaces {
+    trace(lines).places
+}
+
+/// As [`machine_places`], with the zero of the machine given.
+pub fn machine_places_with(lines: &[String], zero: Option<[f64; 3]>) -> MachinePlaces {
+    trace_with(lines, zero).places
 }
 
 /// The length of the curve of an arc move, in mm: the lines that have one (their number from 0) and the length along the arc, with the
 /// rise of a helix. An arc that cannot be measured (no centre and no radius, or a centre on the start) has no entry, and its chord counts.
 pub fn arc_lengths(lines: &[String]) -> Vec<(usize, f64)> {
     trace(lines)
-        .1
+        .arcs
         .iter()
         .filter_map(|a| {
             arc_length(
@@ -253,7 +352,7 @@ fn curves_with(
 ) -> Result<Vec<(usize, Vec<Point>)>, TooManyArcPoints> {
     let mut out = Vec::new();
     let mut total: usize = 0;
-    for a in trace(lines).1 {
+    for a in trace(lines).arcs {
         let Some(g) = arc_geo(&a) else { continue };
         let at = |p: Point, i: usize| [p.0, p.1, p.2][i];
         let rise = at(a.to, g.axes.2) - at(a.from, g.axes.2);
@@ -311,7 +410,7 @@ pub fn arc_faults_within(lines: &[String], gap_mm: f64) -> Vec<(usize, ArcFault,
         ARC_GAP_MM
     };
     let mut out = Vec::new();
-    for a in trace(lines).1 {
+    for a in trace(lines).arcs {
         let Some(g) = arc_geo(&a) else { continue };
         if g.too_small > 0.0005 {
             out.push((a.line, ArcFault::RadiusTooSmall, g.too_small));
@@ -379,9 +478,27 @@ fn arc_length(
     Some((r * sweep).hypot(rise)).filter(|l| l.is_finite())
 }
 
+/// What one reading of the program gives.
+struct Trace {
+    segments: Vec<Segment>,
+    arcs: Vec<ArcRec>,
+    end: Option<Point>,
+    places: MachinePlaces,
+}
+
+fn trace(lines: &[String]) -> Trace {
+    trace_with(lines, machine_zero())
+}
+
 /// The straight moves of the program and the length of the curve of its arcs.
-fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
+fn trace_with(lines: &[String], zero: Option<[f64; 3]>) -> Trace {
     let mut out = Vec::new();
+    let mut end = None;
+    let mut places = MachinePlaces::default();
+    // what `G92` has added to the numbers of the program, whether its zero was changed in a way that is not followed, the axes whose
+    // place is not known and the machine coordinates of the axes a `G53` left where they are
+    let (mut shift, mut broken) = ([0.0f64; 3], false);
+    let (mut unknown, mut held) = ([false; 3], [None::<f64>; 3]);
     let mut arcs: Vec<ArcRec> = Vec::new();
     let (mut pos, mut absolute, mut scale, mut rapid) = ((0.0, 0.0, 0.0), true, 1.0, true);
     let (mut feed, mut arc) = (0.0, false);
@@ -396,6 +513,7 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
         }
         // a line whose axis words are not a move: `G92` says where the tool already stands; `G4`, `G10` and `G52` wait or write offsets
         let (mut names_position, mut no_move) = (false, false);
+        let (mut machine, mut offsets, mut local, mut register) = (false, false, false, None);
         for (letter, v) in words(raw) {
             match letter {
                 // in tenths, so that G90.1 and G91.1 (the arc centres) are not read as G90 and G91
@@ -416,8 +534,13 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                     200 => scale = 25.4,
                     210 => scale = 1.0,
                     // `G43.1` sets a length offset with its axis word, it does not move
-                    40 | 100 | 431 | 520 => no_move = true,
+                    40 | 431 => no_move = true,
+                    100 => (no_move, offsets) = (true, true),
+                    520 => (no_move, local) = (true, true),
+                    530 => machine = true,
                     920 => names_position = true,
+                    921 | 922 => shift = [0.0; 3],
+                    923 => broken = true,
                     _ => {}
                 },
                 'X' => target[0] = Some(v * scale),
@@ -428,8 +551,14 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                 'K' => off[2] = Some(v * scale),
                 'R' => radius = Some(v * scale),
                 'F' => feed = v * scale,
+                'L' => register = Some(v as i64),
                 _ => {}
             }
+        }
+        // offsets written over the work system (`G10 L2`, `L20`) or a local shift (`G52`) move the zero the program counts from
+        let writes_axes = target.iter().any(Option::is_some);
+        if writes_axes && (local || (offsets && matches!(register, Some(2 | 20)))) {
+            broken = true;
         }
         // a full circle may be written with no end at all (`G2 I5`): the end is the start
         let centre_given = match plane {
@@ -441,6 +570,15 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
         if no_move || names_position {
             if names_position {
                 // the program counts from the numbers of the line: nothing moved
+                let now = [pos.0, pos.1, pos.2];
+                for i in 0..3 {
+                    if let Some(v) = target[i] {
+                        // the shift of an axis whose place is not known cannot be said either
+                        broken |= unknown[i];
+                        shift[i] += v - now[i];
+                        unknown[i] = false;
+                    }
+                }
                 pos = (
                     target[0].unwrap_or(pos.0),
                     target[1].unwrap_or(pos.1),
@@ -449,7 +587,39 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
             }
             continue;
         }
+        // `G53` holds for its own line; with relative distances it is a move like any other
+        let in_machine = machine && absolute && writes_axes;
+        let mut from_machine = [None; 3];
+        if in_machine {
+            match zero.filter(|_| !broken) {
+                Some(zero) => {
+                    for i in 0..3 {
+                        if let Some(v) = target[i] {
+                            from_machine[i] = Some(v);
+                            target[i] = Some(zero[i] + shift[i] + v);
+                        }
+                    }
+                }
+                None => {
+                    for i in 0..3 {
+                        if target[i].is_some() {
+                            unknown[i] = true;
+                            held[i] = None;
+                        }
+                    }
+                    places.unplaced.push(n);
+                    continue;
+                }
+            }
+        }
         if target.iter().any(Option::is_some) || full_circle_word {
+            let was_unknown = unknown.contains(&true);
+            for i in 0..3 {
+                if target[i].is_some() {
+                    held[i] = from_machine[i];
+                    unknown[i] &= !absolute;
+                }
+            }
             let pick = |t: Option<f64>, now: f64| match (t, absolute) {
                 (Some(v), true) => v,
                 (Some(v), false) => now + v,
@@ -471,23 +641,38 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                 radius,
                 centre_absolute,
             };
-            if to != pos || (full_circle_word && arc_geo(&rec).is_some()) {
-                if arc {
-                    arcs.push(rec);
+            // with an axis whose place is not known, a move is counted and left out, wherever its numbers would put it
+            let hidden = was_unknown || unknown.contains(&true);
+            if hidden || to != pos || (full_circle_word && arc_geo(&rec).is_some()) {
+                end = Some(to);
+                if hidden {
+                    places.left_out += 1;
+                } else {
+                    if arc {
+                        arcs.push(rec);
+                    }
+                    if held.iter().any(Option::is_some) {
+                        places.held.push((n, held));
+                    }
+                    out.push(Segment {
+                        from: pos,
+                        to,
+                        rapid,
+                        line: n,
+                        feed,
+                        arc,
+                    });
                 }
-                out.push(Segment {
-                    from: pos,
-                    to,
-                    rapid,
-                    line: n,
-                    feed,
-                    arc,
-                });
             }
             pos = to;
         }
     }
-    (out, arcs)
+    Trace {
+        segments: out,
+        arcs,
+        end,
+        places,
+    }
 }
 
 /// The code of the refusal of a program file that is text in UTF-16 (it starts with the byte order mark of either order): read byte by byte it would be a program

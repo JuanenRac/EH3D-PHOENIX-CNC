@@ -71,6 +71,10 @@ impl App {
         if self.session.program.is_empty() {
             return false;
         }
+        // without the summary window the log says what the checks could not look at
+        if let Some(w) = crate::report::machine_warning(&self.session.program, self.lang.code()) {
+            self.session.log.push(w.1);
+        }
         match self
             .report()
             .refusal(self.lang)
@@ -109,6 +113,9 @@ impl App {
             .report
             .refusal(self.lang)
             .or_else(|| self.keepout_refusal());
+        // the figures and checks below leave `G53` moves out when the zero of the machine is not known
+        let left =
+            crate::report::machine_warning(&self.session.program, self.lang.code()).map(|w| w.1);
         self.window(self.t(Text::SummaryTitle))
             .default_width(520.0)
             .show(ctx, |ui| {
@@ -123,6 +130,9 @@ impl App {
                     } else {
                         ui.colored_label(col(self.theme.warn), l);
                     }
+                }
+                if let Some(text) = &left {
+                    ui.colored_label(col(self.theme.warn), text);
                 }
                 if let Some(why) = &refusal {
                     ui.add_space(6.0);

@@ -9,7 +9,7 @@
 //! lines that bring the machine back are `Session::resume_at_safe`, the same ones a program left in the middle uses; this only reads the
 //! lines before the start. It knows nothing of the window and moves nothing.
 
-use crate::gcode::{toolpath, words, Modal};
+use crate::gcode::{end_position, words, Modal};
 
 /// Why the program cannot start from the line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +227,7 @@ pub fn check(program: &[String], index: usize) -> StartCheck {
     if let Some(l) = offset {
         notes.push(Note::Offset(l));
     }
-    let at = toolpath(&program[..index]).last().map(|s| (s.to.0, s.to.1));
+    let at = end_position(&program[..index]).map(|p| (p.0, p.1));
     StartCheck {
         line: index + 1,
         text: program[index].clone(),

@@ -41,6 +41,9 @@ pub struct Options {
     pub start_real: bool,
     /// The machine profile whose values the settings take at the start (`--profile NAME`); the name must be one of the profiles saved.
     pub profile: Option<String>,
+    /// Where the zero of the machine is from the zero of the program (`--machine-zero X,Y,Z` in mm, or `off`), instead of the
+    /// `machine_zero` of the settings.
+    pub machine_zero: Option<Option<[f64; 3]>>,
     /// A window to open at the start (`--window NAME`, one of `WINDOWS`): for the pictures.
     pub window: Option<String>,
     /// How the path is seen at the start (`--view plan|3d`); without it the view the settings remember.
@@ -234,7 +237,7 @@ pub const WINDOWS: [&str; 22] = [
 
 /// The views of the ribbon, as `--ribbon` names them.
 /// Every option, to suggest the one meant by a mistyped word.
-const OPTION_NAMES: [&str; 64] = [
+const OPTION_NAMES: [&str; 65] = [
     "--autolevel",
     "--centre",
     "--extents",
@@ -265,6 +268,7 @@ const OPTION_NAMES: [&str; 64] = [
     "--layer",
     "--life",
     "--lookahead",
+    "--machine-zero",
     "--macros",
     "--marlin",
     "--materials",
@@ -432,6 +436,7 @@ pub fn help_text() -> String {
          \x20 --color MODE       how the path is coloured at the start ({})\n\
          \x20 --select LINE      select the move of that line of the program (from 1) at the start\n\
          \x20 --profile NAME     start with the values of a machine profile saved in the settings (travel, spindle, feeds, probe)\n\
+         \x20 --machine-zero X,Y,Z  where the zero of the machine is from the zero of the program, in mm (or off), instead of machine_zero of the settings: G53 moves are drawn, timed and checked there; without it they are left out and it is said\n\
          \x20 --window NAME      open a window at the start ({})\n\
          \x20 --shot FILE        save a picture of the window and leave (after --wait frames)\n\
          \x20 --wait FRAMES      the frames --shot waits for\n\
@@ -564,6 +569,12 @@ impl Options {
                         return Err("--profile needs the name of a machine profile".to_string());
                     }
                     o.profile = Some(v);
+                }
+                "--machine-zero" => {
+                    let v = value("--machine-zero")?;
+                    o.machine_zero = Some(crate::gcode::parse_machine_zero(&v).ok_or(format!(
+                        "--machine-zero needs X,Y,Z in mm or off, not '{v}'"
+                    ))?);
                 }
                 "--view" => {
                     let v = value("--view")?;

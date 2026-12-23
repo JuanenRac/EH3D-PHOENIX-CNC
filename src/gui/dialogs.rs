@@ -250,6 +250,11 @@ impl App {
         self.attachments.set_limits(self.settings.panel_limits());
         // the time estimate follows the acceleration of the settings
         self.path_extras.accel_mm_s2 = self.settings.tuning.accel_mm_s2;
+        // and the path the zero of the machine
+        if crate::gcode::machine_zero() != self.settings.tuning.machine_zero {
+            crate::gcode::set_machine_zero(self.settings.tuning.machine_zero);
+            self.refresh_path();
+        }
         let travel = self.settings.travel;
         self.session.set_travel(travel);
         if self.settings.read_controller_travel && !self.session.travel_asked {

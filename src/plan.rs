@@ -64,6 +64,8 @@ fn axis_of(i: usize) -> Axis {
 pub fn analyse(lines: &[String], c: &Checks) -> Report {
     // an arc is as long as its curve when that can be worked out (its chord otherwise), and a tool change adds its time
     let path = toolpath(lines);
+    // a `G53` move gives the place in the machine itself: the zero of the work is not added to it
+    let places = crate::gcode::machine_places(lines);
     let extras = Extras::of(lines);
     let timeline = Timeline::build_with(
         &path,
@@ -104,7 +106,7 @@ pub fn analyse(lines: &[String], c: &Checks) -> Report {
             min[i] = min[i].min(to[i]).min([s.from.0, s.from.1, s.from.2][i]);
             max[i] = max[i].max(to[i]).max([s.from.0, s.from.1, s.from.2][i]);
             // in the machine, with the margin of the play
-            let at = to[i] + c.offset[i];
+            let at = places.at(s.line)[i].unwrap_or(to[i] + c.offset[i]);
             let (lo, hi) = c.travel[i];
             let (limit, past) = if at < lo - c.limits.margin_mm {
                 (lo, true)

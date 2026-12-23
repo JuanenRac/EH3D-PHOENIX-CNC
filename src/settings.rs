@@ -657,6 +657,7 @@ impl Settings {
         self.material.clear();
         self.tuning.material.clear();
         self.tuning.progcheck = d.tuning.progcheck;
+        self.tuning.machine_zero = d.tuning.machine_zero;
         self.tuning.keepout_margin = d.tuning.keepout_margin;
         self.tuning.keepout_reject = d.tuning.keepout_reject;
     }

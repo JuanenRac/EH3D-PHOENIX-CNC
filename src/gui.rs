@@ -257,6 +257,8 @@ pub struct App {
     path_toolpath: Vec<Segment>,
     /// The length of the arcs and the tool changes of the program, which the estimate of time adds to the path.
     path_extras: crate::sim::Extras,
+    /// The warning about the `G53` moves that are not in the path, for the language it was made for.
+    path_g53: Option<(Lang, String)>,
     /// The program as it was before the last transformation and as the transformation left it, for Undo.
     transform_undo: Option<(Vec<String>, Vec<String>)>,
     /// How the viewer of the path colours it, which tools it shows and which move is selected.
@@ -382,6 +384,10 @@ impl App {
             .as_ref()
             .filter(|name| !settings.use_profile(name))
             .cloned();
+        if let Some(zero) = o.machine_zero {
+            settings.tuning.machine_zero = zero;
+        }
+        crate::gcode::set_machine_zero(settings.tuning.machine_zero);
         if let Some(v) = o.view_3d {
             settings.view_3d = v;
         }
@@ -432,6 +438,7 @@ impl App {
             path: String::new(),
             path_toolpath: Vec::new(),
             path_extras: crate::sim::Extras::default(),
+            path_g53: None,
             transform_undo: None,
             viewer: crate::viewer::State::default(),
             frame: 0,
