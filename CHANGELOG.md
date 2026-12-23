@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The text of a message is not read as G-code:** the letters and numbers after `M117` and `M118` were read as words, so `M117 Drilling X10` drew a move and a `T` or `M6` in a message changed the tool. Host test.
+
+- **The checksum of a numbered line no longer takes the last word with it:** in `N3 G1 X5*57` (as Marlin hosts write it) the `X5` was dropped from the path and from the checks. Host test.
+
+- **Jog lines and settings of the controller are not moves of the program:** a `$J=G91 X10` line in a program drew a move and left the path (and the state kept for a start from a line) in relative mode. Host test.
+
+- **`G43.1 Z` is not drawn as a move:** the length of a dynamic tool offset appeared in the path as a move of Z to that number. Host test.
+
+- **`M6 T2` is a tool change:** with the `M6` written before the `T` on the same line the change was missed, and with it the tool of the lines after it (tool list, statistics, offsets, changer, stock). Host test.
+
 ## [0.3.4] - Safer travel and transforms, and new command line tools
 
 ### Fixed

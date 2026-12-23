@@ -62,16 +62,19 @@ fn tools_by_line(lines: &[String]) -> (Vec<Option<u32>>, Vec<usize>) {
     let mut changes = Vec::new();
     let mut out = Vec::with_capacity(lines.len());
     for (n, raw) in lines.iter().enumerate() {
-        for (l, v) in words(raw) {
+        // the order of the words of a line does not matter: `M6 T2` takes tool 2, as `T2 M6` does
+        let ws = words(raw);
+        for &(l, v) in &ws {
             if l == 'T' && (0.0..1e6).contains(&v) && v.fract() == 0.0 {
                 pending = Some(v as u32);
-            } else if l == 'M' && v == 6.0 {
-                if let Some(p) = pending {
-                    if current != Some(p) {
-                        changes.push(n);
-                    }
-                    current = Some(p);
+            }
+        }
+        if ws.iter().any(|&(l, v)| l == 'M' && v == 6.0) {
+            if let Some(p) = pending {
+                if current != Some(p) {
+                    changes.push(n);
                 }
+                current = Some(p);
             }
         }
         out.push(current);
@@ -537,5 +540,16 @@ mod tests {
         assert!((h.rapid_mm - s.rapid_mm).abs() < 1e-9);
         // a program with no cycle is measured as it was
         assert_eq!(measure(&prog("G1 X10 F100"), R, 0.0).cut_mm, 10.0);
+    }
+
+    #[test]
+    fn a_tool_change_is_read_whichever_of_the_two_words_comes_first() {
+        let lines: Vec<String> = ["M6 T2", "G1 X1", "T3 M6", "M117 M6 T9"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(change_lines(&lines), [0, 2]);
+        assert_eq!(tool_by_line(&lines), [Some(2), Some(2), Some(3), Some(3)]);
+        let taken: Vec<u32> = crate::atc::changes_of(&lines).iter().map(|c| c.2).collect();
+        assert_eq!(taken, [2, 3]);
     }
 }

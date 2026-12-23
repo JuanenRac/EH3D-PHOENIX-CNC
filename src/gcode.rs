@@ -389,34 +389,17 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
     for (n, raw) in lines.iter().enumerate() {
         let mut off: [Option<f64>; 3] = [None; 3];
         let mut radius: Option<f64> = None;
-        let text = code_of(raw);
         let mut target = [None; 3];
-        let mut word = String::new();
-        let mut words: Vec<String> = Vec::new();
-        for c in text.chars() {
-            match c {
-                c if c.is_whitespace() => {}
-                c if c.is_ascii_alphabetic() => {
-                    if !word.is_empty() {
-                        words.push(std::mem::take(&mut word));
-                    }
-                    word.push(c.to_ascii_uppercase());
-                }
-                c => word.push(c),
-            }
-        }
-        if !word.is_empty() {
-            words.push(word);
+        // the lines of the controller (`$`, jog lines among them) and the marks of a program (`%`) are not G-code of the program
+        if raw.trim_start().starts_with(['$', '%']) {
+            continue;
         }
         // a line whose axis words are not a move: `G92` says where the tool already stands; `G4`, `G10` and `G52` wait or write offsets
         let (mut names_position, mut no_move) = (false, false);
-        for w in &words {
-            // the first character may be one that is not a letter of A to Z (and is more than one byte long)
-            let (letter, num) = w.split_at(w.chars().next().map_or(0, char::len_utf8));
-            let Ok(v) = num.parse::<f64>() else { continue };
+        for (letter, v) in words(raw) {
             match letter {
                 // in tenths, so that G90.1 and G91.1 (the arc centres) are not read as G90 and G91
-                "G" => match (v * 10.0).round() as i32 {
+                'G' => match (v * 10.0).round() as i32 {
                     0 => (rapid, arc) = (true, false),
                     10 => (rapid, arc) = (false, false),
                     20 | 30 => {
@@ -432,18 +415,19 @@ fn trace(lines: &[String]) -> (Vec<Segment>, Vec<ArcRec>) {
                     190 => plane = 19,
                     200 => scale = 25.4,
                     210 => scale = 1.0,
-                    40 | 100 | 520 => no_move = true,
+                    // `G43.1` sets a length offset with its axis word, it does not move
+                    40 | 100 | 431 | 520 => no_move = true,
                     920 => names_position = true,
                     _ => {}
                 },
-                "X" => target[0] = Some(v * scale),
-                "Y" => target[1] = Some(v * scale),
-                "Z" => target[2] = Some(v * scale),
-                "I" => off[0] = Some(v * scale),
-                "J" => off[1] = Some(v * scale),
-                "K" => off[2] = Some(v * scale),
-                "R" => radius = Some(v * scale),
-                "F" => feed = v * scale,
+                'X' => target[0] = Some(v * scale),
+                'Y' => target[1] = Some(v * scale),
+                'Z' => target[2] = Some(v * scale),
+                'I' => off[0] = Some(v * scale),
+                'J' => off[1] = Some(v * scale),
+                'K' => off[2] = Some(v * scale),
+                'R' => radius = Some(v * scale),
+                'F' => feed = v * scale,
                 _ => {}
             }
         }
@@ -707,9 +691,48 @@ pub fn unreadable(line: &str) -> bool {
     false
 }
 
-/// The words of a line of G-code (a letter and its number), without the comments; what is not a word is left out (see [`unreadable`]).
+/// Where the text of a message starts in a line that is one (`M117`, `M118`, with or without a line number): the letters and numbers after
+/// it are the message, not words.
+pub(crate) fn message_text_at(line: &str) -> Option<usize> {
+    let mut rest = line.trim_start();
+    if let Some(r) = rest.strip_prefix(['N', 'n']) {
+        rest = r
+            .trim_start()
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .trim_start();
+    }
+    let r = rest.strip_prefix(['M', 'm'])?.trim_start();
+    let after = r.strip_prefix("117").or_else(|| r.strip_prefix("118"))?;
+    (!after.starts_with(|c: char| c.is_ascii_digit() || c == '.')).then(|| line.len() - after.len())
+}
+
+/// Where the checksum of a numbered line starts (the `*` of `N3 G1 X5*57`).
+pub(crate) fn checksum_at(code: &str) -> Option<usize> {
+    if !code.trim_start().starts_with(['N', 'n']) {
+        return None;
+    }
+    let (head, sum) = code.rsplit_once('*')?;
+    let sum = sum.trim();
+    (!sum.is_empty() && sum.bytes().all(|b| b.is_ascii_digit())).then_some(head.len())
+}
+
+/// The code of a line as its words are read: [`code_of`] without the checksum of a numbered line (`N3 G1 X5*57`) and without the text of a
+/// message (`M117`, `M118`), whose letters and numbers are not words.
+fn word_code(line: &str) -> String {
+    let mut code = code_of(line);
+    if let Some(keep) = checksum_at(&code) {
+        code.truncate(keep);
+    }
+    if let Some(keep) = message_text_at(&code) {
+        code.truncate(keep);
+    }
+    code
+}
+
+/// The words of a line of G-code (a letter and its number), without the comments, the checksum and the text of a message; what is not a
+/// word is left out (see [`unreadable`]).
 pub fn words(line: &str) -> Vec<(char, f64)> {
-    let text = code_of(line);
+    let text = word_code(line);
     let mut out = Vec::new();
     let mut cur: Option<(char, String)> = None;
     let flush = |cur: &mut Option<(char, String)>, out: &mut Vec<(char, f64)>| {
@@ -779,6 +802,10 @@ impl Default for Modal {
 impl Modal {
     /// Takes a line that the controller accepted.
     pub fn apply(&mut self, line: &str) {
+        // a jog line (`$J=G91 X1`) or a setting moves or configures the controller without changing the modes of the program
+        if line.trim_start().starts_with('$') {
+            return;
+        }
         let all = words(line);
         for &(l, v) in &all {
             // a G code is read in tenths (G91.1 is 911, not G91); an M code is a whole number
@@ -1318,5 +1345,44 @@ mod tests {
         assert_eq!(p[1].feed, 10.0);
         assert_eq!(p[2].feed, 10.0);
         assert_eq!(p[3].feed, 10.0);
+    }
+
+    #[test]
+    fn the_text_of_a_message_is_not_read_as_words() {
+        assert_eq!(words("M117 X10 T5 M6"), [('M', 117.0)]);
+        assert_eq!(words("N4 M118 G1 Z-5"), [('N', 4.0), ('M', 118.0)]);
+        assert_eq!(words("M1170"), [('M', 1170.0)]);
+        let lines: Vec<String> = ["G0 Z5", "M117 Drilling X10"].map(String::from).to_vec();
+        assert_eq!(toolpath(&lines).len(), 1);
+    }
+
+    #[test]
+    fn the_checksum_of_a_numbered_line_does_not_take_the_last_word_with_it() {
+        assert_eq!(words("N3 G1 X5*57"), [('N', 3.0), ('G', 1.0), ('X', 5.0)]);
+        let lines = vec!["N3 G1 X5 Y2*57".to_string()];
+        assert_eq!(toolpath(&lines)[0].to, (5.0, 2.0, 0.0));
+    }
+
+    #[test]
+    fn a_jog_line_a_setting_and_a_length_offset_move_nothing_in_the_path() {
+        let lines: Vec<String> = [
+            "$J=G91 X10 F100",
+            "$110=500",
+            "%",
+            "G43.1 Z2",
+            "G0 X1",
+            "G0 X2",
+        ]
+        .map(String::from)
+        .to_vec();
+        let path = toolpath(&lines);
+        assert_eq!(path.len(), 2);
+        assert_eq!(
+            (path[1].from, path[1].to),
+            ((1.0, 0.0, 0.0), (2.0, 0.0, 0.0))
+        );
+        let mut m = Modal::default();
+        m.apply("$J=G91 X1 F500");
+        assert!(m.absolute && m.feed.is_none());
     }
 }
