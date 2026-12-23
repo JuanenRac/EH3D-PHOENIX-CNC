@@ -32,6 +32,12 @@ All notable changes to this project are documented here.
 
 - **`G83` with a peck smaller than the clearance no longer goes back above the R plane** between pecks. Host test.
 
+- **`G43 H0` is not reported as a tool missing from the table:** `H0` is no offset. Host test.
+
+- **A length taken away by `G49` before the first cut is reported as not applied:** any `G43` since the tool change was enough, even when it had been cancelled. Host test.
+
+- **The waits of Marlin count in the time:** `G4 S` (seconds) was not added to the dwells of `--times`; `P` still wins when both are there. Host test.
+
 ## [0.3.4] - Safer travel and transforms, and new command line tools
 
 ### Fixed
