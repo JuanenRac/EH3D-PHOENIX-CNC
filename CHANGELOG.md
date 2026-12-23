@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.4] - Safer travel and transforms, and new command line tools
+
 ### Fixed
 
 - **`--help` gives the exit codes the tools return:** it said 2 for refusals of `--flatten`, `--autolevel`, `--stock-sim`, `--dialect-check` and `--out` and for an "error" of several tools, while they end with 1; 2 is a wrong use of the command line, and the help now says the rule at its top. Host test.
