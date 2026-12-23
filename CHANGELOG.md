@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A file a command-line tool would not read is refused:** `phoenix-cnc --report a.nc b.nc` reported on `a.nc` only and said nothing about `b.nc` (and a tool that reads no program ignored any file). It is now a wrong use (exit code 2) that names the file left over. Without a tool, several files still make the queue of the window. Host test.
+
+- **Two tools asked at once are refused:** `phoenix-cnc --times --offsets FILE` ran only one of them and ended with 0 as if both had run. It is now a wrong use (exit code 2) that names the two; `--import --post` stays one tool. Host test.
+
 - **`--convert` leaves controller lines and messages alone:** the numbers in `$` settings and jog lines, `%` lines and the text of `M117`/`M118` were rewritten. Host test.
 
 - **`--convert` converts the lengths it left as they were:** the thread pitch `P` and the `E` of a LinuxCNC `G76`, the diameter `D` of `G41.1`/`G42.1`, the tolerance `P` of `G64` and the control point `P` of a `G5` spline kept their number while the rest of the line changed unit. Host test.

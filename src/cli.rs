@@ -181,6 +181,21 @@ pub const WINDOWS: [&str; 22] = [
 ];
 
 /// The views of the ribbon, as `--ribbon` names them.
+/// The tools that read no program: a file given with one of them would be ignored.
+const TOOLS_WITHOUT_FILE: [&str; 11] = [
+    "--gcode",
+    "--macros",
+    "--template",
+    "--templates",
+    "--drill-array",
+    "--pocket-rect",
+    "--pocket-round",
+    "--dialect-check",
+    "--feeds",
+    "--materials",
+    "--tools-export",
+];
+
 pub const RIBBON_VIEWS: [&str; 4] = ["prepare", "review", "run", "machine"];
 
 /// What `--show` holds open for a picture: the list of what is not there yet, or one of the lists of the ribbon.
@@ -276,6 +291,43 @@ pub fn help_text() -> String {
 }
 
 impl Options {
+    /// The tools of the command line that were asked for, by the name of their option. `--post` with `--import` is one tool: the drawing is
+    /// written by the post-processor.
+    fn tools_asked(&self) -> Vec<&'static str> {
+        [
+            (self.report, "--report"),
+            (self.gcode.is_some(), "--gcode"),
+            (self.macros.is_some(), "--macros"),
+            (self.convert.is_some(), "--convert"),
+            (self.compare.is_some(), "--compare"),
+            (self.times, "--times"),
+            (self.offsets, "--offsets"),
+            (self.format.is_some(), "--format"),
+            (self.holder, "--holder"),
+            (self.life, "--life"),
+            (self.restart.is_some(), "--restart"),
+            (self.lookahead, "--lookahead"),
+            (self.flatten, "--flatten"),
+            (self.stock_sim, "--stock-sim"),
+            (self.autolevel.is_some(), "--autolevel"),
+            (self.import, "--import"),
+            (self.post.is_some() && !self.import, "--post"),
+            (self.template.is_some(), "--template"),
+            (self.templates, "--templates"),
+            (self.drill_array, "--drill-array"),
+            (self.pocket_rect, "--pocket-rect"),
+            (self.pocket_round, "--pocket-round"),
+            (self.dialect_check.is_some(), "--dialect-check"),
+            (self.feeds.is_some(), "--feeds"),
+            (self.materials.is_some(), "--materials"),
+            (self.tools_export.is_some(), "--tools-export"),
+            (self.tools_import.is_some(), "--tools-import"),
+        ]
+        .into_iter()
+        .filter_map(|(asked, name)| asked.then_some(name))
+        .collect()
+    }
+
     pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Options, String> {
         let mut o = Options {
             wait: 6,
@@ -538,6 +590,26 @@ impl Options {
         if o.report && o.file.is_none() {
             return Err("--report needs a G-code file".to_string());
         }
+        let tools = o.tools_asked();
+        if let [first, second, ..] = tools[..] {
+            return Err(format!(
+                "{first} and {second} cannot be given together: one tool at a time"
+            ));
+        }
+        if let Some(&tool) = tools.first() {
+            // the file the tool reads is the first one; anything after it would be left out without a word
+            let extra = if TOOLS_WITHOUT_FILE.contains(&tool) {
+                o.file.as_ref()
+            } else {
+                o.more.first()
+            };
+            if let Some(extra) = extra {
+                return Err(format!(
+                    "{tool} does not read '{}': give it one file at a time",
+                    extra.display()
+                ));
+            }
+        }
         for (asked, name) in [
             (o.convert.is_some(), "--convert"),
             (o.compare.is_some(), "--compare"),
@@ -606,6 +678,39 @@ mod tests {
 
     fn parse(s: &str) -> Result<Options, String> {
         Options::parse(s.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn two_tools_at_once_are_a_wrong_use_and_not_one_of_them_left_out() {
+        for line in [
+            "--times --offsets job.nc",
+            "--report --convert in job.nc",
+            "--templates --drill-array",
+            "--tools-export csv --life job.nc",
+        ] {
+            let why = parse(line).unwrap_err();
+            assert!(why.contains("one tool at a time"), "{line}: {why}");
+        }
+        assert!(parse("--import --post mine drawing.dxf").is_ok());
+        assert!(parse("--report --html out.html job.nc").is_ok());
+    }
+
+    #[test]
+    fn a_file_that_a_tool_would_not_read_is_a_wrong_use() {
+        for line in [
+            "--times a.nc b.nc",
+            "--report a.nc b.nc",
+            "--compare b.nc a.nc c.nc",
+            "--templates a.nc",
+            "--feeds wood/mdf a.nc",
+        ] {
+            let why = parse(line).unwrap_err();
+            assert!(why.contains("one file at a time"), "{line}: {why}");
+        }
+        // with no tool the files are the queue of the window
+        assert_eq!(parse("a.nc b.nc").unwrap().more.len(), 1);
+        assert!(parse("--compare b.nc a.nc").is_ok());
+        assert!(parse("--tools-import table.csv").is_ok());
     }
 
     #[test]
