@@ -170,23 +170,37 @@ impl Post {
         lines: &[String],
         env: &ScriptEnv,
     ) -> (Vec<String>, Vec<String>) {
+        match self.apply_checked(engine, lines, env) {
+            Ok(done) => done,
+            Err(why) => (lines.to_vec(), vec![why]),
+        }
+    }
+
+    /// As [`Post::apply_scripted_with`], with a script that failed told apart: the error is its reason, in the language, and there are no
+    /// lines, for a caller that must not hand on a program the script did not do its part on.
+    pub fn apply_checked(
+        &self,
+        engine: Option<&dyn crate::postscript::ScriptEngine>,
+        lines: &[String],
+        env: &ScriptEnv,
+    ) -> Result<(Vec<String>, Vec<String>), String> {
         use crate::postscript::{read_script, ScriptFail};
         let Some(name) = &self.script else {
-            return (self.apply(lines), Vec::new());
+            return Ok((self.apply(lines), Vec::new()));
         };
         if !env.on {
-            return (
+            return Ok((
                 self.apply(lines),
                 vec![crate::notes::Label::ScriptsOff.text(env.lang).to_string()],
-            );
+            ));
         }
         let Some(engine) = engine else {
-            return (
+            return Ok((
                 self.apply(lines),
                 vec![crate::notes::Label::NoEngine.text(env.lang).to_string()],
-            );
+            ));
         };
-        let kept = |why: crate::postscript::ScriptError| (lines.to_vec(), vec![why.text(env.lang)]);
+        let kept = |why: crate::postscript::ScriptError| Err(why.text(env.lang));
         let Some(dir) = &self.dir else {
             return kept(ScriptFail::NoFile.into());
         };
@@ -201,7 +215,7 @@ impl Post {
             run(&self.apply(lines))
         };
         match done {
-            Ok(out) => (out, Vec::new()),
+            Ok(out) => Ok((out, Vec::new())),
             Err(e) => kept(e),
         }
     }
@@ -218,32 +232,59 @@ impl Post {
                 out.push(raw.trim().to_string());
                 continue;
             }
-            let line = self.line(raw);
+            // the block delete mark stays the first character, and the checksum is kept only on a line that comes out as it went in
+            let (text, checksum) = match crate::gcode::checksum_at(raw.trim_end()) {
+                Some(at) => raw.trim_end().split_at(at),
+                None => (raw, ""),
+            };
+            let (slash, text) = match text.trim_start().strip_prefix('/') {
+                Some(rest) => ("/", rest),
+                None => ("", text),
+            };
+            let line = self.line(text);
             if line.trim().is_empty() {
                 continue;
             }
-            match (&mut n, self.numbers) {
+            let mut done = match (&mut n, self.numbers) {
                 (Some(cur), Some((_, step))) => {
-                    out.push(format!("N{cur} {line}"));
+                    let done = format!("{slash}N{cur} {line}");
                     *cur = cur.saturating_add(step);
+                    done
                 }
-                _ => out.push(line),
+                _ => format!("{slash}{line}"),
+            };
+            if !checksum.is_empty()
+                && done == raw.trim_end()[..raw.trim_end().len() - checksum.len()]
+            {
+                done.push_str(checksum);
             }
+            out.push(done);
         }
         out.extend(self.footer.iter().cloned());
         out
     }
 
     fn line(&self, raw: &str) -> String {
+        // the text of a message is not G-code: it is kept as it was written, after the words in front of it
+        let (raw, message) = match crate::gcode::message_text_at(raw) {
+            Some(at) => raw.split_at(at),
+            None => (raw, ""),
+        };
         let (code, comment) = split_comment(raw);
         let mut words: Vec<String> = Vec::new();
         for w in words_of(&code) {
             let head = w.to_ascii_uppercase();
             // the numbers the lines had give way to the new ones: a line cannot have two
-            if self.drop.contains(&head) || (self.numbers.is_some() && is_line_number(&head)) {
+            if self.drop.iter().any(|a| same_word(a, &head))
+                || (self.numbers.is_some() && is_line_number(&head))
+            {
+                // a message whose code is dropped goes with its text
+                if !message.is_empty() && !is_line_number(&head) {
+                    return String::new();
+                }
                 continue;
             }
-            let mut w = match self.replace.iter().find(|(a, _)| *a == head) {
+            let mut w = match self.replace.iter().find(|(a, _)| same_word(a, &head)) {
                 Some((_, b)) => b.clone(),
                 None => w,
             };
@@ -262,6 +303,7 @@ impl Post {
             }
             s.push_str(comment.trim());
         }
+        s.push_str(message.trim_end());
         s
     }
 
@@ -275,6 +317,19 @@ impl Post {
     }
 }
 
+/// Whether a word of the program is the one a rule names: `M6` is `M06` and `G0` is `G00`, as every controller reads them.
+fn same_word(rule: &str, word: &str) -> bool {
+    if rule == word {
+        return true;
+    }
+    let split = |w: &str| {
+        let mut c = w.chars();
+        let letter = c.next()?;
+        Some((letter, c.as_str().parse::<f64>().ok()?))
+    };
+    matches!((split(rule), split(word)), (Some(a), Some(b)) if a == b)
+}
+
 fn is_line_number(word: &str) -> bool {
     word.strip_prefix('N')
         .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
@@ -286,7 +341,7 @@ fn stands_alone(line: &str) -> bool {
         || line
             .strip_prefix(['O', 'o'])
             .and_then(|rest| rest.chars().next())
-            .is_some_and(|c| c.is_ascii_digit())
+            .is_some_and(|c| c.is_ascii_digit() || c == '<')
 }
 
 fn is_word(s: &str) -> bool {
@@ -322,14 +377,22 @@ fn split_comment(line: &str) -> (String, String) {
     (code, comments)
 }
 
-/// The words of the code of a line: a letter and what follows it up to the next letter (`G1X5Y-2.5` is `G1`, `X5`, `Y-2.5`).
+/// The words of the code of a line: a letter and what follows it up to the next letter (`G1X5Y-2.5` is `G1`, `X5`, `Y-2.5`). The letters
+/// inside an expression (`X[SIN[30]]`) and inside the name of a parameter (`#<depth>`) are part of their word.
 fn words_of(code: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut depth = 0usize;
     for c in code.chars() {
         if c.is_whitespace() {
             continue;
         }
-        if c.is_ascii_alphabetic() || out.is_empty() {
+        let inside = depth > 0;
+        match c {
+            '[' | '<' => depth += 1,
+            ']' | '>' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if (c.is_ascii_alphabetic() && !inside) || out.is_empty() {
             out.push(c.to_string());
         } else if let Some(last) = out.last_mut() {
             last.push(c);
@@ -759,5 +822,52 @@ decimals = 2\ncomments = strip\ncase = upper\n";
         let (p, problems) = Post::parse(&example);
         assert!(problems.is_empty(), "{problems:?}");
         assert!(!p.is_empty());
+    }
+
+    #[test]
+    fn a_message_an_expression_and_a_parameter_come_out_as_they_were_written() {
+        let (p, problems) = Post::parse("case = upper\ndecimals = 2\nreplace = G1 -> G01\n");
+        assert!(problems.is_empty());
+        let program = lines(
+            "M117 Cutting part (two) now\nG1 X[SIN[30]] Y#<depth>\no<face> sub\n#<r>=[ABS[-2]]",
+        );
+        assert_eq!(
+            p.apply(&program),
+            [
+                "M117 Cutting part (two) now",
+                "G01 X[SIN[30]] Y#<DEPTH>",
+                "o<face> sub",
+                "#<R>=[ABS[-2]]"
+            ]
+        );
+        let (drop, _) = Post::parse("drop = M117\n");
+        assert_eq!(drop.apply(&lines("M117 bye\nG1 X1")), ["G1 X1"]);
+    }
+
+    #[test]
+    fn a_rule_names_a_word_however_its_number_is_written() {
+        let (p, _) = Post::parse("drop = M6\nreplace = G0 -> G00\n");
+        assert_eq!(
+            p.apply(&lines("T1 M06\nG0 X1\ng00 X2\nM60")),
+            ["T1", "G00 X1", "G00 X2", "M60"]
+        );
+    }
+
+    #[test]
+    fn the_block_delete_mark_stays_first_when_the_lines_are_numbered() {
+        let (p, _) = Post::parse("line_numbers = on\n");
+        assert_eq!(
+            p.apply(&lines("/N5 G1 X1\nG1 X2")),
+            ["/N10 G1 X1", "N20 G1 X2"]
+        );
+    }
+
+    #[test]
+    fn a_checksum_is_kept_only_on_a_line_that_comes_out_as_it_went_in() {
+        let (p, _) = Post::parse("replace = G1 -> G01\n");
+        assert_eq!(
+            p.apply(&lines("N3 G1 X5*57\nN4 G0 X1*12")),
+            ["N3 G01 X5", "N4 G0 X1*12"]
+        );
     }
 }

@@ -38,6 +38,38 @@ All notable changes to this project are documented here.
 
 - **The waits of Marlin count in the time:** `G4 S` (seconds) was not added to the dwells of `--times`; `P` still wins when both are there. Host test.
 
+- **The post-processor keeps the text of `M117`/`M118`:** it was cut into single letters (`M117 P a r t`). Host test.
+
+- **The post-processor keeps expressions and named parameters:** `X[SIN[30]]`, `#<depth>` and `o<name> sub` lines were split into single letters. Host test.
+
+- **The block delete mark stays the first character of a numbered line:** it came out as `N10 / G1 X1`, which a controller does not skip. Host test.
+
+- **`drop` and `replace` find a word however its number is written:** `drop = M6` left `M06` in, and `replace = G0 -> G00` did not touch `g00`. Host test.
+
+- **A checksum that would be wrong is not written:** a line changed or numbered by the post-processor kept its old `*NN`, so the controller would refuse it; it is kept only on a line that comes out as it went in. Host test.
+
+- **`--post` and `--import --post` print no program when the script fails,** and end with 1; they printed the program without the work of the script and ended with 0, and `--out` kept it. Host test with the Lua engine.
+
+### Added
+
+- **Sample script `examples/post_tool_change.lua`:** every `M6` becomes a spindle stop and a pause for a change by hand, with the number of the tool; nothing is moved. Host test; not tried on a machine.
+
+- **Sample script `examples/post_dwell_marlin.lua`:** writes the seconds of `G4 P` as `G4 S`, so that Marlin does not read them as milliseconds. Host test; not tried on a machine.
+
+- **Sample script `examples/post_spindle_wait.lua`:** adds a wait after `M3` or `M4` when there is none. Host test; not tried on a machine.
+
+- **Sample script `examples/post_tool_header.lua`:** writes a comment at the top with the tools the program asks for. Host test.
+
+- **Tables of tools written by a spreadsheet:** `--tools-import` reads values separated by semicolons or tabs, with the decimal comma, as well as by commas. Host test.
+
+- **Tables of tools in inches:** `--tools-units in` reads a csv or LinuxCNC table in inches and writes the csv or LinuxCNC export in inches; the table of the program stays in mm. Host test; never compared with a real LinuxCNC table.
+
+### Changed
+
+- **`--post` ends with 1 when there is something to read about the post-processor** (a rule it does not know, a script that is not run because the switch is off or the build has no engine); it ended with 0.
+
+- **`--help` gives the exit codes of every tool:** several tools said nothing, or did not say that 2 is a wrong use. Host test.
+
 ## [0.3.4] - Safer travel and transforms, and new command line tools
 
 ### Fixed

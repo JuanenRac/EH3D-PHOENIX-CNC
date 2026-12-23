@@ -1287,6 +1287,62 @@ mod tests {
         }
 
         #[test]
+        fn the_sample_of_a_change_by_hand_stops_for_every_m6_and_keeps_the_rest_of_the_line() {
+            let script = include_str!("../examples/post_tool_change.lua");
+            let done = run(
+                script,
+                &[
+                    "G0 Z20",
+                    "T2 M6 (drill)",
+                    "M06 T3 G43 H3",
+                    "M60",
+                    "G1 X1 (M6)",
+                ],
+            )
+            .unwrap();
+            assert_eq!(
+                done,
+                [
+                    "G0 Z20",
+                    "M5",
+                    "M0 (change to tool 2, set its length, then resume)",
+                    "(drill)",
+                    "M5",
+                    "M0 (change to tool 3, set its length, then resume)",
+                    "G43 H3",
+                    "M60",
+                    "G1 X1 (M6)"
+                ]
+            );
+        }
+
+        #[test]
+        fn the_sample_for_marlin_writes_the_seconds_of_a_wait_in_s() {
+            let script = include_str!("../examples/post_dwell_marlin.lua");
+            let done = run(script, &["G4 P2", "G04 P0.5 ; P9", "G1 X1 P3", "G40 P1"]).unwrap();
+            assert_eq!(done, ["G4 S2", "G04 S0.5 ; P9", "G1 X1 P3", "G40 P1"]);
+        }
+
+        #[test]
+        fn the_sample_that_waits_for_the_spindle_adds_one_wait_after_it_starts() {
+            let script = include_str!("../examples/post_spindle_wait.lua");
+            let done = run(script, &["M3 S1000", "G1 X1", "M4", "G4 P1", "M5", "M30"]).unwrap();
+            assert_eq!(
+                done,
+                ["M3 S1000", "G4 P3", "G1 X1", "M4", "G4 P1", "M5", "M30"]
+            );
+        }
+
+        #[test]
+        fn the_sample_that_lists_the_tools_adds_one_comment_at_the_top() {
+            let script = include_str!("../examples/post_tool_header.lua");
+            let done = run(script, &["T3 M6", "G1 X1 (T9)", "T1", "M6", "T3 M6"]).unwrap();
+            assert_eq!(done[0], "(tools: T3 T1)");
+            assert_eq!(done.len(), 6);
+            assert_eq!(run(script, &["G1 X1"]).unwrap(), ["G1 X1"]);
+        }
+
+        #[test]
         fn the_sample_script_of_the_documentation_gives_the_lines_the_documentation_shows() {
             let script = include_str!("../examples/post_renumber.lua");
             let lines = [
