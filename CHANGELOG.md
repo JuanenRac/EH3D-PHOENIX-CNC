@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A file that is too big, a folder or a device is refused before it is read:** the command-line tools, `--report` and `--macros` read the whole file into memory and only then looked at its size. Host test.
+
+- **`--layer` and `--mirror` on a drawing are refused:** with `--import` of a DXF, SVG or plotter file they were ignored, so a drawing asked to be mirrored came out as it was with exit code 0. It is now a wrong use (exit code 2) with the reason in the eight languages. Host test.
+
+- **`--out` leaves no empty file when the tool fails:** a refusal (a program that `--flatten` cannot work out, a file that is not there) still made the file, empty, and the next run was refused because the file existed. Host test.
+
 - **A file a command-line tool would not read is refused:** `phoenix-cnc --report a.nc b.nc` reported on `a.nc` only and said nothing about `b.nc` (and a tool that reads no program ignored any file). It is now a wrong use (exit code 2) that names the file left over. Without a tool, several files still make the queue of the window. Host test.
 
 - **Two tools asked at once are refused:** `phoenix-cnc --times --offsets FILE` ran only one of them and ended with 0 as if both had run. It is now a wrong use (exit code 2) that names the two; `--import --post` stays one tool. Host test.

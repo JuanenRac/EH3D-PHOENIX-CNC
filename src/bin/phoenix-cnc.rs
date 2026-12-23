@@ -76,9 +76,9 @@ fn print_macros_check(o: &Options) -> i32 {
     let Some(path) = o.macros.as_ref() else {
         return 2;
     };
-    let bytes = match std::fs::read(path) {
-        Ok(b) if b.len() <= 1024 * 1024 => b,
-        Ok(_) => {
+    let bytes = match eh3d_phoenix_cnc::gcode::read_program_file(path, 1024 * 1024) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
             eprintln!(
                 "phoenix-cnc: {} is too big for a file of macros",
                 path.display()
@@ -123,9 +123,9 @@ fn print_report(o: &Options) -> i32 {
     let Some(path) = o.file.as_ref() else {
         return 2;
     };
-    let bytes = match std::fs::read(path) {
-        Ok(b) if b.len() <= 64 * 1024 * 1024 => b,
-        Ok(_) => {
+    let bytes = match eh3d_phoenix_cnc::gcode::read_program_file(path, 64 * 1024 * 1024) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
             eprintln!("phoenix-cnc: {} is too big for a report", path.display());
             return 1;
         }

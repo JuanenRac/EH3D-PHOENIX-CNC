@@ -84,10 +84,18 @@ pub fn wanted(o: &Options) -> bool {
 
 /// The lines of a program file: every byte is a character, so a file in any code page is read (as the report reads it).
 pub fn read_lines(path: &Path) -> Result<Vec<String>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(format!("{} is too big", path.display()));
-    }
+    read_lines_within(path, MAX_BYTES)
+}
+
+/// As [`read_lines`] with the limit of the caller: a file over it, a folder or a device is refused and not read into memory.
+pub fn read_lines_within(path: &Path, limit: u64) -> Result<Vec<String>, String> {
+    let bytes = crate::gcode::read_program_file(path, limit).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::InvalidData {
+            format!("{} is too big", path.display())
+        } else {
+            format!("{}: {e}", path.display())
+        }
+    })?;
     crate::gcode::program_lines(&bytes).map_err(|code| {
         format!(
             "{}: not read ({code}: the file is text in UTF-16)",
@@ -615,6 +623,9 @@ pub fn import_with(
     if crate::pcb::detect_path(path).is_some() {
         return board(path, cfg, post, lang, ask);
     }
+    if ask.kind.is_some() || ask.mirror {
+        return Outcome::usage(say(lang, Msg::LayerOnlyBoard, &[] as &[&str]));
+    }
     let mut drawing = match crate::import::read_file(path, &cfg.import) {
         Ok(d) => d,
         Err(why) => return Outcome::failed(why.text(lang).to_string()),
@@ -688,6 +699,10 @@ pub fn deliver(o: &Options, r: Outcome, lang: &str) -> Outcome {
     let Some(path) = o.out.as_ref() else {
         return r;
     };
+    // a tool that failed and printed nothing leaves no empty file behind, which would refuse the next run
+    if r.out.is_empty() && r.code != 0 {
+        return r;
+    }
     let shown = path.display().to_string();
     let wrote = std::fs::OpenOptions::new()
         .write(true)
@@ -1005,6 +1020,50 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.0);
         }
+    }
+
+    #[test]
+    fn a_tool_that_fails_leaves_no_empty_file_behind() {
+        let out = std::env::temp_dir().join(format!("cnc11_{}_noout.nc", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let bad = Temp::new("noout_in.nc", "G1 X#9 F600\n");
+        let arg = out.to_string_lossy().to_string();
+        let r = run_in(
+            &options(&["--flatten", "--out", &arg, &bad.arg()]),
+            &Settings::default(),
+        );
+        assert_eq!(r.code, 1, "{}", r.err);
+        assert!(!out.exists(), "an empty file was made");
+    }
+
+    #[test]
+    fn a_layer_asked_of_a_drawing_is_a_wrong_use() {
+        let drawing = Temp::new("layer.hpgl", "IN;PU0,0;PD400,0;PU;");
+        for extra in [&["--mirror"][..], &["--layer", "drill"][..]] {
+            let mut args = vec!["--import"];
+            args.extend_from_slice(extra);
+            let file = drawing.arg();
+            args.push(&file);
+            let r = run_in(&options(&args), &Settings::default());
+            assert_eq!(r.code, 2, "{}", r.err);
+            assert!(r.out.is_empty() && r.err.contains("Gerber"), "{}", r.err);
+        }
+        let plain = run_in(
+            &options(&["--import", &drawing.arg()]),
+            &Settings::default(),
+        );
+        assert!(!plain.out.is_empty(), "{}", plain.err);
+    }
+
+    #[test]
+    fn a_file_too_big_or_not_a_file_is_refused_before_it_is_read() {
+        let file = Temp::new("big.nc", "G1 X1\nG1 X2\n");
+        let path = std::path::PathBuf::from(file.arg());
+        assert_eq!(read_lines_within(&path, 100).unwrap().len(), 2);
+        let why = read_lines_within(&path, 4).unwrap_err();
+        assert!(why.ends_with("is too big"), "{why}");
+        let why = read_lines(&std::env::temp_dir()).unwrap_err();
+        assert!(why.contains("not a regular file"), "{why}");
     }
 
     #[test]
