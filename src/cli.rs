@@ -928,7 +928,11 @@ mod tests {
         let help = help_text();
         // 2 is only ever a wrong use of the command line
         for (at, _) in help.match_indices(", 2 ") {
-            assert!(help[at..].starts_with(", 2 wrong use"), "{}", &help[at..at + 30]);
+            assert!(
+                help[at..].starts_with(", 2 wrong use"),
+                "{}",
+                &help[at..at + 30]
+            );
         }
         assert!(help.contains("1 refused with the reason"));
     }
@@ -942,7 +946,10 @@ mod tests {
             ("--verson", "--version"),
         ] {
             let why = parse(typed).unwrap_err();
-            assert!(why.ends_with(&format!("did you mean {meant}?")), "{typed}: {why}");
+            assert!(
+                why.ends_with(&format!("did you mean {meant}?")),
+                "{typed}: {why}"
+            );
         }
         assert_eq!(
             parse("--zzzzzzzzzz").unwrap_err(),

@@ -116,7 +116,9 @@ pub fn read_lines_within(path: &Path, limit: u64) -> Result<Vec<String>, String>
 fn read_input(input: impl std::io::Read, limit: u64) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();
-    input.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    input
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -717,12 +719,14 @@ pub fn extents(lines: &[String], s: &Settings, lang: &str) -> Outcome {
         eff.lines()
     };
     let path = crate::gcode::toolpath(walked);
-    let curves =
-        match crate::gcode::arc_curves_capped(walked, crate::report::KEEPOUT_STEP_MM, s.tuning.arc_points_max)
-        {
-            Ok(c) => c,
-            Err(e) => return Outcome::failed(e.text(lang)),
-        };
+    let curves = match crate::gcode::arc_curves_capped(
+        walked,
+        crate::report::KEEPOUT_STEP_MM,
+        s.tuning.arc_points_max,
+    ) {
+        Ok(c) => c,
+        Err(e) => return Outcome::failed(e.text(lang)),
+    };
     let (mut all, mut cuts, mut chords) = (Vec::new(), Vec::new(), 0usize);
     for seg in &path {
         let curve = curves.iter().find(|(l, _)| seg.arc && *l == seg.line);
@@ -825,7 +829,9 @@ pub fn tool_list(lines: &[String], s: &Settings, lang: &str) -> Outcome {
         ));
         out.push('\n');
         if !cuts.is_empty() {
-            let low = cuts.iter().fold(f64::MAX, |a, p| a.min(p.from.2).min(p.to.2));
+            let low = cuts
+                .iter()
+                .fold(f64::MAX, |a, p| a.min(p.from.2).min(p.to.2));
             let feeds: Vec<f64> = cuts
                 .iter()
                 .map(|p| if p.feed > 0.0 { p.feed } else { s.feed_mm_min })
@@ -1316,12 +1322,24 @@ mod tests {
         );
         assert_eq!(r.code, 0, "{}", r.out);
         assert!(r.out.contains("Y 0.000 to 10.000"), "{}", r.out);
-        assert!(r.out.contains("Size of all moves: 20.000 x 10.000 x 6.000 mm"), "{}", r.out);
+        assert!(
+            r.out
+                .contains("Size of all moves: 20.000 x 10.000 x 6.000 mm"),
+            "{}",
+            r.out
+        );
         let wide = extents(&lines("G0 X-200\nG1 X200 F100"), &s, "es");
         assert_eq!(wide.code, 1);
-        assert!(wide.out.contains("Eje X: el programa abarca 400.000 mm"), "{}", wide.out);
+        assert!(
+            wide.out.contains("Eje X: el programa abarca 400.000 mm"),
+            "{}",
+            wide.out
+        );
         let empty = extents(&lines("M3 S100"), &s, "en");
-        assert_eq!((empty.out.as_str(), empty.code), ("The program has no move\n", 0));
+        assert_eq!(
+            (empty.out.as_str(), empty.code),
+            ("The program has no move\n", 0)
+        );
     }
 
     #[test]
@@ -1334,14 +1352,27 @@ mod tests {
             "en",
         );
         assert_eq!(r.code, 1);
-        assert!(r.out.contains("Tool 1: first taken at line 1, 3 cutting moves"), "{}", r.out);
-        assert!(r.out.contains("lowest Z -3.000 mm, feed 100 to 300 mm/min"), "{}", r.out);
+        assert!(
+            r.out
+                .contains("Tool 1: first taken at line 1, 3 cutting moves"),
+            "{}",
+            r.out
+        );
+        assert!(
+            r.out.contains("lowest Z -3.000 mm, feed 100 to 300 mm/min"),
+            "{}",
+            r.out
+        );
         assert!(r.out.contains("flat, diameter 3 mm"), "{}", r.out);
         assert!(r.out.contains("Tool 7: first taken at line 4"), "{}", r.out);
         assert_eq!(r.out.matches("not in the table").count(), 1);
         let none = tool_list(&lines("G1 X5 F100"), &s, "en");
         assert_eq!(none.code, 0);
-        assert!(none.out.starts_with("The program takes no tool"), "{}", none.out);
+        assert!(
+            none.out.starts_with("The program takes no tool"),
+            "{}",
+            none.out
+        );
     }
 
     #[test]
@@ -1355,12 +1386,13 @@ mod tests {
         assert_eq!(r.code, 0, "{}", r.err);
         assert_eq!(r.out, "G21 G90\nG1 X5 Y11 F100\n");
         let bad = Temp::new("tf_bad.nc", "G91\nG1 X1\n");
-        let refused = run_in(
-            &options(&["--mirror-x", &bad.arg()]),
-            &Settings::default(),
-        );
+        let refused = run_in(&options(&["--mirror-x", &bad.arg()]), &Settings::default());
         assert_eq!(refused.code, 1);
-        assert!(refused.out.is_empty() && refused.err.contains("G91"), "{}", refused.err);
+        assert!(
+            refused.out.is_empty() && refused.err.contains("G91"),
+            "{}",
+            refused.err
+        );
         let one = transform(
             &lines("G1 X10 F100"),
             &options(&["--shift", "0,2,0", "a.nc"]).transform().unwrap(),
@@ -1388,11 +1420,7 @@ mod tests {
         assert!(read_input(&b"G1 X12"[..], 5).is_err());
         assert!(Options::parse(["--times", "-"].map(String::from)).is_ok());
         assert!(Options::parse(["--compare", "-", "a.nc"].map(String::from)).is_ok());
-        for bad in [
-            &["-"][..],
-            &["--import", "-"],
-            &["--compare", "-", "-"],
-        ] {
+        for bad in [&["-"][..], &["--import", "-"], &["--compare", "-", "-"]] {
             assert!(
                 Options::parse(bad.iter().map(|a| a.to_string())).is_err(),
                 "{bad:?}"

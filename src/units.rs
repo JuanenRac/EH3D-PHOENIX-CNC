@@ -41,7 +41,8 @@ fn is_length(letter: char) -> bool {
 /// is a degression with no unit.
 fn carries_a_unit(letter: char, codes: &[i32], l_word: Option<i32>) -> bool {
     let has = |c: i32| codes.contains(&c);
-    let thread = has(760) && crate::cycles::configured().dialect == crate::cycles::CycleDialect::LinuxCnc;
+    let thread =
+        has(760) && crate::cycles::configured().dialect == crate::cycles::CycleDialect::LinuxCnc;
     match letter {
         'R' if has(680) || thread || (has(100) && matches!(l_word, Some(2 | 20))) => false,
         'I' | 'J' | 'Q' if has(100) && matches!(l_word, Some(1 | 10 | 11)) => false,
@@ -55,7 +56,9 @@ fn carries_a_unit(letter: char, codes: &[i32], l_word: Option<i32>) -> bool {
 
 /// Whether the line is not words of G-code: a line the controller takes for itself (`$`, `%`) or the text of a message (`M117`, `M118`).
 fn is_not_words(line: &str) -> bool {
-    let code = crate::gcode::code_of(line).trim_start().to_ascii_uppercase();
+    let code = crate::gcode::code_of(line)
+        .trim_start()
+        .to_ascii_uppercase();
     code.starts_with(['$', '%']) || code.starts_with("M117") || code.starts_with("M118")
 }
 
@@ -104,7 +107,10 @@ fn rewrite(line: &str, state: &LineState, to_inches: bool) -> (String, usize, Ve
         .filter(|(l, _)| *l == 'G')
         .map(|(_, v)| (v * 10.0).round() as i32)
         .collect();
-    let l_word = parsed.iter().find(|(l, _)| *l == 'L').map(|(_, v)| *v as i32);
+    let l_word = parsed
+        .iter()
+        .find(|(l, _)| *l == 'L')
+        .map(|(_, v)| *v as i32);
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::with_capacity(line.len() + 4);
     let (mut converted, mut skipped) = (0usize, Vec::new());
@@ -145,7 +151,8 @@ fn rewrite(line: &str, state: &LineState, to_inches: bool) -> (String, usize, Ve
         let number: String = chars[start..j].iter().collect();
         let value = number.parse::<f64>().ok();
         let letter = c.to_ascii_uppercase();
-        let wants = carries_a_unit(letter, &codes, l_word) && !(letter == 'F' && state.inverse_feed);
+        let wants =
+            carries_a_unit(letter, &codes, l_word) && !(letter == 'F' && state.inverse_feed);
         match value {
             Some(v) if letter == 'G' && (v == 20.0 || v == 21.0) => {
                 out.push(c);
