@@ -346,6 +346,9 @@ pub fn lint(lines: &[String], cfg: &LintCfg) -> Vec<Finding> {
         Option<Finding>,
         Option<Finding>,
     ) = (None, None, None);
+    // a `G53` height is a place of the machine: without the zero of the machine nothing is judged by it
+    let zero = crate::gcode::machine_zero();
+    let unplaced = crate::gcode::machine_places(lines).unplaced;
     for (n, raw) in lines.iter().enumerate() {
         if crate::gcode::unreadable(raw) {
             bump(&mut unread, Kind::Unreadable, n + 1);
@@ -429,7 +432,17 @@ pub fn lint(lines: &[String], cfg: &LintCfg) -> Vec<Finding> {
             }
         }
         if let Some(z_word) = new_z {
-            z = if absolute { z_word } else { z + z_word };
+            let in_machine = ws
+                .iter()
+                .any(|&(l, v)| l == 'G' && (v * 10.0).round() as i32 == 530);
+            z = if !absolute {
+                z + z_word
+            } else if !in_machine {
+                z_word
+            } else {
+                zero.filter(|_| unplaced.binary_search(&n).is_err())
+                    .map_or(f64::NAN, |zero| zero[2] / scale + z_word)
+            };
         }
         if !axis {
             continue;

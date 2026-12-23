@@ -1152,6 +1152,36 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
     r
 }
 
+/// The tools that read the path say when it is not the whole program (`G53` moves with no zero of the machine, see `machine_zero`) and
+/// do not end clean.
+fn say_machine_moves_left_out(o: &Options, r: &mut Outcome, lines: &[String], lang: &str) {
+    let reads_path = o.extents
+        || o.tool_list
+        || o.compare.is_some()
+        || o.times
+        || o.offsets
+        || o.holder
+        || o.life
+        || o.lookahead
+        || o.stock_sim;
+    // a wrong use of the command line has nothing to say about the path
+    if !reads_path || r.code == 2 {
+        return;
+    }
+    // the second program of a comparison counts too (the input, `-`, has been read already and cannot be read again)
+    let warning = crate::report::machine_warning(lines, lang).or_else(|| {
+        o.compare
+            .as_deref()
+            .filter(|p| p.as_os_str() != "-")
+            .and_then(|p| read_lines(p).ok())
+            .and_then(|l| crate::report::machine_warning(&l, lang))
+    });
+    if let Some((_, text)) = warning {
+        r.err = format!("{text}\n{}", r.err);
+        r.code = r.code.max(1);
+    }
+}
+
 fn run_on_file(
     o: &Options,
     s: &Settings,
@@ -1175,17 +1205,34 @@ fn run_on_file(
         Ok(l) => l,
         Err(why) => return Outcome::failed(why),
     };
+    let mut r = run_on_lines(o, s, settings_file, lang, path, &lines, cfg, post.as_ref());
+    say_machine_moves_left_out(o, &mut r, &lines, lang);
+    r
+}
+
+/// The tools that take the program that was read.
+#[allow(clippy::too_many_arguments)]
+fn run_on_lines(
+    o: &Options,
+    s: &Settings,
+    settings_file: Option<&Path>,
+    lang: &str,
+    path: &Path,
+    lines: &[String],
+    cfg: &crate::motioncfg::MotionCfg,
+    post: Option<&(crate::post::Post, String)>,
+) -> Outcome {
     if let Some(t) = o.transform() {
-        return transform(&lines, &t, lang);
+        return transform(lines, &t, lang);
     }
     if o.extents {
-        return extents(&lines, s, lang);
+        return extents(lines, s, lang);
     }
     if o.tool_list {
-        return tool_list(&lines, s, lang);
+        return tool_list(lines, s, lang);
     }
     if let Some(unit) = o.convert.as_deref() {
-        return convert(&lines, unit == "in", lang);
+        return convert(lines, unit == "in", lang);
     }
     if let Some(second) = o.compare.as_ref() {
         let other = match read_lines(second) {
@@ -1198,40 +1245,40 @@ fn run_on_file(
                 |n| n.to_string_lossy().to_string(),
             )
         };
-        return compare(&lines, &other, (&name(path), &name(second)), s, lang);
+        return compare(lines, &other, (&name(path), &name(second)), s, lang);
     }
     if o.times {
-        return times(&lines, s, lang);
+        return times(lines, s, lang);
     }
     if o.offsets {
-        return offsets(&lines, s, lang);
+        return offsets(lines, s, lang);
     }
     if o.holder {
-        return holder(&lines, s, lang);
+        return holder(lines, s, lang);
     }
     if o.life {
-        return life(&lines, s, lang);
+        return life(lines, s, lang);
     }
     if let Some(line) = o.restart {
-        return restart(&lines, line, lang);
+        return restart(lines, line, lang);
     }
     if o.lookahead {
-        return lookahead(&lines, s, cfg, lang);
+        return lookahead(lines, s, cfg, lang);
     }
     if o.flatten {
-        return flatten(&lines, lang);
+        return flatten(lines, lang);
     }
     if o.stock_sim {
-        return stock_sim(&lines, s, cfg, lang);
+        return stock_sim(lines, s, cfg, lang);
     }
     if let Some(map) = o.autolevel.as_ref() {
-        return autolevel(&lines, map, cfg, lang);
+        return autolevel(lines, map, cfg, lang);
     }
-    if let Some(p) = post.as_ref() {
-        return post_program(p, cfg, &lines, lang);
+    if let Some(p) = post {
+        return post_program(p, cfg, lines, lang);
     }
     match o.format.as_deref() {
-        Some(profile) => format_check_in(&lines, profile, lang, settings_file),
+        Some(profile) => format_check_in(lines, profile, lang, settings_file),
         None => Outcome::usage("nothing to do".to_string()),
     }
 }

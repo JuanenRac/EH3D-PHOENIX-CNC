@@ -50,6 +50,12 @@ pub fn program_key(lines: &[String]) -> u64 {
         }
         eat(b'\n');
     }
+    // the zero of the machine changes where the `G53` moves are
+    for v in crate::gcode::machine_zero().into_iter().flatten() {
+        for b in v.to_bits().to_le_bytes() {
+            eat(b);
+        }
+    }
     h ^ (lines.len() as u64).rotate_left(32)
 }
 

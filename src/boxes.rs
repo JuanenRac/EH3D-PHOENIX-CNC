@@ -7,7 +7,7 @@
 //! fixture) are boxes written in the settings file, and every straight move of the program is tested against them and against the travel
 //! of each axis, so the line that goes wrong is named before anything moves. It knows nothing of the window or of the controller.
 
-use crate::gcode::{Point, Segment};
+use crate::gcode::{MachinePlaces, Point, Segment};
 
 /// A box of the machine where the tool must not enter, in mm of machine coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -170,9 +170,21 @@ pub struct Excess {
 
 /// The first move of each line that leaves the travel of each axis. `travel` is (minimum, maximum) in mm of the machine for X, Y and Z.
 pub fn travel_excess(segs: &[Segment], offset: [f64; 3], travel: [(f64, f64); 3]) -> Vec<Excess> {
+    travel_excess_placed(segs, offset, travel, &MachinePlaces::default())
+}
+
+/// As [`travel_excess`], for a path with `G53` moves: the axes they give are already places of the machine, so the offset is not added.
+pub fn travel_excess_placed(
+    segs: &[Segment],
+    offset: [f64; 3],
+    travel: [(f64, f64); 3],
+    places: &MachinePlaces,
+) -> Vec<Excess> {
     let mut out: Vec<Excess> = Vec::new();
     for s in segs {
-        let to = [s.to.0 + offset[0], s.to.1 + offset[1], s.to.2 + offset[2]];
+        let held = places.at(s.line);
+        let at = [s.to.0, s.to.1, s.to.2];
+        let to: [f64; 3] = std::array::from_fn(|i| held[i].unwrap_or(at[i] + offset[i]));
         for (i, axis) in ['X', 'Y', 'Z'].into_iter().enumerate() {
             let (lo, hi) = travel[i];
             if (to[i] < lo - 1e-9 || to[i] > hi + 1e-9)

@@ -49,6 +49,9 @@ pub struct Tuning {
     /// The acceleration of the machine in mm/s2 for the time estimate (`accel`): every move speeds up and slows down, so it takes longer
     /// than its length over its feed. 0 (the default) is no acceleration: the plain time.
     pub accel_mm_s2: f64,
+    /// Where the zero of the machine is from the zero of the program, in mm (`machine_zero = X Y Z`): a `G53` move is drawn, timed and
+    /// checked in its place with it. `None` (`off`, the default) is not known: those moves are left out and it is said.
+    pub machine_zero: Option<[f64; 3]>,
     /// Starting a program from one of its lines asks for a tick that says the tool, the spindle and the zero were checked
     /// (`startline_confirm`).
     pub startline_confirm: bool,
@@ -84,6 +87,7 @@ impl Default for Tuning {
             program_max_mib: 256,
             arc_points_max: crate::gcode::ARC_POINTS_MAX,
             accel_mm_s2: 0.0,
+            machine_zero: None,
             startline_confirm: true,
             bookmarks_load: true,
             bookmarks_confirm_replace: true,
@@ -185,6 +189,11 @@ impl Tuning {
                         .filter(|x| (0.0..=100_000.0).contains(x))
                         .unwrap_or(t.accel_mm_s2)
                 }
+                "machine_zero" => {
+                    if let Some(zero) = crate::gcode::parse_machine_zero(v) {
+                        t.machine_zero = zero;
+                    }
+                }
                 "startline_confirm" => t.startline_confirm = on(v),
                 "bookmarks_load" => t.bookmarks_load = on(v),
                 "bookmarks_confirm_replace" => t.bookmarks_confirm_replace = on(v),
@@ -251,6 +260,13 @@ impl Tuning {
         put("program_max_mib", self.program_max_mib.to_string());
         put("arc_points_max", self.arc_points_max.to_string());
         put("accel", self.accel_mm_s2.to_string());
+        put(
+            "machine_zero",
+            self.machine_zero.map_or_else(
+                || "off".to_string(),
+                |z| format!("{} {} {}", z[0], z[1], z[2]),
+            ),
+        );
         put(
             "startline_confirm",
             yes_no(self.startline_confirm).to_string(),

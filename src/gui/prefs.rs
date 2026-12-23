@@ -530,6 +530,34 @@ impl App {
         d.s.resolve_material(&self.materials);
     }
 
+    /// The zero of the machine from the zero of the program, for the `G53` moves: off, or its three distances in mm.
+    fn machine_zero_row(&self, ui: &mut egui::Ui, d: &mut Draft) {
+        let mut known = d.s.tuning.machine_zero.is_some();
+        if ui
+            .checkbox(&mut known, self.w(Msg::SetMachineZero))
+            .on_hover_text(self.w(Msg::SetMachineZeroHelp))
+            .changed()
+        {
+            d.s.tuning.machine_zero = known.then_some([0.0; 3]);
+        }
+        if let Some(zero) = d.s.tuning.machine_zero.as_mut() {
+            let limit = crate::gcode::MACHINE_ZERO_LIMIT;
+            ui.horizontal_wrapped(|ui| {
+                for (axis, value) in ["X", "Y", "Z"].into_iter().zip(zero) {
+                    ui.label(axis);
+                    numfield::field(
+                        ui,
+                        ("set-machine-zero", axis),
+                        value,
+                        (-limit, limit),
+                        1.0,
+                        "mm",
+                    );
+                }
+            });
+        }
+    }
+
     fn set_checks(&self, ui: &mut egui::Ui, d: &mut Draft) {
         ui.checkbox(&mut d.s.lint.enabled, self.w(Msg::SetLint));
         ui.checkbox(&mut d.s.tuning.progcheck, self.w(Msg::SetProgcheck));
@@ -537,6 +565,7 @@ impl App {
         ui.checkbox(&mut d.s.lint.reversal, self.w(Msg::SetLintReversal));
         ui.checkbox(&mut d.s.lint.zero_feed, self.w(Msg::SetLintZeroFeed));
         ui.checkbox(&mut d.s.tuning.keepout_reject, self.w(Msg::SetKeepReject));
+        self.machine_zero_row(ui, d);
         self.material_picker(ui, d);
         ui.add_space(6.0);
         egui::Grid::new("set-checks")
@@ -794,6 +823,29 @@ mod tests {
         }
         // a language that is not English has its own words
         assert!(seen.len() > 3);
+    }
+
+    #[test]
+    fn the_zero_of_the_machine_is_off_by_default_and_drawing_its_row_changes_nothing() {
+        let ctx = egui::Context::default();
+        let a = App::isolated();
+        assert_eq!(a.settings.tuning.machine_zero, None);
+        for zero in [None, Some([200.0, -150.5, 40.0])] {
+            let mut d = Draft {
+                s: a.settings.clone(),
+                section: FIRST_SECTION,
+                mats: Default::default(),
+            };
+            d.s.tuning.machine_zero = zero;
+            ctx.run_pass(egui::RawInput::default(), |ctx| {
+                egui::Window::new("tools").show(ctx, |ui| a.settings_tools(ui, &mut d));
+            })
+            .textures_delta
+            .clear();
+            assert_eq!(d.s.tuning.machine_zero, zero);
+            d.s.reset_checks();
+            assert_eq!(d.s.tuning.machine_zero, None);
+        }
     }
 
     #[test]

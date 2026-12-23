@@ -128,6 +128,22 @@ impl App {
             } else {
                 self.paint_plan(&p, rect, &t, pick)
             };
+            // a path that leaves `G53` moves out says so over the drawing
+            if let Some(text) = self.g53_warning() {
+                let galley = p.layout(
+                    text,
+                    egui::FontId::proportional(13.0),
+                    col(t.warn),
+                    (rect.width() - 16.0).max(40.0),
+                );
+                let corner = rect.left_top() + egui::vec2(8.0, 8.0);
+                p.rect_filled(
+                    Rect::from_min_size(corner, galley.size()).expand(4.0),
+                    3.0,
+                    alpha(col(t.table), 230),
+                );
+                p.galley(corner, galley, col(t.warn));
+            }
             if pick.is_some() {
                 self.select_segment(picked);
             }

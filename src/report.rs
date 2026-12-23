@@ -7,7 +7,7 @@
 //! wrong in it (the checks of the summary, the second checker, the keep-out boxes and the travel), with no window and no controller.
 //! It builds a text and counts the problems, so a script can stop on a program that is not right. It only reads.
 
-use crate::boxes::{arcs_by_chord, hits_curved, travel_excess};
+use crate::boxes::{arcs_by_chord, hits_curved, travel_excess_placed};
 use crate::gcode::arc_curves_capped;
 use crate::lint::{lint, Kind as LintKind, LintCfg};
 use crate::params::Effective;
@@ -94,6 +94,14 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         })
     };
     let mut out: Vec<Note> = Vec::new();
+    if let Some((first, text)) = g53_left(&eff, lang) {
+        out.push(Note {
+            line: Some(first),
+            level: Level::Warning,
+            problem: true,
+            text,
+        });
+    }
     if let Some(e) = too_many {
         out.push(Note {
             line: Some(eff.origin(e.line)),
@@ -194,7 +202,8 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
             text: say(lang, Msg::BoxArc, &[chords.to_string()]),
         });
     }
-    for e in travel_excess(&path, cfg.offset, cfg.travel) {
+    let places = crate::gcode::machine_places(lines);
+    for e in travel_excess_placed(&path, cfg.offset, cfg.travel, &places) {
         let at = eff.origin(e.line);
         out.push(Note {
             line: Some(at),
@@ -208,6 +217,27 @@ pub fn notes(lines: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) -
         });
     }
     out
+}
+
+/// The warning about the `G53` moves that are not in the path (the zero of the machine is not known, see `machine_zero`), in the language,
+/// with the line of the program (from 0) of the first one; nothing when there is none.
+pub fn machine_warning(source: &[String], lang: &str) -> Option<(usize, String)> {
+    g53_left(&Effective::of(source), lang)
+}
+
+fn g53_left(eff: &Effective<'_>, lang: &str) -> Option<(usize, String)> {
+    let places = crate::gcode::machine_places(eff.lines());
+    let first = eff.origin(*places.unplaced.first()?);
+    let text = say(
+        lang,
+        Msg::G53Left,
+        &[
+            places.unplaced.len().to_string(),
+            (first + 1).to_string(),
+            places.left_out.to_string(),
+        ],
+    );
+    Some((first, text))
 }
 
 /// Reads the program and writes the report.
@@ -228,7 +258,9 @@ pub fn build(source: &[String], tuning: &Tuning, lint_cfg: &LintCfg, cfg: &Cfg) 
     let walked: &[String] = cycles.as_ref().map_or(lines, |e| e.lines.as_slice());
     let path = crate::gcode::toolpath(walked);
     let timeline = Timeline::build_accel(&path, rates, &Extras::of(walked), change_s, accel);
-    let mut out: Vec<String> = stats.lines(lang);
+    // the figures that follow are not those of the whole program when a `G53` move could not be placed: that is said first
+    let mut out: Vec<String> = g53_left(&eff, lang).map(|w| w.1).into_iter().collect();
+    out.extend(stats.lines(lang));
     out.extend(stats.layer_lines(lang));
     out.extend(crate::atc::report_lines(
         lines,

@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use eh3d_controller::urgent::{Urgent, UrgentChannel};
 use eh3d_controller::{Command, Controller, Error, Family, State, Status, AXES};
 
-use crate::gcode::{toolpath, words, Modal};
+use crate::gcode::{end_position, words, Modal};
 use crate::heightmap::HeightMap;
 use crate::jog::{limit_step, Step as JogStep};
 use crate::logwords::{self, Lg};
@@ -868,9 +868,8 @@ impl Session {
         if m.coolant != 9 {
             out.push(format!("M{}", m.coolant));
         }
-        let path = toolpath(&self.program[..next.min(self.program.len())]);
-        if let Some(last) = path.last() {
-            out.push(format!("G0 X{:.4} Y{:.4}", last.to.0, last.to.1));
+        if let Some(last) = end_position(&self.program[..next.min(self.program.len())]) {
+            out.push(format!("G0 X{:.4} Y{:.4}", last.0, last.1));
         }
         if m.inches {
             out.push("G20".to_string());
@@ -893,7 +892,7 @@ impl Session {
     /// program goes on with has a Z of its own (it lowers the tool itself), or the program was not below the safe height.
     fn descent_for(&self, next: usize, safe_z_mm: f64) -> Option<Descent> {
         let next = next.min(self.program.len());
-        let z = toolpath(&self.program[..next]).last()?.to.2;
+        let z = end_position(&self.program[..next])?.2;
         let line_has_z = self
             .program
             .get(next)
