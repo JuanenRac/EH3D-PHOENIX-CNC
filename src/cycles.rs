@@ -11,7 +11,7 @@
 //!
 //! Only the plane `G17` is expanded. In absolute mode (`G90`) the R plane and the depth are heights; in relative mode (`G91`, with `G98`)
 //! R is a distance above the level the cycle started from, the depth a distance below R, X and Y are steps from the last hole, and `L`
-//! repeats the hole that many times. A cycle in another plane, in relative mode with `G99` or one with a missing depth or R plane is left
+//! repeats the hole that many times; the moves written for those holes are places, between a `G90` and a `G91`. A cycle in another plane, in relative mode with `G99` or one with a missing depth or R plane is left
 //! as it is and said. `G74` (left-hand tapping) is worked out as `G84` is.
 //!
 //! `G76`, `G87` and `G88` mean different things on different controllers. The meaning followed unless the motion file says another
@@ -508,6 +508,9 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         let mut cancel = false;
         let mut target = [None; 3];
         let mut repeat_word: Option<f64> = None;
+        let (mut r_word, mut q_word, mut p_word) = (None, None, None);
+        // a code that takes the axis words of its line for itself (`holds`), and whether those words still say where the tool is
+        let (mut holds, mut places) = (false, false);
         for &(c, v) in &ws {
             let t = (v * 10.0).round() as i32;
             match c {
@@ -517,7 +520,13 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 'G' if t == 200 => inches = true,
                 'G' if t == 210 => inches = false,
                 'S' if v.is_finite() => rpm = v,
-                'G' if matches!(t, 0 | 10 | 30) => motion = true,
+                // `G0`, `G1`, `G3`, the splines, the thread of `G33` and the probes end a cycle
+                'G' if matches!(t, 0 | 10 | 30 | 50 | 51 | 52 | 330) => motion = true,
+                'G' if (381..=385).contains(&t) => motion = true,
+                'G' if matches!(t, 280 | 300 | 530) || (920..=923).contains(&t) => {
+                    (holds, places) = (true, true)
+                }
+                'G' if matches!(t, 40 | 100 | 281 | 301 | 411 | 421 | 431 | 520) => holds = true,
                 'G' if t == 900 => absolute = true,
                 'G' if t == 910 => absolute = false,
                 'G' if t == 980 => back_to_initial = true,
@@ -530,9 +539,9 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 _ => {}
             }
             match c {
-                'R' => params.r = Some(v),
-                'Q' => params.q = Some(v),
-                'P' => params.p = Some(v),
+                'R' => r_word = Some(v),
+                'Q' => q_word = Some(v),
+                'P' => p_word = Some(v),
                 'F' if v > 0.0 => params.f = Some(v),
                 'L' => repeat_word = Some(v),
                 _ => {}
@@ -540,6 +549,11 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         }
         if cancel || motion {
             active = None;
+            // the numbers of a cycle last as long as it does: the next one gives its own
+            params = Params {
+                f: params.f,
+                ..Params::default()
+            };
         }
         if cancel && cycle_code.is_none() && !motion && target.iter().all(Option::is_none) {
             // the end of the cycle, kept as it is written
@@ -561,10 +575,16 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                     params.z = Some(z);
                 }
             }
-        } else if active.is_some() {
+        } else if active.is_some() && !holds {
             if let Some(z) = target[2] {
                 params.z = Some(z);
             }
+        }
+        // `R`, `Q` and `P` are those of a cycle only on its own lines: the radius of an arc or the time of a `G4` is not one of them
+        if (cycle_code.is_some() || active.is_some()) && !motion && !holds {
+            params.r = r_word.or(params.r);
+            params.q = q_word.or(params.q);
+            params.p = p_word.or(params.p);
         }
         // the threading cycles are one block, not a cycle that stays on
         if cycle_code == Some(760) && cfg.dialect != CycleDialect::FanucMill && !cancel {
@@ -625,16 +645,19 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
             }
             continue;
         }
-        // the cycle runs on the line that names it and on each later line that has an X or a Y
+        // the cycle runs on the line that names it and on each later line that has an axis word of its own
         let runs = active.is_some()
             && !motion
             && !cancel
-            && (cycle_code.is_some() || target[0].is_some() || target[1].is_some());
+            && !holds
+            && (cycle_code.is_some() || target.iter().any(Option::is_some));
         if !runs {
             out.lines.push(raw.clone());
             out.origin.push(n);
-            if let Some(next) = move_to(pos, target, absolute) {
-                pos = next;
+            if !holds || places {
+                if let Some(next) = move_to(pos, target, absolute) {
+                    pos = next;
+                }
             }
             continue;
         }
@@ -746,6 +769,13 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         } else {
             r
         };
+        // the clearance is given in mm, a program in inches counts it in inches
+        let clearance = if inches { clearance / 25.4 } else { clearance };
+        // the moves below are written as places, so a program in relative mode is put in absolute mode for them and back
+        if !absolute {
+            out.lines.push("G90".to_string());
+            out.origin.push(n);
+        }
         for rep in 0..repeats {
             if rep > 0 && out.lines.len() > MAX_OUTPUT_LINES {
                 out.findings.push(Finding {
@@ -861,7 +891,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                         }
                         if code == 830 {
                             emit(format!("G0 Z{}", num(r)));
-                            emit(format!("G0 Z{}", num(next + clearance)));
+                            emit(format!("G0 Z{}", num((next + clearance).min(r))));
                         } else {
                             emit(format!("G0 Z{}", num((next + clearance).min(r))));
                         }
@@ -872,6 +902,10 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
             }
             out.holes += 1;
             pos = (x, y, retract);
+        }
+        if !absolute {
+            out.lines.push("G91".to_string());
+            out.origin.push(n);
         }
     }
     if let Some(a) = active {
@@ -1442,5 +1476,92 @@ mod tests {
         assert_eq!(e.lines.len(), 4);
         assert_eq!(e.holes, 0);
         assert!(!has_cycles(&prog("; G81 X1\n(G83)")));
+    }
+
+    #[test]
+    fn the_holes_of_a_relative_cycle_are_written_as_places_and_the_path_follows_them() {
+        let e = exp("G0 Z10\nG91 G99 G98\nG81 X5 Y0 Z-4 R-5 F50 L2\nG80\nG1 X1");
+        let from = e.lines.iter().position(|l| l == "G90").unwrap();
+        let to = e.lines.iter().rposition(|l| l == "G91").unwrap();
+        assert!(from < to, "{:?}", e.lines);
+        let path = crate::gcode::toolpath(&e.lines);
+        // two holes 5 apart, both to Z1, back to Z10, and the program goes on in relative mode from the last hole
+        assert_eq!(path.iter().filter(|s| !s.rapid && s.to.2 == 1.0).count(), 2);
+        assert_eq!(path.last().unwrap().to, (11.0, 0.0, 10.0));
+    }
+
+    #[test]
+    fn the_radius_of_an_arc_or_the_time_of_a_wait_is_not_the_r_or_p_of_a_cycle() {
+        let e = exp("G0 Z5\nG2 X10 Y10 R7 F100\nG4 P9\nG81 X1 Y1 Z-1 F10\nG80");
+        assert_eq!(msgs(&e), vec![Msg::CycleNoR]);
+        assert_eq!(e.holes, 0);
+        // and the numbers of one cycle do not pass to the next
+        let two = exp("G0 Z5\nG81 X1 Y1 Z-1 R2 F10\nG80\nG81 X2 Y2 F10\nG80");
+        assert_eq!(two.holes, 1);
+        assert_eq!(msgs(&two), vec![Msg::CycleNoZ]);
+        // a wait between two holes keeps the dwell of the cycle
+        let waits = exp("G0 Z5\nG82 X1 Y1 Z-1 R2 P3 F10\nG4 P9\nX2\nG80");
+        assert_eq!(
+            waits.lines.iter().filter(|l| l.as_str() == "G4 P3").count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_line_that_keeps_its_axis_words_for_itself_drills_no_hole() {
+        for line in [
+            "G92 X0 Y0",
+            "G10 L2 P1 X3",
+            "G52 X3",
+            "G53 X0",
+            "G28 X0",
+            "G30 Y0",
+            "G43.1 Z2",
+        ] {
+            let e = exp(&format!("G0 Z5\nG81 X1 Y1 Z-1 R2 F10\n{line}\nG80"));
+            assert_eq!(e.holes, 1, "{line}");
+            assert!(e.lines.contains(&line.to_string()), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_probe_a_spline_or_a_thread_ends_a_cycle() {
+        for line in ["G38.2 Z-5", "G5 X2 Y2 I1 J1 P0 Q1", "G33 Z-3 K1"] {
+            let e = exp(&format!("G0 Z5\nG81 X1 Y1 Z-1 R2 F10\n{line}\nX3"));
+            assert_eq!(e.holes, 1, "{line}");
+            assert!(e.findings.is_empty(), "{line}: {:?}", e.findings);
+        }
+    }
+
+    #[test]
+    fn a_line_with_only_a_depth_drills_again_where_the_tool_is() {
+        let e = exp("G0 Z5\nG81 X1 Y1 Z-1 R2 F10\nZ-3\nG80");
+        assert_eq!(e.holes, 2);
+        assert!(e.lines.contains(&"G1 Z-3 F10".to_string()), "{:?}", e.lines);
+        assert!(!e.lines.contains(&"Z-3".to_string()));
+    }
+
+    #[test]
+    fn the_clearance_of_the_pecks_is_counted_in_the_units_of_the_program() {
+        let e = exp("G20\nG0 Z1\nG83 X1 Y1 Z-0.3 R0.1 Q0.2 F5\nG80");
+        // 0.5 mm above the bottom of the first peck, not half an inch
+        assert!(
+            e.lines.contains(&"G0 Z-0.0803".to_string()),
+            "{:?}",
+            e.lines
+        );
+    }
+
+    #[test]
+    fn the_way_back_into_a_short_peck_stays_below_the_r_plane() {
+        let e = exp("G0 Z5\nG83 X1 Y1 Z-1 R1 Q0.1 F10\nG80");
+        let above = e
+            .lines
+            .iter()
+            .filter_map(|l| l.strip_prefix("G0 Z"))
+            .filter_map(|v| v.parse::<f64>().ok())
+            .filter(|&z| z > 1.0 && z < 5.0)
+            .count();
+        assert_eq!(above, 0, "{:?}", e.lines);
     }
 }

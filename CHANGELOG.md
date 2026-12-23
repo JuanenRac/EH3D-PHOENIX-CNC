@@ -16,6 +16,22 @@ All notable changes to this project are documented here.
 
 - **`M6 T2` is a tool change:** with the `M6` written before the `T` on the same line the change was missed, and with it the tool of the lines after it (tool list, statistics, offsets, changer, stock). Host test.
 
+- **Canned cycles in relative mode draw the holes where they are:** the moves written for a cycle under `G91` were places but were read as steps, so the path, the times, the travel check and the stock simulation were wrong. They are now written between `G90` and `G91`. Host test; not tried on a machine.
+
+- **The radius of an arc is no longer taken as the R plane of a later cycle:** an `R` of `G2`/`G3`, or a `P` of `G4`, was kept and used by the next `G81` that did not give its own, with no warning. Host test.
+
+- **The `Z`, `R`, `Q` and `P` of a cycle end with it:** after `G80` or a move code the next cycle took the numbers of the one before; it is now told that it has no depth or no R plane. Host test.
+
+- **`G92`, `G10`, `G52`, `G53`, `G28`, `G30` and `G43.1` inside a cycle drill no hole:** their `X`, `Y` or `Z` were taken as the place of the next hole. Host test.
+
+- **A probe (`G38.x`), a spline (`G5`) or a thread (`G33`) ends a canned cycle:** its axis words were drilled as holes. Host test.
+
+- **A line with only a `Z` inside a cycle is a hole at the same place,** as controllers run it; it was left as written and drawn as a rapid plunge to that depth. Host test.
+
+- **The peck clearance of `G73` and `G83` is 0.5 mm in a program in inches too:** it was taken as 0.5 inch. Host test.
+
+- **`G83` with a peck smaller than the clearance no longer goes back above the R plane** between pecks. Host test.
+
 ## [0.3.4] - Safer travel and transforms, and new command line tools
 
 ### Fixed
