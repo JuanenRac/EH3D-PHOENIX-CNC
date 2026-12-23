@@ -1312,8 +1312,10 @@ mod tests {
 
     #[test]
     fn extents_follow_the_curve_of_an_arc_and_name_the_axis_that_does_not_fit() {
-        let mut s = Settings::default();
-        s.travel = [(0.0, 300.0), (0.0, 200.0), (-50.0, 0.0)];
+        let s = Settings {
+            travel: [(0.0, 300.0), (0.0, 200.0), (-50.0, 0.0)],
+            ..Settings::default()
+        };
         // a half circle of radius 10 above the line from 0 to 20: its chord has no height
         let r = extents(
             &lines("G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG2 X20 Y0 I10 J0"),
