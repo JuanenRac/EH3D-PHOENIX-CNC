@@ -132,12 +132,62 @@ pub struct Options {
     pub post: Option<String>,
     /// Writes what a tool prints to this file instead of the standard output, and never over a file that is there (`--out FILE`).
     pub out: Option<PathBuf>,
+    /// Prints the box the moves of the program fill, and whether it is wider than the travel of the machine, and leaves (`--extents`, with the file).
+    pub extents: bool,
+    /// Prints the tools the program takes, with what each one cuts, and leaves (`--tool-list`, with the file).
+    pub tool_list: bool,
+    /// The change of `--shift X,Y,Z`, `--rotate DEG`, `--scale F`, `--mirror-x` and `--mirror-y` (about `--centre X,Y`; `--from X,Y` is where
+    /// the tool stands before the program): the changed program is printed (with the file).
+    pub shift: Option<[f64; 3]>,
+    pub rotate: Option<f64>,
+    pub scale: Option<f64>,
+    pub mirror_x: bool,
+    pub mirror_y: bool,
+    pub centre: Option<(f64, f64)>,
+    pub from: Option<(f64, f64)>,
     /// Prints the version and leaves (`--version`, `-V`), or the help and leaves (`--help`, `-h`); no window, nothing moves.
     pub version: bool,
     pub help: bool,
 }
 
+/// `count` finite numbers separated by commas, as `--shift 10,0,-1` gives them.
+fn numbers(name: &str, text: &str, count: usize) -> Result<Vec<f64>, String> {
+    let read: Vec<f64> = text
+        .split(',')
+        .filter_map(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .collect();
+    if read.len() == count && text.split(',').count() == count {
+        Ok(read)
+    } else {
+        Err(format!(
+            "{name} needs {count} number(s) separated by commas, not '{text}'"
+        ))
+    }
+}
+
 impl Options {
+    /// The transformation the options ask for, if they ask for one.
+    pub fn transform(&self) -> Option<crate::transform::Transform> {
+        let asked = self.shift.is_some()
+            || self.rotate.is_some()
+            || self.scale.is_some()
+            || self.mirror_x
+            || self.mirror_y;
+        asked.then(|| {
+            let d = crate::transform::Transform::default();
+            crate::transform::Transform {
+                shift: self.shift.unwrap_or(d.shift),
+                rotate_deg: self.rotate.unwrap_or(d.rotate_deg),
+                scale: self.scale.unwrap_or(d.scale),
+                mirror_x: self.mirror_x,
+                mirror_y: self.mirror_y,
+                centre: self.centre.unwrap_or(d.centre),
+                start: self.from.unwrap_or(d.start),
+            }
+        })
+    }
+
     /// The controller on a real serial port that the options name: its dialect and the `PORT[@BAUD]`.
     pub fn real_link(&self) -> Option<(crate::link::Dialect, &str)> {
         use crate::link::Dialect;
@@ -182,8 +232,17 @@ pub const WINDOWS: [&str; 22] = [
 
 /// The views of the ribbon, as `--ribbon` names them.
 /// Every option, to suggest the one meant by a mistyped word.
-const OPTION_NAMES: [&str; 54] = [
+const OPTION_NAMES: [&str; 63] = [
     "--autolevel",
+    "--centre",
+    "--extents",
+    "--from",
+    "--mirror-x",
+    "--mirror-y",
+    "--rotate",
+    "--scale",
+    "--shift",
+    "--tool-list",
     "--color",
     "--compare",
     "--convert",
@@ -313,7 +372,7 @@ pub fn help_text() -> String {
          \n\
          Usage: phoenix-cnc [OPTIONS] [FILE.NC ...]\n\
          \n\
-         A G-code file is opened as the program; more files make a queue that runs one after the other.\n\
+         A G-code file is opened as the program; more files make a queue that runs one after the other. A tool that prints reads the program from the input when FILE is -.\n\
          `phoenix-cnc project --help` lists the commands of a project of the suite (.eh3d), of which this program writes the branch cnc only.\n\
          \n\
          Exit codes of the tools: 0 done, 1 a check was not passed or the work could not be done, 2 wrong use of the command line.\n\
@@ -338,6 +397,15 @@ pub fn help_text() -> String {
          \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave\n\
          \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave\n\
          \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave\n\
+         \x20 --extents          print the box the moves of the program fill, all of them and the cutting ones (arcs along their curve), and leave (exit code 0 it fits the travel, 1 an axis is wider than the travel or not done, 2 wrong use)\n\
+         \x20 --tool-list        print the tools the program takes (T then M6), with the line, the cuts, the lowest Z, the feeds and what the table of tools says, and leave (exit code 0 clean, 1 a tool is not in the table or not done, 2 wrong use)\n\
+         \x20 --shift X,Y,Z      print the program moved by these distances (in its own units), and leave (the next five options go with it or alone; exit code 0 done, 1 refused or something to read, 2 wrong use)\n\
+         \x20 --rotate DEG       print the program turned counter-clockwise about --centre\n\
+         \x20 --scale F          print the program scaled about --centre\n\
+         \x20 --mirror-x         print the program with X mirrored about --centre\n\
+         \x20 --mirror-y         print the program with Y mirrored about --centre\n\
+         \x20 --centre X,Y       the point the turn, the scale and the mirrors are about (0,0 when not given)\n\
+         \x20 --from X,Y         where the tool stands before the program, for one whose first move does not say both X and Y (0,0 when not given)\n\
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
          \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 1 refused with the line and the reason)\n\
          \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous or not simulated)\n\
@@ -411,6 +479,9 @@ impl Options {
             (self.materials.is_some(), "--materials"),
             (self.tools_export.is_some(), "--tools-export"),
             (self.tools_import.is_some(), "--tools-import"),
+            (self.extents, "--extents"),
+            (self.tool_list, "--tool-list"),
+            (self.transform().is_some(), "a transformation"),
         ]
         .into_iter()
         .filter_map(|(asked, name)| asked.then_some(name))
@@ -656,6 +727,24 @@ impl Options {
                 }
                 "--tools-import" => o.tools_import = Some(PathBuf::from(value("--tools-import")?)),
                 "--templates" => o.templates = true,
+                "--extents" => o.extents = true,
+                "--tool-list" => o.tool_list = true,
+                "--shift" => {
+                    let v = numbers("--shift", &value("--shift")?, 3)?;
+                    o.shift = Some([v[0], v[1], v[2]]);
+                }
+                "--rotate" => o.rotate = Some(numbers("--rotate", &value("--rotate")?, 1)?[0]),
+                "--scale" => o.scale = Some(numbers("--scale", &value("--scale")?, 1)?[0]),
+                "--mirror-x" => o.mirror_x = true,
+                "--mirror-y" => o.mirror_y = true,
+                "--centre" => {
+                    let v = numbers("--centre", &value("--centre")?, 2)?;
+                    o.centre = Some((v[0], v[1]));
+                }
+                "--from" => {
+                    let v = numbers("--from", &value("--from")?, 2)?;
+                    o.from = Some((v[0], v[1]));
+                }
                 "--drill-array" => o.drill_array = true,
                 "--pocket-rect" => o.pocket_rect = true,
                 "--pocket-round" => o.pocket_round = true,
@@ -719,6 +808,12 @@ impl Options {
             (o.autolevel.is_some(), "--autolevel"),
             (o.import, "--import"),
             (o.post.is_some(), "--post"),
+            (o.extents, "--extents"),
+            (o.tool_list, "--tool-list"),
+            (
+                o.transform().is_some(),
+                "--shift, --rotate, --scale, --mirror-x and --mirror-y",
+            ),
         ] {
             if asked && o.file.is_none() {
                 return Err(format!("{name} needs a G-code file"));
@@ -726,9 +821,30 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials, --tools-export, --tools-import)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials, --tools-export, --tools-import, --extents, --tool-list, --shift, --rotate, --scale, --mirror-x, --mirror-y)"
                     .to_string(),
             );
+        }
+        if (o.centre.is_some() || o.from.is_some()) && o.transform().is_none() {
+            return Err(
+                "--centre and --from only go with --shift, --rotate, --scale or a mirror"
+                    .to_string(),
+            );
+        }
+        // `-` is the program that comes from the input, which only a tool that prints can take
+        let dash = |p: &PathBuf| p.as_os_str() == "-";
+        let file_dash = o.file.as_ref().is_some_and(dash);
+        let other_dash = o.compare.as_ref().is_some_and(dash);
+        if file_dash || other_dash || o.more.iter().any(dash) {
+            if o.import || tools.is_empty() {
+                return Err(
+                    "'-' (the program from the input) only goes with a tool that reads a program and prints"
+                        .to_string(),
+                );
+            }
+            if file_dash && other_dash {
+                return Err("the input can be read for one program only".to_string());
+            }
         }
         if o.html.is_some() && !o.report {
             return Err("--html only goes with --report".to_string());

@@ -38,6 +38,14 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A command-line tool reads the program from the input:** with `-` as the file (`... | phoenix-cnc --times -`, also `--report` and one side of `--compare`), up to 64 MiB; the window, a queue and `--import` do not take it. Host tests of the reading and the options.
+
+- **Move, turn, scale and mirror a program from the command line:** `--shift X,Y,Z`, `--rotate DEG`, `--scale F`, `--mirror-x`, `--mirror-y`, `--centre X,Y` and `--from X,Y` print the changed program (with `--out` to a new file), with the same rules and refusals as the Transform window; nothing is sent. Host tests; nothing was cut on a machine.
+
+- **The tools of a program, on the command line:** `phoenix-cnc --tool-list FILE` prints each tool the program takes with the line, the number of cutting moves, the lowest Z and the range of feeds of its cuts, and the name and diameter the table of tools gives it; a tool that the table does not have makes it end with 1. In the eight languages; host tests.
+
+- **The box a program fills, on the command line:** `phoenix-cnc --extents FILE` prints the smallest and largest X, Y and Z of all moves and of the cutting moves (arcs along their curve, canned cycles as their holes) and the size, and ends with 1 when an axis is wider than the travel of the settings, so a program that fits nowhere is told before its zero is set. In the eight languages; host tests, the translations have not been reviewed by a native speaker.
+
 - **A mistyped option is answered with the nearest one:** `phoenix-cnc --reprot` says `did you mean --report?` (at most two letters away; a word that is near nothing gets no guess). Host tests.
 
 - **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages): what the program protects, what it does not trust, the entry points (the programs and their checks, the link to the controller and its guard, the scripts of the post-processors, the server and the recovery files), the controls that stand and what stays open, among it that the code of the program has had no independent safety review and that nothing was tried on a real machine.

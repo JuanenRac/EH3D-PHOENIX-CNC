@@ -123,25 +123,11 @@ fn print_report(o: &Options) -> i32 {
     let Some(path) = o.file.as_ref() else {
         return 2;
     };
-    let bytes = match eh3d_phoenix_cnc::gcode::read_program_file(path, 64 * 1024 * 1024) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-            eprintln!("phoenix-cnc: {} is too big for a report", path.display());
-            return 1;
-        }
-        Err(e) => {
-            eprintln!("phoenix-cnc: {}: {e}", path.display());
-            return 1;
-        }
-    };
-    // the same reading as the program: every byte is a character, so a file in any code page is read
-    let lines = match eh3d_phoenix_cnc::gcode::program_lines(&bytes) {
+    // the same reading as the other tools: bounded, every byte a character, and `-` is the input
+    let lines = match eh3d_phoenix_cnc::cli_tools::read_lines(path) {
         Ok(lines) => lines,
-        Err(code) => {
-            eprintln!(
-                "phoenix-cnc: {}: not read ({code}: the file is text in UTF-16)",
-                path.display()
-            );
+        Err(why) => {
+            eprintln!("phoenix-cnc: {why}");
             return 1;
         }
     };

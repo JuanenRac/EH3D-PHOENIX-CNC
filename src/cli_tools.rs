@@ -80,6 +80,9 @@ pub fn wanted(o: &Options) -> bool {
         || o.materials.is_some()
         || o.tools_export.is_some()
         || o.tools_import.is_some()
+        || o.extents
+        || o.tool_list
+        || o.transform().is_some()
 }
 
 /// The lines of a program file: every byte is a character, so a file in any code page is read (as the report reads it).
@@ -89,7 +92,12 @@ pub fn read_lines(path: &Path) -> Result<Vec<String>, String> {
 
 /// As [`read_lines`] with the limit of the caller: a file over it, a folder or a device is refused and not read into memory.
 pub fn read_lines_within(path: &Path, limit: u64) -> Result<Vec<String>, String> {
-    let bytes = crate::gcode::read_program_file(path, limit).map_err(|e| {
+    let read = if path.as_os_str() == "-" {
+        read_input(std::io::stdin().lock(), limit)
+    } else {
+        crate::gcode::read_program_file(path, limit)
+    };
+    let bytes = read.map_err(|e| {
         if e.kind() == std::io::ErrorKind::InvalidData {
             format!("{} is too big", path.display())
         } else {
@@ -102,6 +110,20 @@ pub fn read_lines_within(path: &Path, limit: u64) -> Result<Vec<String>, String>
             path.display()
         )
     })
+}
+
+/// The whole of an input of at most `limit` bytes; more is refused without being kept.
+fn read_input(input: impl std::io::Read, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    input.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "too big",
+        ));
+    }
+    Ok(bytes)
 }
 
 fn texts(findings: &[Finding], lang: &str) -> String {
@@ -670,6 +692,213 @@ pub fn post_program(
     }
 }
 
+/// The smallest and the largest value of each axis over some points.
+fn bounds(points: &[(f64, f64, f64)]) -> Option<[(f64, f64); 3]> {
+    let first = points.first()?;
+    let mut out = [(first.0, first.0), (first.1, first.1), (first.2, first.2)];
+    for p in points {
+        for (axis, v) in out.iter_mut().zip([p.0, p.1, p.2]) {
+            *axis = (axis.0.min(v), axis.1.max(v));
+        }
+    }
+    Some(out)
+}
+
+/// `--extents`: the box the moves of the program fill, all of them and the cutting ones, with the arcs along their curve and the canned
+/// cycles as their holes, in mm from the zero of the program. The exit code is 1 when an axis is wider than the travel of the machine: such
+/// a program fits nowhere, wherever its zero is set. Where the zero is in the machine is not known here (`--report` checks against the zero).
+pub fn extents(lines: &[String], s: &Settings, lang: &str) -> Outcome {
+    let eff = Effective::of(lines);
+    let expanded;
+    let walked: &[String] = if crate::cycles::has_cycles(eff.lines()) {
+        expanded = crate::cycles::expand(eff.lines()).lines;
+        &expanded
+    } else {
+        eff.lines()
+    };
+    let path = crate::gcode::toolpath(walked);
+    let curves =
+        match crate::gcode::arc_curves_capped(walked, crate::report::KEEPOUT_STEP_MM, s.tuning.arc_points_max)
+        {
+            Ok(c) => c,
+            Err(e) => return Outcome::failed(e.text(lang)),
+        };
+    let (mut all, mut cuts, mut chords) = (Vec::new(), Vec::new(), 0usize);
+    for seg in &path {
+        let curve = curves.iter().find(|(l, _)| seg.arc && *l == seg.line);
+        chords += usize::from(seg.arc && curve.is_none());
+        let points: Vec<_> = curve.map_or_else(|| vec![seg.to], |(_, p)| p.clone());
+        all.extend_from_slice(&points);
+        if !seg.rapid {
+            cuts.push(seg.from);
+            cuts.extend_from_slice(&points);
+        }
+    }
+    let none = &[] as &[&str];
+    let Some(whole) = bounds(&all) else {
+        return Outcome {
+            out: format!("{}\n", say(lang, Msg::ExtentsNone, none)),
+            err: eff.remark_text(lang),
+            code: 0,
+        };
+    };
+    let six = |b: [(f64, f64); 3]| {
+        b.iter()
+            .flat_map(|(lo, hi)| [format!("{lo:.3}"), format!("{hi:.3}")])
+            .collect::<Vec<_>>()
+    };
+    let mut out = say(lang, Msg::ExtentsAll, &six(whole));
+    out.push('\n');
+    if let Some(b) = bounds(&cuts) {
+        out.push_str(&say(lang, Msg::ExtentsCuts, &six(b)));
+        out.push('\n');
+    }
+    let size = whole.map(|(lo, hi)| hi - lo);
+    out.push_str(&say(
+        lang,
+        Msg::ExtentsSize,
+        &size.map(|v| format!("{v:.3}")),
+    ));
+    out.push('\n');
+    if chords > 0 {
+        out.push_str(&say(lang, Msg::ExtentsChords, &[chords.to_string()]));
+        out.push('\n');
+    }
+    let mut code = 0;
+    for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+        let travel = s.travel[i].1 - s.travel[i].0;
+        if size[i] > travel + 1e-9 {
+            code = 1;
+            out.push_str(&say(
+                lang,
+                Msg::ExtentsTooBig,
+                &[
+                    axis.to_string(),
+                    format!("{:.3}", size[i]),
+                    format!("{travel:.3}"),
+                ],
+            ));
+            out.push('\n');
+        }
+    }
+    Outcome {
+        out,
+        err: eff.remark_text(lang),
+        code,
+    }
+}
+
+/// `--tool-list`: the tools the program takes, in the order they are first taken: the line, the cutting moves, the lowest Z and the feeds of
+/// those cuts, and what the table of tools says. A tool that a table with tools does not have makes the exit code 1.
+pub fn tool_list(lines: &[String], s: &Settings, lang: &str) -> Outcome {
+    let eff = Effective::of(lines);
+    let in_force = crate::stats::tool_by_line(eff.lines());
+    // (tool, line it is first taken at)
+    let mut tools: Vec<(u32, usize)> = Vec::new();
+    for line in crate::stats::change_lines(eff.lines()) {
+        if let Some(t) = in_force.get(line).copied().flatten() {
+            if !tools.iter().any(|&(n, _)| n == t) {
+                tools.push((t, line));
+            }
+        }
+    }
+    let path = crate::cycles::toolpath_expanded(eff.lines());
+    let none = &[] as &[&str];
+    let mut out = String::new();
+    let mut code = 0;
+    if tools.is_empty() {
+        out = format!("{}\n", say(lang, Msg::ToolListNone, none));
+    }
+    for &(tool, line) in &tools {
+        let cuts: Vec<_> = path
+            .iter()
+            .filter(|p| !p.rapid && in_force.get(p.line).copied().flatten() == Some(tool))
+            .collect();
+        out.push_str(&say(
+            lang,
+            Msg::ToolListEntry,
+            &[
+                tool.to_string(),
+                (eff.origin(line) + 1).to_string(),
+                cuts.len().to_string(),
+            ],
+        ));
+        out.push('\n');
+        if !cuts.is_empty() {
+            let low = cuts.iter().fold(f64::MAX, |a, p| a.min(p.from.2).min(p.to.2));
+            let feeds: Vec<f64> = cuts
+                .iter()
+                .map(|p| if p.feed > 0.0 { p.feed } else { s.feed_mm_min })
+                .collect();
+            let slow = feeds.iter().copied().fold(f64::MAX, f64::min);
+            let fast = feeds.iter().copied().fold(0.0, f64::max);
+            out.push_str(&say(
+                lang,
+                Msg::ToolListDepth,
+                &[
+                    format!("{low:.3}"),
+                    format!("{slow:.0}"),
+                    format!("{fast:.0}"),
+                ],
+            ));
+            out.push('\n');
+        }
+        match s.tuning.tools.find(tool) {
+            Some(t) => {
+                let name = if t.name.is_empty() { "-" } else { &t.name };
+                out.push_str(&say(
+                    lang,
+                    Msg::ToolListName,
+                    &[name.to_string(), format!("{}", t.diameter_mm)],
+                ));
+                out.push('\n');
+            }
+            None if !s.tuning.tools.tools.is_empty() => {
+                code = 1;
+                out.push_str(&say(lang, Msg::ToolListMissing, none));
+                out.push('\n');
+            }
+            None => {}
+        }
+    }
+    Outcome {
+        out,
+        err: eff.remark_text(lang),
+        code,
+    }
+}
+
+/// `--shift`, `--rotate`, `--scale` and the mirrors: the program changed, as the Transform window changes it. A program that cannot be changed
+/// right is refused (exit code 1, the line and the reason) and nothing is printed. A first move that names only one of X and Y takes the
+/// other from `--from` (0,0), which is said and makes the exit code 1.
+pub fn transform(lines: &[String], t: &crate::transform::Transform, lang: &str) -> Outcome {
+    match t.apply(lines) {
+        Err(why) => Outcome::failed(why.text(lang)),
+        Ok(changed) => {
+            let mut out = changed.join("\n");
+            out.push('\n');
+            let start = crate::transform::needs_start(lines).filter(|_| !t.is_identity());
+            let err = start.map_or_else(String::new, |line| {
+                let said = say(
+                    lang,
+                    Msg::TfStartCli,
+                    &[
+                        line.to_string(),
+                        t.start.0.to_string(),
+                        t.start.1.to_string(),
+                    ],
+                );
+                format!("{said}\n")
+            });
+            Outcome {
+                out,
+                code: i32::from(start.is_some()),
+                err,
+            }
+        }
+    }
+}
+
 /// `--template` and `--templates`: the settings of a kind of machine, or the list of them.
 pub fn template(name: Option<&str>, lang: &str) -> Outcome {
     match name {
@@ -913,6 +1142,15 @@ fn run_on_file(
         Ok(l) => l,
         Err(why) => return Outcome::failed(why),
     };
+    if let Some(t) = o.transform() {
+        return transform(&lines, &t, lang);
+    }
+    if o.extents {
+        return extents(&lines, s, lang);
+    }
+    if o.tool_list {
+        return tool_list(&lines, s, lang);
+    }
     if let Some(unit) = o.convert.as_deref() {
         return convert(&lines, unit == "in", lang);
     }
@@ -1064,6 +1302,102 @@ mod tests {
         assert!(why.ends_with("is too big"), "{why}");
         let why = read_lines(&std::env::temp_dir()).unwrap_err();
         assert!(why.contains("not a regular file"), "{why}");
+    }
+
+    #[test]
+    fn extents_follow_the_curve_of_an_arc_and_name_the_axis_that_does_not_fit() {
+        let mut s = Settings::default();
+        s.travel = [(0.0, 300.0), (0.0, 200.0), (-50.0, 0.0)];
+        // a half circle of radius 10 above the line from 0 to 20: its chord has no height
+        let r = extents(
+            &lines("G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG2 X20 Y0 I10 J0"),
+            &s,
+            "en",
+        );
+        assert_eq!(r.code, 0, "{}", r.out);
+        assert!(r.out.contains("Y 0.000 to 10.000"), "{}", r.out);
+        assert!(r.out.contains("Size of all moves: 20.000 x 10.000 x 6.000 mm"), "{}", r.out);
+        let wide = extents(&lines("G0 X-200\nG1 X200 F100"), &s, "es");
+        assert_eq!(wide.code, 1);
+        assert!(wide.out.contains("Eje X: el programa abarca 400.000 mm"), "{}", wide.out);
+        let empty = extents(&lines("M3 S100"), &s, "en");
+        assert_eq!((empty.out.as_str(), empty.code), ("The program has no move\n", 0));
+    }
+
+    #[test]
+    fn the_tool_list_says_what_each_tool_cuts_and_which_the_table_lacks() {
+        let mut s = Settings::default();
+        s.tuning.tools = crate::tools::ToolTable::parse("tool = 1 | name=flat | diameter=3\n");
+        let r = tool_list(
+            &lines("T1 M6\nG1 Z-2 F100\nG1 X5 F300\nT7 M6\nG1 Z-1 F200\nT1 M6\nG1 Z-3"),
+            &s,
+            "en",
+        );
+        assert_eq!(r.code, 1);
+        assert!(r.out.contains("Tool 1: first taken at line 1, 3 cutting moves"), "{}", r.out);
+        assert!(r.out.contains("lowest Z -3.000 mm, feed 100 to 300 mm/min"), "{}", r.out);
+        assert!(r.out.contains("flat, diameter 3 mm"), "{}", r.out);
+        assert!(r.out.contains("Tool 7: first taken at line 4"), "{}", r.out);
+        assert_eq!(r.out.matches("not in the table").count(), 1);
+        let none = tool_list(&lines("G1 X5 F100"), &s, "en");
+        assert_eq!(none.code, 0);
+        assert!(none.out.starts_with("The program takes no tool"), "{}", none.out);
+    }
+
+    #[test]
+    fn a_transformation_on_the_command_line_prints_the_changed_program_or_refuses_it() {
+        let file = Temp::new("tf.nc", "G21 G90\nG1 X10 Y0 F100\n");
+        let arg = file.arg();
+        let r = run_in(
+            &options(&["--shift", "5,1,0", "--rotate", "90", &arg]),
+            &Settings::default(),
+        );
+        assert_eq!(r.code, 0, "{}", r.err);
+        assert_eq!(r.out, "G21 G90\nG1 X5 Y11 F100\n");
+        let bad = Temp::new("tf_bad.nc", "G91\nG1 X1\n");
+        let refused = run_in(
+            &options(&["--mirror-x", &bad.arg()]),
+            &Settings::default(),
+        );
+        assert_eq!(refused.code, 1);
+        assert!(refused.out.is_empty() && refused.err.contains("G91"), "{}", refused.err);
+        let one = transform(
+            &lines("G1 X10 F100"),
+            &options(&["--shift", "0,2,0", "a.nc"]).transform().unwrap(),
+            "en",
+        );
+        assert_eq!(one.code, 1);
+        assert!(one.err.contains("--from X,Y"), "{}", one.err);
+        for bad in [
+            &["--shift", "1,2", "a.nc"][..],
+            &["--scale", "big", "a.nc"],
+            &["--centre", "1,1", "a.nc"],
+            &["--rotate", "5"],
+            &["--extents", "--shift", "1,1,1", "a.nc"],
+        ] {
+            assert!(
+                Options::parse(bad.iter().map(|a| a.to_string())).is_err(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_program_from_the_input_is_bounded_and_only_goes_with_a_tool() {
+        assert_eq!(read_input(&b"G1 X1"[..], 5).unwrap(), b"G1 X1");
+        assert!(read_input(&b"G1 X12"[..], 5).is_err());
+        assert!(Options::parse(["--times", "-"].map(String::from)).is_ok());
+        assert!(Options::parse(["--compare", "-", "a.nc"].map(String::from)).is_ok());
+        for bad in [
+            &["-"][..],
+            &["--import", "-"],
+            &["--compare", "-", "-"],
+        ] {
+            assert!(
+                Options::parse(bad.iter().map(|a| a.to_string())).is_err(),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]
