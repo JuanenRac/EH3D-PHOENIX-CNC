@@ -87,15 +87,17 @@ fn rate_of(s: &Segment, r: Rates) -> f64 {
     }
 }
 
-/// The seconds of the dwells of the program: a `G4` with a `P` in seconds, as GRBL and most controllers read it.
+/// The seconds of the dwells of the program: a `G4` with a `P` in seconds, as GRBL and most controllers read it, or with the `S` in seconds of
+/// Marlin when it has no `P`.
 fn dwell_seconds(lines: &[String]) -> f64 {
     lines
         .iter()
         .map(|l| {
             let w = words(l);
             if w.iter().any(|(a, v)| *a == 'G' && *v == 4.0) {
-                w.iter()
-                    .find(|(a, _)| *a == 'P')
+                let value = |letter| w.iter().find(|(a, _)| *a == letter);
+                value('P')
+                    .or_else(|| value('S'))
                     .map_or(0.0, |(_, p)| p.clamp(0.0, 86_400.0))
             } else {
                 0.0
@@ -280,5 +282,10 @@ mod tests {
         assert_eq!(split(&p, RATES, f64::NAN, 0.0).change_s, 0.0);
         assert_eq!(split(&p, RATES, -5.0, 0.0).change_s, 0.0);
         assert_eq!(split(&[], RATES, 5.0, 0.0), Split::default());
+    }
+
+    #[test]
+    fn the_wait_of_marlin_in_s_is_counted_when_there_is_no_p() {
+        assert_eq!(dwell_seconds(&lines("G4 S3\nG4 P1 S9\nM3 S1000")), 4.0);
     }
 }

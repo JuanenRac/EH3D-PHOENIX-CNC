@@ -82,18 +82,40 @@ fn csv_field(s: &str) -> String {
     }
 }
 
+/// How many mm an inch is.
+const MM_PER_INCH: f64 = 25.4;
+
+/// A length of the table (mm) as it is written: in mm, or in inches with the decimals that keep it when it is read back.
+fn length_text(mm: f64, inches: bool) -> String {
+    if !inches {
+        return num(mm);
+    }
+    let s = format!("{:.6}", mm / MM_PER_INCH);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" || s.is_empty() {
+        "0".to_string()
+    } else {
+        s.to_string()
+    }
+}
+
 /// The table as comma-separated values.
 pub fn csv_text(table: &ToolTable) -> String {
+    csv_text_in(table, false)
+}
+
+/// As [`csv_text`], with the lengths in inches when `inches` is set.
+pub fn csv_text_in(table: &ToolTable, inches: bool) -> String {
     let mut out = String::from("tool,name,diameter,length,flutes,reach,life,used\n");
     for t in &table.tools {
         out.push_str(&format!(
             "{},{},{},{},{},{},{},{}\n",
             t.number,
             csv_field(&t.name),
-            num(t.diameter_mm),
-            num(t.length_mm),
+            length_text(t.diameter_mm, inches),
+            length_text(t.length_mm, inches),
             t.flutes,
-            num(t.reach_mm),
+            length_text(t.reach_mm, inches),
             num(t.life_min),
             num(t.used_min)
         ));
@@ -103,14 +125,19 @@ pub fn csv_text(table: &ToolTable) -> String {
 
 /// The table as the lines of the tool table of LinuxCNC (the pocket is the number of the tool, the length is Z and the diameter is D).
 pub fn linuxcnc_text(table: &ToolTable) -> String {
+    linuxcnc_text_in(table, false)
+}
+
+/// As [`linuxcnc_text`], with `Z` and `D` in inches when `inches` is set (for a machine configured in inches).
+pub fn linuxcnc_text_in(table: &ToolTable, inches: bool) -> String {
     let mut out = String::new();
     for t in &table.tools {
         out.push_str(&format!(
             "T{} P{} Z{} D{}",
             t.number,
             t.number,
-            num(t.length_mm),
-            num(t.diameter_mm)
+            length_text(t.length_mm, inches),
+            length_text(t.diameter_mm, inches)
         ));
         if !t.name.is_empty() {
             out.push_str(&format!(" ;{}", t.name));
@@ -167,7 +194,8 @@ fn optional(s: &str, low: f64, high: f64, error: ToolError) -> Result<f64, ToolE
     }
 }
 
-fn make(raw: &Raw) -> Result<Tool, ToolError> {
+/// The tool of these fields; `scale` is the mm one unit of their lengths is (1, or 25.4 for a table in inches).
+fn make(raw: &Raw, scale: f64) -> Result<Tool, ToolError> {
     let number = raw
         .number
         .trim()
@@ -180,9 +208,11 @@ fn make(raw: &Raw) -> Result<Tool, ToolError> {
     } else {
         clean_name(raw.name).ok_or(ToolError::Name)?
     };
-    let diameter_mm =
-        number_in(raw.diameter, f64::MIN_POSITIVE, MAX_DIAMETER_MM).ok_or(ToolError::Diameter)?;
-    let length_mm = optional(raw.length, -MAX_LENGTH_MM, MAX_LENGTH_MM, ToolError::Other)?;
+    let (most_diameter, most_length) = (MAX_DIAMETER_MM / scale, MAX_LENGTH_MM / scale);
+    let diameter_mm = number_in(raw.diameter, f64::MIN_POSITIVE, most_diameter)
+        .ok_or(ToolError::Diameter)?
+        * scale;
+    let length_mm = optional(raw.length, -most_length, most_length, ToolError::Other)? * scale;
     let flutes = optional(raw.flutes, 0.0, f64::from(MAX_FLUTES), ToolError::Other)?;
     if flutes.fract() != 0.0 {
         return Err(ToolError::Other);
@@ -193,7 +223,7 @@ fn make(raw: &Raw) -> Result<Tool, ToolError> {
         diameter_mm,
         length_mm,
         flutes: flutes as u32,
-        reach_mm: optional(raw.reach, 0.0, MAX_LENGTH_MM, ToolError::Other)?,
+        reach_mm: optional(raw.reach, 0.0, most_length, ToolError::Other)? * scale,
         life_min: optional(raw.life, 0.0, MAX_LIFE_MIN, ToolError::Life)?,
         used_min: optional(raw.used, 0.0, MAX_LIFE_MIN, ToolError::Life)?,
     })
@@ -215,8 +245,26 @@ fn add(table: &mut ToolTable, line: usize, found: Result<Tool, ToolError>) {
     }
 }
 
-/// The fields of a line of comma-separated values; a field may be between double quotes (and holds a pair of them as one).
-fn split_csv(line: &str) -> Vec<String> {
+/// What separates the fields of a file of values, told from its first line: a tab, a semicolon (what a spreadsheet writes where the comma is
+/// the decimal mark) or a comma.
+fn separator_of(text: &str) -> char {
+    let first = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with(';'))
+        .unwrap_or("");
+    let count = |c| first.matches(c).count();
+    if count('\t') > 0 {
+        '\t'
+    } else if count(';') > 0 && count(';') >= count(',') {
+        ';'
+    } else {
+        ','
+    }
+}
+
+/// The fields of a line of values; a field may be between double quotes (and holds a pair of them as one).
+fn split_csv(line: &str, separator: char) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -228,7 +276,7 @@ fn split_csv(line: &str) -> Vec<String> {
                 chars.next();
             }
             '"' => quoted = !quoted,
-            ',' if !quoted => out.push(std::mem::take(&mut cur)),
+            c if c == separator && !quoted => out.push(std::mem::take(&mut cur)),
             _ => cur.push(c),
         }
     }
@@ -260,7 +308,8 @@ fn columns(first: &[String]) -> Option<[Option<usize>; 8]> {
     (any && cols[0].is_some()).then_some(cols)
 }
 
-fn import_csv(text: &str, table: &mut ToolTable) {
+fn import_csv(text: &str, table: &mut ToolTable, scale: f64) {
+    let separator = separator_of(text);
     let mut cols = [
         Some(0),
         Some(1),
@@ -277,7 +326,7 @@ fn import_csv(text: &str, table: &mut ToolTable) {
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }
-        let fields = split_csv(line);
+        let fields = split_csv(line, separator);
         if first {
             first = false;
             if fields[0].trim().parse::<u32>().is_err() {
@@ -301,21 +350,30 @@ fn import_csv(text: &str, table: &mut ToolTable) {
                 .and_then(|c| fields.get(c))
                 .map_or("", |s| s.as_str())
         };
+        // where the fields are not separated by commas, a comma in a number is its decimal mark
+        let number = |slot: usize| {
+            if separator == ',' {
+                at(slot).to_string()
+            } else {
+                at(slot).replace(',', ".")
+            }
+        };
+        let [diameter, length, reach, life, used] = [2, 3, 5, 6, 7].map(number);
         let raw = Raw {
             number: at(0),
             name: at(1),
-            diameter: at(2),
-            length: at(3),
+            diameter: &diameter,
+            length: &length,
             flutes: at(4),
-            reach: at(5),
-            life: at(6),
-            used: at(7),
+            reach: &reach,
+            life: &life,
+            used: &used,
         };
-        add(table, i + 1, make(&raw));
+        add(table, i + 1, make(&raw, scale));
     }
 }
 
-fn import_linuxcnc(text: &str, table: &mut ToolTable) {
+fn import_linuxcnc(text: &str, table: &mut ToolTable, scale: f64) {
     for (i, raw) in text.lines().enumerate() {
         let line = raw.trim();
         if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
@@ -354,13 +412,19 @@ fn import_linuxcnc(text: &str, table: &mut ToolTable) {
             length,
             ..Raw::default()
         };
-        add(table, i + 1, make(&raw));
+        add(table, i + 1, make(&raw, scale));
     }
 }
 
 /// The table in a file of any of the three formats: the format is told from the first line that has something (`T` and a number: LinuxCNC;
 /// `tool =`: the own format; anything else: comma-separated values).
 pub fn import(text: &str) -> ToolTable {
+    import_in(text, false)
+}
+
+/// As [`import`], reading the lengths of values and of LinuxCNC lines as inches when `inches` is set (the own format is always in mm).
+pub fn import_in(text: &str, inches: bool) -> ToolTable {
+    let scale = if inches { MM_PER_INCH } else { 1.0 };
     let text = text.trim_start_matches('\u{feff}');
     let first = text
         .lines()
@@ -378,15 +442,20 @@ pub fn import(text: &str) -> ToolTable {
             .next()
             .is_some_and(|c| c.is_ascii_digit());
     if is_t_line {
-        import_linuxcnc(text, &mut table);
+        import_linuxcnc(text, &mut table, scale);
     } else {
-        import_csv(text, &mut table);
+        import_csv(text, &mut table, scale);
     }
     table
 }
 
 /// The table in the file at this path: one issue on line 0 when the file is too big, is in UTF-16 or cannot be read.
 pub fn import_file(path: &std::path::Path) -> ToolTable {
+    import_file_in(path, false)
+}
+
+/// As [`import_file`], with the lengths in inches when `inches` is set (see [`import_in`]).
+pub fn import_file_in(path: &std::path::Path, inches: bool) -> ToolTable {
     let whole = |error| ToolTable {
         tools: Vec::new(),
         issues: vec![Issue { line: 0, error }],
@@ -396,7 +465,7 @@ pub fn import_file(path: &std::path::Path) -> ToolTable {
         Ok(m) if m.len() > MAX_FILE_BYTES => whole(ToolError::TooBig),
         Ok(_) => match std::fs::read(path) {
             Ok(b) => match crate::gcode::config_text(&b) {
-                Ok(text) => import(&text),
+                Ok(text) => import_in(&text, inches),
                 Err(code) if code == crate::gcode::REFUSED_UTF16 => whole(ToolError::Utf16),
                 Err(_) => whole(ToolError::Unreadable),
             },
@@ -568,5 +637,36 @@ mod tests {
         for name in FORMATS {
             assert!(Format::parse(name).is_some());
         }
+    }
+
+    #[test]
+    fn a_file_of_a_spreadsheet_with_semicolons_or_tabs_and_decimal_commas_is_read() {
+        for text in [
+            "tool;name;diameter;length\n1;End mill, short;3,175;-1,5\n",
+            "tool\tname\tdiameter\tlength\n1\tEnd mill, short\t3,175\t-1,5\n",
+            "1;End mill, short;3,175;-1,5\n",
+        ] {
+            let t = import(text);
+            assert!(t.issues.is_empty(), "{text:?}: {:?}", t.issues);
+            let tool = &t.tools[0];
+            assert_eq!(
+                (tool.diameter_mm, tool.length_mm),
+                (3.175, -1.5),
+                "{text:?}"
+            );
+            assert_eq!(tool.name, "End mill, short");
+        }
+    }
+
+    #[test]
+    fn a_table_in_inches_is_read_in_mm_and_written_back_in_inches() {
+        let t = import_in("T1 P1 Z-0.5 D0.125 ;eighth\n", true);
+        assert!(t.issues.is_empty());
+        assert!((t.tools[0].diameter_mm - 3.175).abs() < 1e-9);
+        assert!((t.tools[0].length_mm + 12.7).abs() < 1e-9);
+        assert_eq!(linuxcnc_text_in(&t, true), "T1 P1 Z-0.5 D0.125 ;eighth\n");
+        assert!(csv_text_in(&t, true).contains("1,eighth,0.125,-0.5,"));
+        // the limits are those of the table, in mm
+        assert!(import_in("T1 D40\n", true).tools.is_empty());
     }
 }

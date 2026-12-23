@@ -480,21 +480,30 @@ fn post_of(
     }
 }
 
-/// What the post-processor does to a program: the lines it gives and what is to be said (its problems and a script that is not run).
+/// What the post-processor does to a program: the lines it gives and what is to be said (its problems and a script that is not run). A
+/// script that failed is an error: no program comes out, what is said is the reason.
 fn post_apply(
     post: &(crate::post::Post, String),
     cfg: &crate::motioncfg::MotionCfg,
     lines: &[String],
     lang: &str,
-) -> (Vec<String>, String) {
+) -> Result<(Vec<String>, String), Outcome> {
     let mut said = post.1.clone();
-    let (out, notes) = post
-        .0
-        .apply_scripted(lines, &crate::workflow::script_env(cfg, lang));
-    for note in notes {
-        said.push_str(&format!("{note}\n"));
+    let engine = crate::postscript::engine();
+    let env = crate::workflow::script_env(cfg, lang);
+    match post.0.apply_checked(engine.as_deref(), lines, &env) {
+        Ok((out, notes)) => {
+            for note in notes {
+                said.push_str(&format!("{note}\n"));
+            }
+            Ok((out, said))
+        }
+        Err(why) => Err(Outcome {
+            out: String::new(),
+            err: format!("{said}phoenix-cnc: {why}\n"),
+            code: 1,
+        }),
     }
-    (out, said)
 }
 
 fn joined(lines: &[String]) -> String {
@@ -606,9 +615,14 @@ fn board(
     for n in &job.notes {
         err.push_str(&format!("{}\n", n.text(lang)));
     }
+    let mut post_said = false;
     if let Some(p) = post {
-        let (l, said) = post_apply(p, cfg, &lines, lang);
+        let (l, said) = match post_apply(p, cfg, &lines, lang) {
+            Ok(done) => done,
+            Err(failed) => return failed,
+        };
         lines = l;
+        post_said = !said.is_empty();
         err.push_str(&said);
     }
     err.push_str(&format!(
@@ -631,7 +645,7 @@ fn board(
     Outcome {
         out: joined(&lines),
         err,
-        code: i32::from(!job.notes.is_empty()),
+        code: i32::from(!job.notes.is_empty() || post_said),
     }
 }
 
@@ -660,9 +674,14 @@ pub fn import_with(
     for n in &drawing.notes {
         err.push_str(&format!("{}\n", n.text(lang)));
     }
+    let mut post_said = false;
     if let Some(p) = post {
-        let (l, said) = post_apply(p, cfg, &lines, lang);
+        let (l, said) = match post_apply(p, cfg, &lines, lang) {
+            Ok(done) => done,
+            Err(failed) => return failed,
+        };
         lines = l;
+        post_said = !said.is_empty();
         err.push_str(&said);
     }
     err.push_str(&format!(
@@ -675,7 +694,7 @@ pub fn import_with(
     Outcome {
         out: joined(&lines),
         err,
-        code: i32::from(!drawing.notes.is_empty()),
+        code: i32::from(!drawing.notes.is_empty() || post_said),
     }
 }
 
@@ -686,11 +705,14 @@ pub fn post_program(
     lines: &[String],
     lang: &str,
 ) -> Outcome {
-    let (out, said) = post_apply(post, cfg, lines, lang);
-    Outcome {
-        out: joined(&out),
-        err: said,
-        code: 0,
+    match post_apply(post, cfg, lines, lang) {
+        // something said about the post-processor (a rule it does not have, a script that is not run) is something to read
+        Ok((out, said)) => Outcome {
+            out: joined(&out),
+            code: i32::from(!said.is_empty()),
+            err: said,
+        },
+        Err(failed) => failed,
     }
 }
 
@@ -996,6 +1018,7 @@ pub fn run_with(o: &Options, s: &Settings, settings_file: Option<&Path>) -> Outc
 /// tool ends with 1.
 pub fn tools_export(
     format: crate::toolio::Format,
+    inches: bool,
     settings_file: Option<&Path>,
     lang: &str,
 ) -> Outcome {
@@ -1016,7 +1039,11 @@ pub fn tools_export(
         String::new()
     };
     Outcome {
-        out: crate::toolio::export(&table, format),
+        out: match format {
+            crate::toolio::Format::Csv => crate::toolio::csv_text_in(&table, inches),
+            crate::toolio::Format::LinuxCnc => crate::toolio::linuxcnc_text_in(&table, inches),
+            crate::toolio::Format::Phoenix => crate::toolio::phoenix_text(&table),
+        },
         err,
         code: 0,
     }
@@ -1024,8 +1051,8 @@ pub fn tools_export(
 
 /// `--tools-import`: a table of tools read from a file of any of the formats and printed in the own format. The lines left out are named on the
 /// error output with their numbers; with some of them left out it ends with 3, with no tool read at all with 1.
-pub fn tools_import(path: &Path, lang: &str) -> Outcome {
-    let table = crate::toolio::import_file(path);
+pub fn tools_import(path: &Path, inches: bool, lang: &str) -> Outcome {
+    let table = crate::toolio::import_file_in(path, inches);
     let mut err = String::new();
     for i in &table.issues {
         let why = say(lang, i.error.msg(), &[] as &[&str]);
@@ -1064,10 +1091,10 @@ pub fn tools_import(path: &Path, lang: &str) -> Outcome {
 
 fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str) -> Outcome {
     if let Some(format) = o.tools_export {
-        return tools_export(format, settings_file, lang);
+        return tools_export(format, o.tools_inches, settings_file, lang);
     }
     if let Some(path) = o.tools_import.as_deref() {
-        return tools_import(path, lang);
+        return tools_import(path, o.tools_inches, lang);
     }
     if let Some(name) = o.dialect_check.as_deref() {
         return dialect_check(name, settings_file, lang);
@@ -1990,6 +2017,32 @@ mod tests {
     }
 
     #[test]
+    fn tools_units_goes_with_a_table_and_not_with_the_own_format() {
+        for bad in [
+            &["--tools-units", "in", "a.nc"][..],
+            &["--tools-units", "cm", "--tools-import", "t.csv"][..],
+            &["--tools-units", "in", "--tools-export", "phoenix"][..],
+        ] {
+            assert!(
+                Options::parse(bad.iter().map(|a| a.to_string())).is_err(),
+                "{bad:?}"
+            );
+        }
+        assert!(options(&["--tools-units", "IN", "--tools-import", "t.csv"]).tools_inches);
+        let table = Temp::new("inch.tbl", "T1 Z0 D0.25\n");
+        let r = run_in(
+            &options(&["--tools-import", &table.arg(), "--tools-units", "in"]),
+            &Settings::default(),
+        );
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, "tool = 1 | diameter=6.35\n"),
+            "{}",
+            r.err
+        );
+    }
+
+    #[test]
     fn post_runs_a_post_processor_on_a_program_or_on_an_import() {
         let program = Temp::new("post.nc", "G0 X1\nT1 M6\nG1 X2 F100 (cut)\n");
         let post = Temp::new(
@@ -1998,7 +2051,8 @@ mod tests {
         );
         let s = Settings::default();
         let r = run_in(&options(&["--post", &post.arg(), &program.arg()]), &s);
-        assert_eq!(r.code, 0, "{}", r.err);
+        // a script that is not run is something to read
+        assert_eq!(r.code, 1, "{}", r.err);
         assert_eq!(r.out, "G21\nG00 X1\nT1\nG1 X2 F100 (cut)\n");
         // the script is not run and the program says so (the switch is off)
         assert!(r.err.contains("Scripts are switched off"), "{}", r.err);
@@ -2028,6 +2082,25 @@ mod tests {
             Some(&dir.join("phoenix-cnc.txt")),
         );
         assert!(byname.out.ends_with("M30\n"), "{}", byname.out);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "scripts")]
+    #[test]
+    fn a_script_that_fails_prints_no_program_and_ends_with_1() {
+        let dir = std::env::temp_dir().join(format!("cnc_clifail_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("phoenix-cnc-motion.txt"), "post_scripts = on\n").unwrap();
+        std::fs::write(dir.join("phoenix-cnc-post-bad.txt"), "script = bad.lua\n").unwrap();
+        std::fs::write(dir.join("bad.lua"), "error('no')\n").unwrap();
+        let program = Temp::new("postfail.nc", "G0 X1\n");
+        let r = run_with(
+            &options(&["--post", "bad", &program.arg()]),
+            &Settings::default(),
+            Some(&dir.join("phoenix-cnc.txt")),
+        );
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+        assert!(r.err.contains("stopped with an error"), "{}", r.err);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

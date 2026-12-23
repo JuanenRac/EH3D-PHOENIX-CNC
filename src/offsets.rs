@@ -46,14 +46,15 @@ pub fn check(lines: &[String], table: &ToolTable) -> Vec<Finding> {
                     push(n, Level::Info, Msg::OffNoH, vec!["G43".to_string()]);
                 }
                 Some(h) => {
-                    if table.find(h).is_none() {
+                    // `H0` is no offset, not a tool of the table
+                    if h != 0 && table.find(h).is_none() {
                         push(
                             n,
                             Level::Warning,
                             Msg::OffNoEntry,
                             vec!["G43".to_string(), "H".to_string(), h.to_string()],
                         );
-                    } else if tool.is_some_and(|t| t != h) {
+                    } else if h != 0 && tool.is_some_and(|t| t != h) {
                         push(
                             n,
                             Level::Warning,
@@ -116,14 +117,24 @@ pub fn check(lines: &[String], table: &ToolTable) -> Vec<Finding> {
         else {
             continue;
         };
-        let asked = lines[c..=cut.line.min(lines.len() - 1)].iter().any(|l| {
-            let w = words(l);
-            w.iter()
-                .any(|(a, v)| *a == 'G' && (*v == 43.0 || *v == 43.1))
-                && w.iter()
-                    .filter(|(a, _)| *a == 'H')
-                    .all(|(_, v)| tool_of(*v) == Some(t))
-        });
+        // the last word on the length before the first cut counts: a `G49` after the `G43` takes it away again
+        let asked = lines[c..=cut.line.min(lines.len() - 1)]
+            .iter()
+            .fold(false, |asked, l| {
+                let w = words(l);
+                let has = |code: f64| w.iter().any(|(a, v)| *a == 'G' && *v == code);
+                if has(49.0) {
+                    false
+                } else if (has(43.0) || has(43.1))
+                    && w.iter()
+                        .filter(|(a, _)| *a == 'H')
+                        .all(|(_, v)| tool_of(*v) == Some(t))
+                {
+                    true
+                } else {
+                    asked
+                }
+            });
         if !asked {
             push(
                 cut.line,
@@ -256,5 +267,17 @@ mod tests {
         assert!(check(&lines("G1 X5 F100"), &ToolTable::default()).is_empty());
         let f = check(&lines("T1 M6\nG43 H1\nG1 Z-1 F100"), &ToolTable::default());
         assert_eq!(msgs(&f), [(Some(1), Msg::OffNoEntry)]);
+    }
+
+    #[test]
+    fn h_zero_is_no_offset_and_not_a_missing_tool() {
+        assert!(check(&lines("T2 M6\nG43 H0\nG1 Z-1 F100"), &table()).is_empty());
+    }
+
+    #[test]
+    fn a_length_cancelled_before_the_first_cut_is_said_not_applied() {
+        let f = check(&lines("T1 M6\nG43 H1\nG49\nG1 Z-1 F100"), &table());
+        assert_eq!(msgs(&f), [(Some(3), Msg::OffNotApplied)]);
+        assert!(check(&lines("T1 M6\nG49\nG43 H1\nG1 Z-1 F100"), &table()).is_empty());
     }
 }

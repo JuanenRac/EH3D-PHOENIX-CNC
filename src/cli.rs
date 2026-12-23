@@ -73,6 +73,8 @@ pub struct Options {
     pub tools_export: Option<crate::toolio::Format>,
     /// Reads a table of tools in any of those formats and prints it in the own format and leaves (`--tools-import FILE`); no program.
     pub tools_import: Option<PathBuf>,
+    /// The table that `--tools-import` reads or `--tools-export` writes is in inches (`--tools-units in`).
+    pub tools_inches: bool,
     /// With `--import` of a board file: what the layer is cut as (`--layer isolation|profile|drill`; `auto` is what the file says) and
     /// whether it is mirrored about the Y axis (`--mirror`).
     pub layer: Option<String>,
@@ -232,7 +234,7 @@ pub const WINDOWS: [&str; 22] = [
 
 /// The views of the ribbon, as `--ribbon` names them.
 /// Every option, to suggest the one meant by a mistyped word.
-const OPTION_NAMES: [&str; 63] = [
+const OPTION_NAMES: [&str; 64] = [
     "--autolevel",
     "--centre",
     "--extents",
@@ -292,6 +294,7 @@ const OPTION_NAMES: [&str; 63] = [
     "--times",
     "--tools-export",
     "--tools-import",
+    "--tools-units",
     "--version",
     "--view",
     "--wait",
@@ -380,23 +383,24 @@ pub fn help_text() -> String {
          Options:\n\
          \x20 --report FILE      print the statistics, the time and what looks wrong in a program, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --html FILE        with --report, also write the work report as one page of HTML (a file that is there is not written over)\n\
-         \x20 --gcode WORD       print the help of a G-code word (G83, M6, F) or of the words of a line, in the language of --lang, and leave\n\
+         \x20 --gcode WORD       print the help of a G-code word (G83, M6, F) or of the words of a line, in the language of --lang, and leave (exit code 0 done, 2 wrong use: a word with no help)\n\
          \x20 --macros FILE      check a file of macros (what a macro leaves on, an empty one, one that ends the program), and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --convert UNIT     print the program in the other unit (in or mm) and say what was converted, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --compare FILE2    compare the program with another one (lengths, time, tools, reach, depth, findings), and leave (exit code 0 equal, 1 different or not done, 2 wrong use)\n\
-         \x20 --times            print the time of the program by kind of move (rapid, cutting, plunges, arcs, dwells, tool changes), and leave\n\
+         \x20 --times            print the time of the program by kind of move (rapid, cutting, plunges, arcs, dwells, tool changes), and leave (exit code 0 done, 1 not done, 2 wrong use)\n\
          \x20 --offsets          check the H and D words and the length offsets against the table of tools, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --format PROFILE   check the format of the program for a kind of controller (grbl, full, generic, or the name or the path of a profile file of your own), and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --holder           check the tool holder against the material with the reach of each tool in the table of tools, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --life             print the wear of the tools pass by pass against the life in the table of tools, and leave (exit code 0 none worn out, 1 one is or not done, 2 wrong use)\n\
-         \x20 --restart LINE     print the program as it restarts from that line (from 1), with the state before it rebuilt and a pause before the first move, and leave\n\
-         \x20 --template NAME    print the settings of a kind of machine (small-mill, router, engraver, pcb-mill) to start from, and leave\n\
-         \x20 --templates        list the machine templates, and leave\n\
+         \x20 --restart LINE     print the program as it restarts from that line (from 1), with the state before it rebuilt and a pause before the first move, and leave (exit code 0 done, 1 refused or not done, 2 wrong use)\n\
+         \x20 --template NAME    print the settings of a kind of machine (small-mill, router, engraver, pcb-mill) to start from, and leave (exit code 0 done, 2 wrong use)\n\
+         \x20 --templates        list the machine templates, and leave (exit code 0 done, 2 wrong use)\n\
          \x20 --tools-export FMT print the table of tools as csv, linuxcnc or phoenix, and leave (exit code 0 done, 1 no table, 2 wrong use)\n\
-         \x20 --tools-import FILE read a table of tools (csv, linuxcnc or the own format) and print it in the own format, and leave (exit code 0 clean, 3 some lines left out, 1 none read, 2 wrong use)\n\
-         \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave\n\
-         \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave\n\
-         \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave\n\
+         \x20 --tools-import FILE read a table of tools (csv with commas, semicolons or tabs, linuxcnc or the own format) and print it in the own format, and leave (exit code 0 clean, 3 some lines left out, 1 none read, 2 wrong use)\n\
+         \x20 --tools-units UNIT the unit of the table of --tools-import or of a csv or linuxcnc --tools-export (mm, the default, or in)\n\
+         \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave (exit code 0 done, 1 nothing made, 2 wrong use)\n\
+         \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave (exit code 0 done, 1 nothing made, 2 wrong use)\n\
+         \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave (exit code 0 done, 1 nothing made, 2 wrong use)\n\
          \x20 --extents          print the box the moves of the program fill, all of them and the cutting ones (arcs along their curve), and leave (exit code 0 it fits the travel, 1 an axis is wider than the travel or not done, 2 wrong use)\n\
          \x20 --tool-list        print the tools the program takes (T then M6), with the line, the cuts, the lowest Z, the feeds and what the table of tools says, and leave (exit code 0 clean, 1 a tool is not in the table or not done, 2 wrong use)\n\
          \x20 --shift X,Y,Z      print the program moved by these distances (in its own units), and leave (the next five options go with it or alone; exit code 0 done, 1 refused or something to read, 2 wrong use)\n\
@@ -406,17 +410,17 @@ pub fn help_text() -> String {
          \x20 --mirror-y         print the program with Y mirrored about --centre\n\
          \x20 --centre X,Y       the point the turn, the scale and the mirrors are about (0,0 when not given)\n\
          \x20 --from X,Y         where the tool stands before the program, for one whose first move does not say both X and Y (0,0 when not given)\n\
-         \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
-         \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 1 refused with the line and the reason)\n\
-         \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous or not simulated)\n\
-         \x20 --autolevel MAP    print the program corrected to follow a map of the height of the stock (a file that starts with a line heightmap X0 Y0 X1 Y1 NX NY and has a row of heights per line; nothing is made unless the motion file says autolevel = on) and the report of how much each move changes on the error output, and leave (exit code 0 done, 1 refused with the reason)\n\
+         \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave (exit code 0 done, 1 not done, 2 wrong use)\n\
+         \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 1 refused with the line and the reason, 2 wrong use)\n\
+         \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous or not simulated, 2 wrong use)\n\
+         \x20 --autolevel MAP    print the program corrected to follow a map of the height of the stock (a file that starts with a line heightmap X0 Y0 X1 Y1 NX NY and has a row of heights per line; nothing is made unless the motion file says autolevel = on) and the report of how much each move changes on the error output, and leave (exit code 0 done, 1 refused with the reason, 2 wrong use)\n\
          \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --layer KIND       with --import of a board file: cut it as isolation, profile or drill (auto: what the file says)\n\
          \x20 --mirror           with --import of a board file: mirror the layer about the Y axis\n\
-         \x20 --dialect-check D  try the dialect D (grbl, grblhal, marlin or klipper) against its simulator with a battery of steps, and leave (exit code 0 every step passed, 1 one did not)\n\
-         \x20 --feeds SPEC       print the starting point of a material of the shared database (SPEC is MATERIAL[,OPERATION[,DIAMETER[,CUTTER]]]) with its chip load and cutting speed, or the points of the material, and leave\n\
-         \x20 --materials FAMILY list the materials of the shared database that have starting points for a router (a family or all) and leave\n\
-         \x20 --post NAME        pass the program (or the one --import makes) through the post-processor NAME (a file beside the settings, or its path), and leave\n\
+         \x20 --dialect-check D  try the dialect D (grbl, grblhal, marlin or klipper) against its simulator with a battery of steps, and leave (exit code 0 every step passed, 1 one did not, 2 wrong use)\n\
+         \x20 --feeds SPEC       print the starting point of a material of the shared database (SPEC is MATERIAL[,OPERATION[,DIAMETER[,CUTTER]]]) with its chip load and cutting speed, or the points of the material, and leave (exit code 0 done, 1 not done, 2 wrong use)\n\
+         \x20 --materials FAMILY list the materials of the shared database that have starting points for a router (a family or all) and leave (exit code 0 done, 1 not done, 2 wrong use)\n\
+         \x20 --post NAME        pass the program (or the one --import makes) through the post-processor NAME (a file beside the settings, or its path), and leave (exit code 0 clean, 1 something to read about the post-processor, its script failed or not done, 2 wrong use)\n\
          \x20 --out FILE         write what the tool prints to FILE and never over a file that is there (exit code 1 if it is)\n\
          \x20 --lang CODE        the language (en, es, de, fr, it, ja, zh, pt and the others of the window)\n\
          \x20 --theme NAME       the colours (phoenix, the ones of the program, or a theme of the suite)\n\
@@ -494,6 +498,7 @@ impl Options {
             ..Default::default()
         };
         let mut it = args.into_iter();
+        let mut units_given = false;
         while let Some(a) = it.next() {
             let mut value = |name: &str| it.next().ok_or(format!("{name} needs a value"));
             match a.as_str() {
@@ -726,6 +731,15 @@ impl Options {
                     })?);
                 }
                 "--tools-import" => o.tools_import = Some(PathBuf::from(value("--tools-import")?)),
+                "--tools-units" => {
+                    let v = value("--tools-units")?;
+                    o.tools_inches = match v.trim().to_ascii_lowercase().as_str() {
+                        "mm" => false,
+                        "in" => true,
+                        _ => return Err(format!("--tools-units needs mm or in, not '{v}'")),
+                    };
+                    units_given = true;
+                }
                 "--templates" => o.templates = true,
                 "--extents" => o.extents = true,
                 "--tool-list" => o.tool_list = true,
@@ -823,6 +837,16 @@ impl Options {
             return Err(
                 "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials, --tools-export, --tools-import, --extents, --tool-list, --shift, --rotate, --scale, --mirror-x, --mirror-y)"
                     .to_string(),
+            );
+        }
+        if units_given && o.tools_export.is_none() && o.tools_import.is_none() {
+            return Err(
+                "--tools-units only goes with --tools-export or --tools-import".to_string(),
+            );
+        }
+        if o.tools_inches && o.tools_export == Some(crate::toolio::Format::Phoenix) {
+            return Err(
+                "--tools-units in does not go with the phoenix format, which is in mm".to_string(),
             );
         }
         if (o.centre.is_some() || o.from.is_some()) && o.transform().is_none() {
@@ -935,6 +959,47 @@ mod tests {
             );
         }
         assert!(help.contains("1 refused with the reason"));
+        // every tool says how it ends
+        let o = Options::default();
+        assert!(o.tools_asked().is_empty());
+        for tool in [
+            "--report",
+            "--gcode",
+            "--macros",
+            "--convert",
+            "--compare",
+            "--times",
+            "--offsets",
+            "--format",
+            "--holder",
+            "--life",
+            "--restart",
+            "--lookahead",
+            "--flatten",
+            "--stock-sim",
+            "--autolevel",
+            "--import",
+            "--post",
+            "--template",
+            "--templates",
+            "--drill-array",
+            "--pocket-rect",
+            "--pocket-round",
+            "--dialect-check",
+            "--feeds",
+            "--materials",
+            "--tools-export",
+            "--tools-import",
+            "--extents",
+            "--tool-list",
+            "--shift",
+        ] {
+            let line = help
+                .lines()
+                .find(|l| l.trim_start().split(' ').next() == Some(tool))
+                .unwrap_or_else(|| panic!("{tool} is not in the help"));
+            assert!(line.contains("exit code"), "{line}");
+        }
     }
 
     #[test]

@@ -534,16 +534,19 @@ pub fn changes_of(lines: &[String]) -> Vec<(usize, Option<u32>, u32)> {
     let (mut current, mut pending): (Option<u32>, Option<u32>) = (None, None);
     let mut out = Vec::new();
     for (n, raw) in lines.iter().enumerate() {
-        for (l, v) in words(raw) {
+        // the order of the words of a line does not matter: `M6 T2` takes tool 2, as `T2 M6` does
+        let ws = words(raw);
+        for &(l, v) in &ws {
             if l == 'T' && (0.0..1e6).contains(&v) && v.fract() == 0.0 {
                 pending = Some(v as u32);
-            } else if l == 'M' && v == 6.0 {
-                if let Some(p) = pending {
-                    if current != Some(p) {
-                        out.push((n, current, p));
-                    }
-                    current = Some(p);
+            }
+        }
+        if ws.iter().any(|&(l, v)| l == 'M' && v == 6.0) {
+            if let Some(p) = pending {
+                if current != Some(p) {
+                    out.push((n, current, p));
                 }
+                current = Some(p);
             }
         }
     }
