@@ -192,6 +192,11 @@ pub fn convert(lines: &[String], to_inches: bool) -> Converted {
     let mut inverse = false;
     let (mut numbers, mut changed_lines) = (0usize, 0usize);
     for (n, raw) in lines.iter().enumerate() {
+        // a line that is not G-code says nothing about the unit either: a `G21` in a message or a jog does not change it
+        if is_not_words(raw) {
+            out.push(raw.clone());
+            continue;
+        }
         let mut line_inches = inches;
         let mut line_inverse = inverse;
         for (l, v) in words(raw) {
@@ -362,6 +367,14 @@ mod tests {
                 "G1 X1"
             ]
         );
+    }
+
+    #[test]
+    fn a_unit_word_in_a_line_that_is_not_g_code_changes_nothing() {
+        let c = convert(&lines("G21\nM117 G20 next\n%G20\nG1 X25.4"), true);
+        assert_eq!(c.lines, ["G20", "M117 G20 next", "%G20", "G1 X1"]);
+        assert!(c.findings.is_empty());
+        assert_eq!(convert(&c.lines, true).lines, c.lines);
     }
 
     #[test]

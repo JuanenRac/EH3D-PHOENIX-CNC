@@ -6435,7 +6435,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 515);
+        assert_eq!(seen.len(), 529);
     }
 
     #[test]
