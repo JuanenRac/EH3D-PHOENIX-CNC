@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **`--help` gives the exit codes the tools return:** it said 2 for refusals of `--flatten`, `--autolevel`, `--stock-sim`, `--dialect-check` and `--out` and for an "error" of several tools, while they end with 1; 2 is a wrong use of the command line, and the help now says the rule at its top. Host test.
+
 - **A file that is too big, a folder or a device is refused before it is read:** the command-line tools, `--report` and `--macros` read the whole file into memory and only then looked at its size. Host test.
 
 - **`--layer` and `--mirror` on a drawing are refused:** with `--import` of a DXF, SVG or plotter file they were ignored, so a drawing asked to be mirrored came out as it was with exit code 0. It is now a wrong use (exit code 2) with the reason in the eight languages. Host test.
@@ -35,6 +37,8 @@ All notable changes to this project are documented here.
 - **Portuguese of Portugal in the notes:** the time with a stop at each move reads "Tempo parado em cada movimento" instead of a Brazilian gerund.
 
 ### Added
+
+- **A mistyped option is answered with the nearest one:** `phoenix-cnc --reprot` says `did you mean --report?` (at most two letters away; a word that is near nothing gets no guess). Host tests.
 
 - **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages): what the program protects, what it does not trust, the entry points (the programs and their checks, the link to the controller and its guard, the scripts of the post-processors, the server and the recovery files), the controls that stand and what stays open, among it that the code of the program has had no independent safety review and that nothing was tried on a real machine.
 

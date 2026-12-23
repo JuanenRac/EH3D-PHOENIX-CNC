@@ -181,6 +181,93 @@ pub const WINDOWS: [&str; 22] = [
 ];
 
 /// The views of the ribbon, as `--ribbon` names them.
+/// Every option, to suggest the one meant by a mistyped word.
+const OPTION_NAMES: [&str; 54] = [
+    "--autolevel",
+    "--color",
+    "--compare",
+    "--convert",
+    "--dialect-check",
+    "--drill-array",
+    "--feeds",
+    "--flatten",
+    "--format",
+    "--gcode",
+    "--grbl",
+    "--grblhal",
+    "--help",
+    "--holder",
+    "--html",
+    "--import",
+    "--klipper",
+    "--lang",
+    "--layer",
+    "--life",
+    "--lookahead",
+    "--macros",
+    "--marlin",
+    "--materials",
+    "--mirror",
+    "--offsets",
+    "--out",
+    "--panel",
+    "--pocket-rect",
+    "--pocket-round",
+    "--ports",
+    "--post",
+    "--profile",
+    "--report",
+    "--restart",
+    "--ribbon",
+    "--select",
+    "--shot",
+    "--show",
+    "--sim",
+    "--size",
+    "--start",
+    "--start-real",
+    "--stock-sim",
+    "--template",
+    "--templates",
+    "--theme",
+    "--times",
+    "--tools-export",
+    "--tools-import",
+    "--version",
+    "--view",
+    "--wait",
+    "--window",
+];
+
+/// The option nearest to what was typed, when it is near enough to be a slip of the keyboard (one or two letters, two swapped).
+fn nearest_option(typed: &str) -> Option<&'static str> {
+    let distance = |a: &[u8], b: &[u8]| {
+        let mut row: Vec<usize> = (0..=b.len()).collect();
+        for (i, &x) in a.iter().enumerate() {
+            let mut diagonal = row[0];
+            row[0] = i + 1;
+            for (j, &y) in b.iter().enumerate() {
+                let next = (diagonal + usize::from(x != y))
+                    .min(row[j] + 1)
+                    .min(row[j + 1] + 1);
+                diagonal = row[j + 1];
+                row[j + 1] = next;
+            }
+        }
+        row[b.len()]
+    };
+    // a word far longer than any option is not a slip, and is not measured
+    if typed.len() > 40 {
+        return None;
+    }
+    OPTION_NAMES
+        .iter()
+        .map(|n| (distance(typed.as_bytes(), n.as_bytes()), *n))
+        .min()
+        .filter(|&(d, _)| d <= 2)
+        .map(|(_, n)| n)
+}
+
 /// The tools that read no program: a file given with one of them would be ignored.
 const TOOLS_WITHOUT_FILE: [&str; 11] = [
     "--gcode",
@@ -229,38 +316,40 @@ pub fn help_text() -> String {
          A G-code file is opened as the program; more files make a queue that runs one after the other.\n\
          `phoenix-cnc project --help` lists the commands of a project of the suite (.eh3d), of which this program writes the branch cnc only.\n\
          \n\
+         Exit codes of the tools: 0 done, 1 a check was not passed or the work could not be done, 2 wrong use of the command line.\n\
+         \n\
          Options:\n\
-         \x20 --report FILE      print the statistics, the time and what looks wrong in a program, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
+         \x20 --report FILE      print the statistics, the time and what looks wrong in a program, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --html FILE        with --report, also write the work report as one page of HTML (a file that is there is not written over)\n\
          \x20 --gcode WORD       print the help of a G-code word (G83, M6, F) or of the words of a line, in the language of --lang, and leave\n\
-         \x20 --macros FILE      check a file of macros (what a macro leaves on, an empty one, one that ends the program), and leave (exit code 0 clean, 1 something to read, 2 error)\n\
-         \x20 --convert UNIT     print the program in the other unit (in or mm) and say what was converted, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
-         \x20 --compare FILE2    compare the program with another one (lengths, time, tools, reach, depth, findings), and leave (exit code 0 equal, 1 different, 2 error)\n\
+         \x20 --macros FILE      check a file of macros (what a macro leaves on, an empty one, one that ends the program), and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
+         \x20 --convert UNIT     print the program in the other unit (in or mm) and say what was converted, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
+         \x20 --compare FILE2    compare the program with another one (lengths, time, tools, reach, depth, findings), and leave (exit code 0 equal, 1 different or not done, 2 wrong use)\n\
          \x20 --times            print the time of the program by kind of move (rapid, cutting, plunges, arcs, dwells, tool changes), and leave\n\
-         \x20 --offsets          check the H and D words and the length offsets against the table of tools, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
-         \x20 --format PROFILE   check the format of the program for a kind of controller (grbl, full, generic, or the name or the path of a profile file of your own), and leave (exit code 0 clean, 1 something to read, 2 error)\n\
-         \x20 --holder           check the tool holder against the material with the reach of each tool in the table of tools, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
-         \x20 --life             print the wear of the tools pass by pass against the life in the table of tools, and leave (exit code 0 none worn out, 1 one is, 2 error)\n\
+         \x20 --offsets          check the H and D words and the length offsets against the table of tools, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
+         \x20 --format PROFILE   check the format of the program for a kind of controller (grbl, full, generic, or the name or the path of a profile file of your own), and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
+         \x20 --holder           check the tool holder against the material with the reach of each tool in the table of tools, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
+         \x20 --life             print the wear of the tools pass by pass against the life in the table of tools, and leave (exit code 0 none worn out, 1 one is or not done, 2 wrong use)\n\
          \x20 --restart LINE     print the program as it restarts from that line (from 1), with the state before it rebuilt and a pause before the first move, and leave\n\
          \x20 --template NAME    print the settings of a kind of machine (small-mill, router, engraver, pcb-mill) to start from, and leave\n\
          \x20 --templates        list the machine templates, and leave\n\
-         \x20 --tools-export FMT print the table of tools as csv, linuxcnc or phoenix, and leave (exit code 0 done, 1 no table, 2 error)\n\
-         \x20 --tools-import FILE read a table of tools (csv, linuxcnc or the own format) and print it in the own format, and leave (exit code 0 clean, 3 some lines left out, 1 none read, 2 error)\n\
+         \x20 --tools-export FMT print the table of tools as csv, linuxcnc or phoenix, and leave (exit code 0 done, 1 no table, 2 wrong use)\n\
+         \x20 --tools-import FILE read a table of tools (csv, linuxcnc or the own format) and print it in the own format, and leave (exit code 0 clean, 3 some lines left out, 1 none read, 2 wrong use)\n\
          \x20 --drill-array      print the program of a grid of holes from the array_* keys of the motion file (it makes nothing unless the file says drill_array = on), and leave\n\
          \x20 --pocket-rect      print the program of a rectangular pocket from the rect_* keys of the motion file (it makes nothing unless the file says pocket_rect = on), and leave\n\
          \x20 --pocket-round     print the program of a round pocket from the round_* keys of the motion file (it makes nothing unless the file says pocket_round = on), and leave\n\
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave\n\
-         \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 2 refused with the line and the reason)\n\
-         \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous, 2 not simulated)\n\
-         \x20 --autolevel MAP    print the program corrected to follow a map of the height of the stock (a file that starts with a line heightmap X0 Y0 X1 Y1 NX NY and has a row of heights per line; nothing is made unless the motion file says autolevel = on) and the report of how much each move changes on the error output, and leave (exit code 0 done, 2 refused with the reason)\n\
-         \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read, 2 error)\n\
+         \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 1 refused with the line and the reason)\n\
+         \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous or not simulated)\n\
+         \x20 --autolevel MAP    print the program corrected to follow a map of the height of the stock (a file that starts with a line heightmap X0 Y0 X1 Y1 NX NY and has a row of heights per line; nothing is made unless the motion file says autolevel = on) and the report of how much each move changes on the error output, and leave (exit code 0 done, 1 refused with the reason)\n\
+         \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --layer KIND       with --import of a board file: cut it as isolation, profile or drill (auto: what the file says)\n\
          \x20 --mirror           with --import of a board file: mirror the layer about the Y axis\n\
-         \x20 --dialect-check D  try the dialect D (grbl, grblhal, marlin or klipper) against its simulator with a battery of steps, and leave (exit code 0 every step passed, 2 one did not)\n\
+         \x20 --dialect-check D  try the dialect D (grbl, grblhal, marlin or klipper) against its simulator with a battery of steps, and leave (exit code 0 every step passed, 1 one did not)\n\
          \x20 --feeds SPEC       print the starting point of a material of the shared database (SPEC is MATERIAL[,OPERATION[,DIAMETER[,CUTTER]]]) with its chip load and cutting speed, or the points of the material, and leave\n\
          \x20 --materials FAMILY list the materials of the shared database that have starting points for a router (a family or all) and leave\n\
          \x20 --post NAME        pass the program (or the one --import makes) through the post-processor NAME (a file beside the settings, or its path), and leave\n\
-         \x20 --out FILE         write what the tool prints to FILE and never over a file that is there (exit code 2 if it is)\n\
+         \x20 --out FILE         write what the tool prints to FILE and never over a file that is there (exit code 1 if it is)\n\
          \x20 --lang CODE        the language (en, es, de, fr, it, ja, zh, pt and the others of the window)\n\
          \x20 --theme NAME       the colours (phoenix, the ones of the program, or a theme of the suite)\n\
          \x20 --ribbon VIEW      the view of the ribbon at the start (prepare, review, run or machine)\n\
@@ -580,7 +669,12 @@ impl Options {
                         o.more.push(PathBuf::from(other));
                     }
                 }
-                other => return Err(format!("unknown option '{other}'")),
+                other => {
+                    return Err(match nearest_option(other) {
+                        Some(n) => format!("unknown option '{other}', did you mean {n}?"),
+                        None => format!("unknown option '{other}'"),
+                    })
+                }
             }
         }
         // the version and the help are answered whatever else was given
@@ -711,6 +805,42 @@ mod tests {
         assert_eq!(parse("a.nc b.nc").unwrap().more.len(), 1);
         assert!(parse("--compare b.nc a.nc").is_ok());
         assert!(parse("--tools-import table.csv").is_ok());
+    }
+
+    #[test]
+    fn the_help_gives_the_exit_codes_the_tools_return() {
+        let help = help_text();
+        // 2 is only ever a wrong use of the command line
+        for (at, _) in help.match_indices(", 2 ") {
+            assert!(help[at..].starts_with(", 2 wrong use"), "{}", &help[at..at + 30]);
+        }
+        assert!(help.contains("1 refused with the reason"));
+    }
+
+    #[test]
+    fn a_mistyped_option_is_answered_with_the_nearest_one() {
+        for (typed, meant) in [
+            ("--reprot", "--report"),
+            ("--time", "--times"),
+            ("--tool-export", "--tools-export"),
+            ("--verson", "--version"),
+        ] {
+            let why = parse(typed).unwrap_err();
+            assert!(why.ends_with(&format!("did you mean {meant}?")), "{typed}: {why}");
+        }
+        assert_eq!(
+            parse("--zzzzzzzzzz").unwrap_err(),
+            "unknown option '--zzzzzzzzzz'"
+        );
+    }
+
+    #[test]
+    fn every_option_of_the_help_can_be_suggested() {
+        for word in help_text().split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')) {
+            if word.len() > 3 && word.starts_with("--") && word != "--features" {
+                assert!(OPTION_NAMES.contains(&word), "{word}");
+            }
+        }
     }
 
     #[test]
