@@ -12,9 +12,11 @@
 //! 30 and the names that do not start with an underscore are local to a subroutine; the others are global), expressions in brackets with `+ - * / ** MOD`,
 //! the comparisons `EQ NE GT GE LT LE`, `AND OR XOR`, the functions `ABS ACOS ASIN ATAN COS EXP FIX FUP LN ROUND SIN SQRT TAN` (angles in degrees), and
 //! the blocks `o<label> sub / endsub / return / call`, `if / elseif / else / endif`, `while / endwhile`, `do ... while`, `repeat / endrepeat`,
-//! `break` and `continue`. Nothing is invented: a parameter read before it has a value, an expression with no number, a block that does not close, a
-//! subroutine that does not exist, a program that would not end and the calls of other controllers (`M98`, `M99`, `G65`) stop the flattening with the
-//! line and the reason. Nothing here moves a machine.
+//! `break` and `continue`. The numbered programs that controllers of the Fanuc kind call are followed as the public documentation of LinuxCNC gives
+//! them: `M98 P100 L2` runs twice the block that a line `O100` starts and `M99` ends, which is written after the call; the parameters are those of
+//! the caller. Nothing is invented: a parameter read before it has a value, an expression with no number, a block that does not close, a
+//! subroutine that does not exist, a program that would not end, the macro calls of `G65` and the `IF`, `WHILE` and `GOTO` of the macro
+//! languages stop the flattening with the line and the reason. Nothing here moves a machine.
 
 use crate::gcode::{code_of, words};
 use crate::progcheck::{Finding, Level};
@@ -91,6 +93,8 @@ struct Frame {
     vars: HashMap<String, f64>,
     loops: Vec<(usize, i64)>,
     ret: usize,
+    /// For a call by `M98`: the line of its `O` number and the runs still to do. Such a frame has no parameters of its own.
+    numbered: Option<(usize, u64)>,
 }
 
 struct Vars {
@@ -116,7 +120,8 @@ impl Vars {
 
     fn get(&self, key: &str) -> Option<f64> {
         if is_local(key) {
-            self.frames.last().and_then(|f| f.vars.get(key)).copied()
+            let own = self.frames.iter().rev().find(|f| f.numbered.is_none());
+            own.and_then(|f| f.vars.get(key)).copied()
         } else {
             self.globals.get(key).copied()
         }
@@ -124,7 +129,7 @@ impl Vars {
 
     fn set(&mut self, key: &str, v: f64) {
         if is_local(key) {
-            if let Some(f) = self.frames.last_mut() {
+            if let Some(f) = self.frames.iter_mut().rev().find(|f| f.numbered.is_none()) {
                 f.vars.insert(key.to_string(), v);
             }
         } else {
@@ -587,6 +592,9 @@ struct Plan {
     end: Vec<usize>,
     loop_of: Vec<usize>,
     subs: HashMap<String, usize>,
+    /// The numbered programs: the line of the `O` of each number, and the line of each `O` with the line its program ends at.
+    numbers: HashMap<u64, usize>,
+    headers: HashMap<usize, usize>,
 }
 
 const NONE: usize = usize::MAX;
@@ -610,6 +618,8 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
         end: vec![NONE; n],
         loop_of: vec![NONE; n],
         subs: HashMap::new(),
+        numbers: HashMap::new(),
+        headers: HashMap::new(),
     };
     let mut stack: Vec<Open> = Vec::new();
     for (i, st) in stmts.iter_mut().enumerate() {
@@ -706,6 +716,120 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
         return Err((o.start, fail(Msg::ParamBlock, word_of(&o.kind))));
     }
     Ok(plan)
+}
+
+/// The number of a line that is only `O` and digits.
+fn program_number(line: &str) -> Option<u64> {
+    let code = code_of(line);
+    let digits = code.trim().strip_prefix(['o', 'O'])?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// Whether the line has the `M` code `code`.
+fn has_m(line: &str, code: i32) -> bool {
+    !line.trim_start().starts_with(['$', '%'])
+        && words(line)
+            .iter()
+            .any(|&(c, v)| c == 'M' && v == f64::from(code))
+}
+
+/// The numbered programs: an `O` line written after the first `M98` whose block, up to the next `O` line, has an `M99`. The `O` of the main
+/// program comes before every call, so it is never one of them.
+fn numbered(lines: &[String], plan: &mut Plan) {
+    let Some(first_call) = lines.iter().position(|l| has_m(l, 98)) else {
+        return;
+    };
+    let mut open: Option<(u64, usize)> = None;
+    for (i, line) in lines.iter().enumerate().skip(first_call + 1) {
+        if let Some(n) = program_number(line) {
+            open = Some((n, i));
+        } else if let Some((n, start)) = open {
+            if has_m(line, 99) {
+                plan.numbers.entry(n).or_insert(start);
+                plan.headers.insert(start, i);
+                open = None;
+            }
+        }
+    }
+}
+
+/// `M98` calls a numbered program and `M99` returns from it: the next statement.
+fn call_numbered(plan: &Plan, line: &str, vars: &mut Vars, pc: usize) -> Result<usize, Fail> {
+    let back = has_m(line, 99);
+    let code = if back { "M99" } else { "M98" };
+    let ws = words(&render(line, vars)?);
+    let (mut number, mut times) = (None, 1.0f64);
+    for (c, v) in ws {
+        match c {
+            'N' => {}
+            'M' if v == 98.0 || v == 99.0 => {}
+            'P' if !back => number = Some(v),
+            'L' if !back => times = v,
+            // another word on the line would be lost with it
+            _ => return Err(fail(Msg::ParamSyntax, &snippet(line))),
+        }
+    }
+    if back {
+        let Some(f) = vars.frames.last_mut() else {
+            return Err(fail(Msg::ParamForeign, code));
+        };
+        // `M99` in the main program makes it run for ever
+        let Some((start, left)) = f.numbered else {
+            return Err(fail(Msg::ParamForeign, code));
+        };
+        if left > 1 {
+            f.numbered = Some((start, left - 1));
+            f.loops.clear();
+            return Ok(start + 1);
+        }
+        let ret = f.ret;
+        vars.frames.pop();
+        return Ok(ret);
+    }
+    let whole = |v: f64| v >= 0.0 && v.fract() == 0.0 && v <= 1e9;
+    let Some(number) = number.filter(|&v| whole(v)) else {
+        return Err(fail(Msg::ParamSyntax, &snippet(line)));
+    };
+    if !whole(times) {
+        return Err(fail(Msg::ParamSyntax, &snippet(line)));
+    }
+    if times == 0.0 {
+        return Ok(pc + 1);
+    }
+    // the program must be written after the call
+    let Some(&start) = plan.numbers.get(&(number as u64)).filter(|&&s| s > pc) else {
+        return Err(fail(Msg::ParamNoSub, &format!("O{number}")));
+    };
+    if vars.frames.len() > MAX_DEPTH {
+        return Err(fail(Msg::ParamDepth, &MAX_DEPTH.to_string()));
+    }
+    vars.frames.push(Frame {
+        ret: pc + 1,
+        numbered: Some((start, times as u64)),
+        ..Frame::default()
+    });
+    Ok(start + 1)
+}
+
+/// The word of a macro language (`IF`, `WHILE`, `GOTO`...) that starts the code of a line, if it does.
+fn macro_word(code: &str) -> Option<&'static str> {
+    let mut t = code.trim_start();
+    if let Some(rest) = t.strip_prefix(['n', 'N']) {
+        t = rest
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .trim_start();
+    }
+    let word: String = t
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect::<String>()
+        .to_ascii_uppercase();
+    ["IF", "WHILE", "GOTO", "END", "DO"]
+        .into_iter()
+        .find(|&k| k == word)
 }
 
 /// The value of a condition or a count written as `[expression]`.
@@ -827,12 +951,14 @@ fn plain(line: &str, vars: &mut Vars) -> Result<Option<String>, Fail> {
         return Ok(Some(line.to_string()));
     }
     for (c, v) in words(line) {
-        let n = v.round() as i32;
-        if (c == 'M' && (n == 98 || n == 99)) || (c == 'G' && n == 65) {
-            return Err(fail(Msg::ParamForeign, &format!("{c}{n}")));
+        if c == 'G' && v.round() as i32 == 65 {
+            return Err(fail(Msg::ParamForeign, "G65"));
         }
     }
     let code = code_of(line);
+    if let Some(word) = macro_word(&code) {
+        return Err(fail(Msg::ParamForeign, word));
+    }
     if code.trim_start().starts_with('#') {
         assignments(code.trim_start(), vars)?;
         return Ok(None);
@@ -852,6 +978,16 @@ fn exec(
     let st = &stmts[pc];
     match st.kind {
         Kind::Plain => {
+            if let Some(&end) = plan.headers.get(&pc) {
+                // a numbered program is run only when it is called; running on into one is a return that never came
+                if vars.frames.last().is_some_and(|f| f.numbered.is_some()) {
+                    return Err(fail(Msg::ParamBlock, "M99"));
+                }
+                return Ok(end + 1);
+            }
+            if has_m(&lines[pc], 98) || has_m(&lines[pc], 99) {
+                return call_numbered(plan, &lines[pc], vars, pc);
+            }
             if let Some(text) = plain(&lines[pc], vars)? {
                 if out.lines.len() >= MAX_LINES {
                     return Err(limit());
@@ -863,7 +999,7 @@ fn exec(
         }
         Kind::Sub => Ok(plan.jump[pc] + 1),
         Kind::EndSub | Kind::Return => {
-            if vars.frames.len() > 1 {
+            if vars.frames.len() > 1 && vars.frames.last().is_some_and(|f| f.numbered.is_none()) {
                 if let Some(f) = vars.frames.pop() {
                     return Ok(f.ret);
                 }
@@ -984,7 +1120,8 @@ pub fn flatten(lines: &[String]) -> Result<Flat, Finding> {
     for (n, l) in lines.iter().enumerate() {
         stmts.push(parse_stmt(l).map_err(|f| at(n, f))?);
     }
-    let plan = scan(&mut stmts).map_err(|(n, f)| at(n, f))?;
+    let mut plan = scan(&mut stmts).map_err(|(n, f)| at(n, f))?;
+    numbered(lines, &mut plan);
     let mut vars = Vars::new();
     let mut out = Flat {
         lines: Vec::new(),
@@ -1236,6 +1373,21 @@ mod tests {
     }
 
     #[test]
+    fn a_numbered_program_runs_where_m98_calls_it_as_many_times_as_l_says() {
+        let f = flat("O1\n#1 = 0\nM98 P100 L2\nG0 X#1\nM30\nO100\n#1 = [#1 + 5]\nG1 X#1\nM99");
+        assert_eq!(f.lines, ["O1", "G1 X5", "G1 X10", "G0 X10", "M30"]);
+        assert_eq!(f.origin, [0, 7, 7, 3, 4]);
+        // L0 runs nothing, and one numbered program may call another written after it
+        let f = flat(
+            "M98 P100 L0\nM98 P200\nM30\nO100\nG1 X1\nM99\nO200\nM98 P300\nM99\nO300\nG1 X3\nM99",
+        );
+        assert_eq!(f.lines, ["G1 X3", "M30"]);
+        // a program cannot call one written before the call, itself among them
+        let r = refused("M98 P100\nM30\nO100\nM98 P100\nM99");
+        assert_eq!(r.msg, Msg::ParamNoSub);
+    }
+
+    #[test]
     fn a_return_ends_the_call_early() {
         let f = flat(
             "o1 sub\no2 if [#1 GT 5]\no1 return\no2 endif\nG1 X#1\no1 endsub\no1 call [9]\no1 call [4]",
@@ -1276,7 +1428,14 @@ mod tests {
             ("o1 return", Msg::ParamBlock, 0),
             ("o1 sub\no2 sub\no2 endsub\no1 endsub", Msg::ParamBlock, 1),
             ("o9 call", Msg::ParamNoSub, 0),
-            ("G0 X1\nM98 P100", Msg::ParamForeign, 1),
+            ("G0 X1\nM98 P100", Msg::ParamNoSub, 1),
+            ("O100\nG1 X1\nM99\nM98 P100\nM30", Msg::ParamForeign, 2),
+            ("M98 P100 X5\nM30\nO100\nM99", Msg::ParamSyntax, 0),
+            (
+                "M98 P100\nM30\nO100\nIF [1 GT 0] GOTO 10\nM99",
+                Msg::ParamForeign,
+                3,
+            ),
             ("G65 P9010 A1", Msg::ParamForeign, 0),
             ("M99", Msg::ParamForeign, 0),
         ];

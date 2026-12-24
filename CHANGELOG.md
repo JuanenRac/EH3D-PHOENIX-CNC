@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **More of the G-code is worked out on paper:** canned cycles in `G18` and `G19` (drilling along Y or X); cutter compensation of arcs, in the `G18` plane, and with the diameter of `G41.1`/`G42.1`, with a notice for `G19` or a change of plane; and the numbered programs of `M98`/`M99`. The rules are those of the public documentation of LinuxCNC. `G65` and the `IF`, `WHILE` and `GOTO` of macro languages are refused when reading. Nothing changes in what is sent to a machine; a start from a line is now refused with `G41.1` or `G42.1` on, as with `G41`. Host tests; the translations have not been reviewed by a native speaker; not tried on a machine.
+
 - **The zero of the machine for `G53` moves:** `machine_zero = X Y Z` (mm from the zero of the program) in the settings, **Checks** in the settings window, or `--machine-zero X,Y,Z`; off by default. With it, moves in machine coordinates are drawn, timed, simulated and checked against the travel in their place (their own axes are judged as machine places, whatever the work offset), the shift of `G92` is followed, and a resume or a start from a line keeps giving positions of the program. Host test; not tried on a machine.
 
 ### Changed

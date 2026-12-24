@@ -180,7 +180,7 @@ pub fn check(program: &[String], index: usize) -> StartCheck {
                 ('G', 800) => cycle = None,
                 ('G', t) if crate::cycles::stays_on(t) => cycle = Some(n + 1),
                 ('G', 400) => comp = None,
-                ('G', 410 | 420) => comp = Some(n + 1),
+                ('G', 410 | 411 | 420 | 421) => comp = Some(n + 1),
                 ('G', 100 | 520 | 920 | 923) => offset = Some(n + 1),
                 ('G', 921 | 922) => offset = None,
                 ('T', _) if v >= 0.0 => tool = Some(v as u32),

@@ -59,7 +59,7 @@ pub fn leaks(m: &Macro) -> Vec<Finding> {
                     170 => left.plane = None,
                     180 | 190 => left.plane = Some((n, t / 10)),
                     400 => left.comp = None,
-                    410 | 420 => left.comp = Some((n, t / 10)),
+                    410 | 411 | 420 | 421 => left.comp = Some((n, t / 10)),
                     800 => left.cycle = None,
                     730 | 810..=890 if t % 10 == 0 => left.cycle = Some((n, t / 10)),
                     _ => {}

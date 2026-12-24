@@ -950,7 +950,7 @@ impl Session {
                     800 => cycle = None,
                     t if crate::cycles::stays_on(t) => cycle = Some(n + 1),
                     400 => comp = None,
-                    410 | 420 => comp = Some(n + 1),
+                    410 | 411 | 420 | 421 => comp = Some(n + 1),
                     520 | 920 | 923 => {
                         shifted = Some(n + 1);
                         offset = true;

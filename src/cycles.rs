@@ -9,10 +9,13 @@
 //! the straight line from hole to hole that a program without cycle codes would draw. The cycles of the retract plane `G98` (back to the
 //! level the cycle started from) and `G99` (back to the R plane) are both followed.
 //!
-//! Only the plane `G17` is expanded. In absolute mode (`G90`) the R plane and the depth are heights; in relative mode (`G91`, with `G98`)
+//! The cycles work in the plane in force, as the public G-code documentation of LinuxCNC says: the hole is drilled along the axis at
+//! right angles to it (Z in `G17`, Y in `G18`, X in `G19`) and the other two axes say where. In what follows Z stands for the axis of the
+//! hole and X, Y for the other two. In absolute mode (`G90`) the R plane and the depth are heights; in relative mode (`G91`, with `G98`)
 //! R is a distance above the level the cycle started from, the depth a distance below R, X and Y are steps from the last hole, and `L`
-//! repeats the hole that many times; the moves written for those holes are places, between a `G90` and a `G91`. A cycle in another plane, in relative mode with `G99` or one with a missing depth or R plane is left
-//! as it is and said. `G74` (left-hand tapping) is worked out as `G84` is.
+//! repeats the hole that many times; the moves written for those holes are places, between a `G90` and a `G91`. A cycle in relative mode
+//! with `G99`, one with a missing depth or R plane, one whose plane changes before it ends and a boring cycle outside `G17` is left as it
+//! is and said. `G74` (left-hand tapping) is worked out as `G84` is.
 //!
 //! `G76`, `G87` and `G88` mean different things on different controllers. The meaning followed unless the motion file says another
 //! (`cycle_dialect`, see [`CycleDialect`]) is the one of LinuxCNC, from its public G-code documentation: `G76` is the threading cycle
@@ -211,6 +214,8 @@ struct Params {
 #[derive(Debug, Clone, Copy)]
 struct Active {
     code: i32,
+    /// The plane it started in (17, 18 or 19).
+    plane: i32,
     started: usize,
     initial_z: f64,
     /// The cycle cannot be expanded (and was said once): its lines go on as written.
@@ -275,6 +280,18 @@ fn kept_words(ws: &[(char, f64)]) -> Option<String> {
     }
 }
 
+/// The letters of the axes.
+const AXIS: [char; 3] = ['X', 'Y', 'Z'];
+
+/// The two axes of a plane and the one a cycle drills along (0 is X, 1 is Y, 2 is Z).
+fn plane_axes(plane: i32) -> (usize, usize, usize) {
+    match plane {
+        18 => (0, 2, 1),
+        19 => (1, 2, 0),
+        _ => (0, 1, 2),
+    }
+}
+
 /// What the first line of the two-line `G76` of a Fanuc lathe says for the second.
 #[derive(Debug, Clone, Copy)]
 struct ThreadSetup {
@@ -285,7 +302,7 @@ struct ThreadSetup {
 
 /// What is in force when a threading line is read.
 struct ThreadState {
-    pos: (f64, f64, f64),
+    pos: [f64; 3],
     absolute: bool,
     plane: i32,
     spindle: i32,
@@ -342,7 +359,7 @@ fn thread_linuxcnc(ws: &[(char, f64)], s: &ThreadState) -> Result<Thread, Msg> {
     let degression = word(ws, 'R').unwrap_or(1.0);
     let springs = word(ws, 'H').unwrap_or(0.0);
     let taper = word(ws, 'L').unwrap_or(0.0);
-    let (x0, z0) = (s.pos.0, s.pos.2);
+    let (x0, z0) = (s.pos[0], s.pos[2]);
     // the documented errors of the values: P, J, K or H negative (and here a zero that cannot cut), R below 1, E past half the drive line
     if pitch <= 0.0 || first <= 0.0 || full <= 0.0 || springs < 0.0 || degression < 1.0 {
         return Err(Msg::CycleThreadValue);
@@ -430,7 +447,7 @@ fn thread_fanuc(ws: &[(char, f64)], s: &ThreadState, setup: Option<ThreadSetup>)
     if height <= 0.0 || first <= 0.0 || rough <= 0.0 {
         return None;
     }
-    let (x0, z0) = (s.pos.0, s.pos.2);
+    let (x0, z0) = (s.pos[0], s.pos[2]);
     // outside when the start is clear of the crest above the end diameter, inside when it is clear below it
     let side = if x0 >= x_end + 2.0 * height {
         1.0
@@ -488,8 +505,9 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         findings: Vec::new(),
         holes: 0,
     };
-    let mut pos = (0.0f64, 0.0f64, 0.0f64);
-    let mut z_unknown = false;
+    let mut pos = [0.0f64; 3];
+    // the axes whose place is not known after a `G53` with no zero of the machine
+    let mut unknown = [false; 3];
     let (mut absolute, mut plane, mut back_to_initial) = (true, 17, true);
     let mut spindle = 5;
     let (mut rpm, mut inches) = (0.0f64, false);
@@ -567,25 +585,29 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         if let Some(code) = cycle_code {
             if !cancel {
                 // after a `G53` with no zero of the machine the height is not known: the cycle goes back to its R plane
-                let level = if z_unknown {
-                    r_word.unwrap_or(pos.2)
+                let along = plane_axes(plane).2;
+                let level = if unknown[along] {
+                    r_word.unwrap_or(pos[along])
                 } else {
-                    pos.2
+                    pos[along]
                 };
-                let initial_z = active.map_or(level, |a| a.initial_z);
-                let started = active.map_or(n, |a| a.started);
+                // a cycle named again in another plane starts its own level
+                let same = active.filter(|a| a.plane == plane);
+                let initial_z = same.map_or(level, |a| a.initial_z);
+                let started = same.map_or(n, |a| a.started);
                 active = Some(Active {
                     code,
+                    plane,
                     started,
                     initial_z,
                     left_alone: false,
                 });
-                if let Some(z) = target[2] {
+                if let Some(z) = target[plane_axes(plane).2] {
                     params.z = Some(z);
                 }
             }
         } else if active.is_some() && !holds {
-            if let Some(z) = target[2] {
+            if let Some(z) = target[plane_axes(plane).2] {
                 params.z = Some(z);
             }
         }
@@ -636,7 +658,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                         out.origin.push(n);
                     }
                     out.holes += 1;
-                    pos = (end.0, pos.1, end.1);
+                    pos = [end.0, pos[1], end.1];
                 }
                 None => {
                     out.findings.push(Finding {
@@ -669,13 +691,15 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                     // the line is in the coordinates of the machine: the cycles after it count from those of the program
                     let zero = crate::gcode::machine_zero();
                     let unit = if inches { 25.4 } else { 1.0 };
-                    z_unknown |= zero.is_none() && target[2].is_some();
                     for (i, t) in target.iter_mut().enumerate() {
+                        unknown[i] |= zero.is_none() && t.is_some();
                         *t = t.zip(zero).map(|(v, zero)| v + zero[i] / unit);
                     }
                 }
-                if absolute && target[2].is_some() {
-                    z_unknown = false;
+                for (i, t) in target.iter().enumerate() {
+                    if absolute && t.is_some() {
+                        unknown[i] = false;
+                    }
                 }
                 if let Some(next) = move_to(pos, target, absolute) {
                     pos = next;
@@ -693,6 +717,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 args: vec![gname(code)],
             });
         };
+        let (u, v, w) = plane_axes(plane);
         // the R plane and the depth as heights: in relative mode R is above the level the cycle started from and the depth below R
         let levels = match (params.z, params.r) {
             (Some(zv), Some(rv)) if absolute => Some((zv, rv)),
@@ -713,7 +738,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
             Some(Some(Msg::CycleUndefined))
         } else if boring && cfg.dialect != CycleDialect::FanucMill {
             Some(Some(Msg::CycleDialect))
-        } else if plane != 17 {
+        } else if plane != a.plane || (boring && plane != 17) {
             Some(Some(Msg::CycleUnsupported))
         } else if (boring && !absolute) || (!absolute && !back_to_initial) {
             Some(Some(Msg::CycleRelative))
@@ -776,13 +801,15 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
         let (step_x, step_y) = if absolute {
             (0.0, 0.0)
         } else {
-            (target[0].unwrap_or(0.0), target[1].unwrap_or(0.0))
+            (target[u].unwrap_or(0.0), target[v].unwrap_or(0.0))
         };
         let (mut x, mut y) = if absolute {
-            (target[0].unwrap_or(pos.0), target[1].unwrap_or(pos.1))
+            (target[u].unwrap_or(pos[u]), target[v].unwrap_or(pos[v]))
         } else {
-            (pos.0, pos.1)
+            (pos[u], pos[v])
         };
+        // the axes of the lines written below: the two of the plane and the one of the hole
+        let (hx, hy, hz) = (AXIS[u], AXIS[v], AXIS[w]);
         // the step away from the wall, and the dwell (P is in milliseconds on a Fanuc)
         let (dx, dy) = cfg.shift.step(q).unwrap_or((0.0, 0.0));
         let dwell = params.p.unwrap_or(0.0) / 1000.0;
@@ -821,7 +848,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 let top = a.initial_z;
                 let aside = format!("G0 X{} Y{}", num(x + dx), num(y + dy));
                 let centre = format!("G0 X{} Y{}", num(x), num(y));
-                if pos.2 < top {
+                if pos[2] < top {
                     emit(format!("G0 Z{}", num(top)));
                 }
                 emit("M5".to_string());
@@ -837,19 +864,19 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                 emit(centre);
                 emit(format!("M{spindle}"));
                 out.holes += 1;
-                pos = (x, y, top);
+                pos = [x, y, top];
                 continue;
             }
-            if pos.2 < r {
-                emit(format!("G0 Z{}", num(r)));
+            if pos[w] < r {
+                emit(format!("G0 {hz}{}", num(r)));
             }
-            emit(format!("G0 X{} Y{}", num(x), num(y)));
-            if pos.2 > r {
-                emit(format!("G0 Z{}", num(r)));
+            emit(format!("G0 {hx}{} {hy}{}", num(x), num(y)));
+            if pos[w] > r {
+                emit(format!("G0 {hz}{}", num(r)));
             }
             match code {
                 760 | 880 => {
-                    emit(format!("G1 Z{}{feed}", num(z)));
+                    emit(format!("G1 {hz}{}{feed}", num(z)));
                     emit(format!("G4 P{}", num(dwell)));
                     emit("M5".to_string());
                     if code == 760 {
@@ -858,40 +885,40 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                         // the operator takes the tool out by hand
                         emit("M0".to_string());
                     }
-                    emit(format!("G0 Z{}", num(retract)));
+                    emit(format!("G0 {hz}{}", num(retract)));
                     if code == 760 {
                         emit(format!("G0 X{} Y{}", num(x), num(y)));
                     }
                     emit(format!("M{spindle}"));
                 }
                 740 | 810 | 840 | 860 => {
-                    emit(format!("G1 Z{}{feed}", num(z)));
+                    emit(format!("G1 {hz}{}{feed}", num(z)));
                     if code == 860 && matches!(spindle, 3 | 4) {
                         emit("M5".to_string());
-                        emit(format!("G0 Z{}", num(retract)));
+                        emit(format!("G0 {hz}{}", num(retract)));
                         emit(format!("M{spindle}"));
                     } else if code == 840 || code == 740 {
-                        emit(format!("G1 Z{}{feed}", num(r)));
+                        emit(format!("G1 {hz}{}{feed}", num(r)));
                         if retract > r {
-                            emit(format!("G0 Z{}", num(retract)));
+                            emit(format!("G0 {hz}{}", num(retract)));
                         }
                     } else {
-                        emit(format!("G0 Z{}", num(retract)));
+                        emit(format!("G0 {hz}{}", num(retract)));
                     }
                 }
                 820 => {
-                    emit(format!("G1 Z{}{feed}", num(z)));
+                    emit(format!("G1 {hz}{}{feed}", num(z)));
                     emit(format!("G4 P{}", num(params.p.unwrap_or(0.0))));
-                    emit(format!("G0 Z{}", num(retract)));
+                    emit(format!("G0 {hz}{}", num(retract)));
                 }
                 850 | 890 => {
-                    emit(format!("G1 Z{}{feed}", num(z)));
+                    emit(format!("G1 {hz}{}{feed}", num(z)));
                     if code == 890 {
                         emit(format!("G4 P{}", num(params.p.unwrap_or(0.0))));
                     }
-                    emit(format!("G1 Z{}{feed}", num(r)));
+                    emit(format!("G1 {hz}{}{feed}", num(r)));
                     if retract > r {
-                        emit(format!("G0 Z{}", num(retract)));
+                        emit(format!("G0 {hz}{}", num(retract)));
                     }
                 }
                 _ => {
@@ -903,7 +930,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                     while at > z + 1e-9 {
                         let next = (at - step).max(z);
                         emit(format!(
-                            "G1 Z{}{}",
+                            "G1 {hz}{}{}",
                             num(next),
                             if first { feed.clone() } else { String::new() }
                         ));
@@ -912,18 +939,20 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
                             break;
                         }
                         if code == 830 {
-                            emit(format!("G0 Z{}", num(r)));
-                            emit(format!("G0 Z{}", num((next + clearance).min(r))));
+                            emit(format!("G0 {hz}{}", num(r)));
+                            emit(format!("G0 {hz}{}", num((next + clearance).min(r))));
                         } else {
-                            emit(format!("G0 Z{}", num((next + clearance).min(r))));
+                            emit(format!("G0 {hz}{}", num((next + clearance).min(r))));
                         }
                         at = next;
                     }
-                    emit(format!("G0 Z{}", num(retract)));
+                    emit(format!("G0 {hz}{}", num(retract)));
                 }
             }
             out.holes += 1;
-            pos = (x, y, retract);
+            pos[u] = x;
+            pos[v] = y;
+            pos[w] = retract;
         }
         if !absolute {
             out.lines.push("G91".to_string());
@@ -943,11 +972,7 @@ pub fn expand_as(lines: &[String], clearance_mm: f64, cfg: CycleCfg) -> Expanded
 }
 
 /// Where a line with these axis words leaves the tool (nothing when it has none).
-fn move_to(
-    pos: (f64, f64, f64),
-    target: [Option<f64>; 3],
-    absolute: bool,
-) -> Option<(f64, f64, f64)> {
+fn move_to(pos: [f64; 3], target: [Option<f64>; 3], absolute: bool) -> Option<[f64; 3]> {
     if target.iter().all(Option::is_none) {
         return None;
     }
@@ -956,11 +981,11 @@ fn move_to(
         (Some(v), false) => now + v,
         (None, _) => now,
     };
-    Some((
-        pick(target[0], pos.0),
-        pick(target[1], pos.1),
-        pick(target[2], pos.2),
-    ))
+    Some([
+        pick(target[0], pos[0]),
+        pick(target[1], pos[1]),
+        pick(target[2], pos[2]),
+    ])
 }
 
 /// The straight moves of the program with its cycles expanded, each one carrying the line of the original program it comes from. A
@@ -1394,11 +1419,33 @@ mod tests {
     fn relative_mode_other_planes_and_the_cycles_that_are_not_expanded_are_said() {
         let rel = exp("G91 G99\nG81 X1 Y1 Z-1 R1 F10\nG80");
         assert_eq!(msgs(&rel), vec![Msg::CycleRelative]);
-        let g18 = exp("G18\nG81 X1 Y1 Z-1 R2 F10\nG80");
-        assert_eq!(msgs(&g18), vec![Msg::CycleUnsupported]);
+        // a plane that changes before the cycle ends leaves it as it is
+        let changed = exp("G81 X1 Y1 Z-1 R2 F10\nG18\nY3\nG80");
+        assert_eq!(msgs(&changed), vec![Msg::CycleUnsupported]);
         let g87 = exp("G87 X1 Y1 Z-1 R2 F10\nG80");
         assert_eq!(msgs(&g87), vec![Msg::CycleUndefined]);
         assert_eq!(g87.holes, 0);
+    }
+
+    #[test]
+    fn a_cycle_drills_along_the_axis_at_right_angles_to_its_plane() {
+        // G18: the plane is ZX and the hole goes along Y
+        let e = exp("G18\nG0 X0 Y10 Z0\nG98 G81 X5 Z7 Y-4 R2 F50\nX9\nG80");
+        assert!(e.findings.is_empty(), "{:?}", e.findings);
+        assert_eq!(e.holes, 2);
+        for line in ["G0 X5 Z7", "G0 Y2", "G1 Y-4 F50", "G0 Y10", "G0 X9 Z7"] {
+            assert!(e.lines.contains(&line.to_string()), "{line}: {:?}", e.lines);
+        }
+        // G19: the plane is YZ and the hole goes along X
+        let e = exp("G19\nG0 X8 Y0 Z0\nG99 G83 Y3 Z4 X-2 R1 Q2 F20\nG80");
+        assert!(e.findings.is_empty(), "{:?}", e.findings);
+        for line in ["G0 Y3 Z4", "G0 X1", "G1 X-1 F20", "G1 X-2"] {
+            assert!(e.lines.contains(&line.to_string()), "{line}: {:?}", e.lines);
+        }
+        // relative: the steps are those of the two axes of the plane
+        let e = exp("G18\nG0 X0 Y5 Z0\nG91 G98\nG81 X2 Z1 Y-3 R-1 L2 F10\nG80");
+        assert!(e.lines.contains(&"G0 X4 Z2".to_string()), "{:?}", e.lines);
+        assert!(e.lines.contains(&"G1 Y1 F10".to_string()), "{:?}", e.lines);
     }
 
     #[test]

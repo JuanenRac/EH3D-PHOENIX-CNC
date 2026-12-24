@@ -416,6 +416,8 @@ pub enum Msg {
     CompArcSmall,
     CompGouge,
     CompNoDiameter,
+    CompPlane,
+    CompNoWidth,
     CompLeadIn,
     CompLeadOut,
     CompPath,
@@ -552,7 +554,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 532] = [
+pub const ALL: [Msg; 534] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -956,6 +958,8 @@ pub const ALL: [Msg; 532] = [
     Msg::CompArcSmall,
     Msg::CompGouge,
     Msg::CompNoDiameter,
+    Msg::CompPlane,
+    Msg::CompNoWidth,
     Msg::CompLeadIn,
     Msg::CompLeadOut,
     Msg::CompPath,
@@ -4761,14 +4765,14 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Linha {0}: {1} em modo de distâncias relativas (G91) não é calculado, por isso os seus movimentos não estão no caminho",
         ],
         Msg::CycleUnsupported => [
-            "Line {0}: {1} cannot be worked out here (another plane than G17, or a cycle that is not expanded), so its moves are not in the path",
-            "Línea {0}: {1} no se puede calcular aquí (otro plano que G17, o un ciclo que no se expande), así que sus movimientos no están en el camino",
-            "Zeile {0}: {1} kann hier nicht berechnet werden (eine andere Ebene als G17 oder ein Zyklus, der nicht aufgelöst wird), seine Bewegungen fehlen daher in der Bahn",
-            "Ligne {0} : {1} ne peut pas être calculé ici (un autre plan que G17, ou un cycle non développé), ses mouvements ne sont donc pas dans la trajectoire",
-            "Riga {0}: {1} non può essere calcolato qui (un piano diverso da G17, o un ciclo che non viene espanso), quindi i suoi movimenti non sono nel percorso",
-            "{0} 行目：{1} はここでは展開できません（G17 以外の平面、または展開しないサイクル）。その移動は経路に含まれません",
-            "第 {0} 行：此处无法展开 {1}（G17 以外的平面，或不展开的循环），其移动不在路径中",
-            "Linha {0}: {1} não pode ser calculado aqui (outro plano que não o G17, ou um ciclo que não é expandido), por isso os seus movimentos não estão no caminho",
+            "Line {0}: {1} cannot be worked out here (a cycle that is not expanded, a boring cycle outside the XY plane, or a change of plane before it ends), so its moves are not in the path",
+            "Línea {0}: {1} no se puede calcular aquí (un ciclo que no se expande, un ciclo de mandrinado fuera del plano XY o un cambio de plano antes de que acabe), así que sus movimientos no están en el camino",
+            "Zeile {0}: {1} kann hier nicht berechnet werden (ein Zyklus, der nicht aufgelöst wird, ein Ausbohrzyklus außerhalb der XY-Ebene oder ein Ebenenwechsel vor seinem Ende), seine Bewegungen fehlen daher in der Bahn",
+            "Ligne {0} : {1} ne peut pas être calculé ici (un cycle non développé, un cycle d'alésage hors du plan XY ou un changement de plan avant sa fin), ses mouvements ne sont donc pas dans la trajectoire",
+            "Riga {0}: {1} non può essere calcolato qui (un ciclo che non viene espanso, un ciclo di alesatura fuori dal piano XY o un cambio di piano prima della sua fine), quindi i suoi movimenti non sono nel percorso",
+            "{0} 行目：{1} はここでは展開できません（展開しないサイクル、XY 平面以外の中ぐりサイクル、または終了前の平面切り替え）。その移動は経路に含まれません",
+            "第 {0} 行：此处无法展开 {1}（不展开的循环、XY 平面以外的镗孔循环，或结束前切换了平面），其移动不在路径中",
+            "Linha {0}: {1} não pode ser calculado aqui (um ciclo que não é expandido, um ciclo de mandrilar fora do plano XY ou uma mudança de plano antes de acabar), por isso os seus movimentos não estão no caminho",
         ],
         Msg::CycleDialect => [
             "Line {0}: the chosen cycle dialect does not work out {1} (not defined there, or it needs a driven tool), so its moves are not in the path",
@@ -5119,6 +5123,26 @@ fn table(m: Msg) -> [&'static str; 8] {
             "{0} 行目：{1} がオンですが、工具 {2} の直径が工具テーブルにないため、補正後の経路は計算されません",
             "第 {0} 行：{1} 已开启，但刀具 {2} 在刀具表中没有直径，因此不计算补偿后的路径",
             "Linha {0}: {1} está ativo e a ferramenta {2} não tem diâmetro na tabela de ferramentas, por isso o caminho compensado não é calculado",
+        ],
+        Msg::CompPlane => [
+            "Line {0}: {1} cannot be used in the YZ plane (G19) or across a change of plane: a controller refuses it, so the compensated path is not worked out from here",
+            "Línea {0}: {1} no se puede usar en el plano YZ (G19) ni a través de un cambio de plano: un controlador lo rechaza, así que desde aquí no se calcula el camino compensado",
+            "Zeile {0}: {1} ist in der YZ-Ebene (G19) und über einen Ebenenwechsel hinweg nicht möglich: eine Steuerung lehnt es ab, die korrigierte Bahn wird ab hier nicht berechnet",
+            "Ligne {0} : {1} ne peut pas être utilisé dans le plan YZ (G19) ni à travers un changement de plan : un contrôleur le refuse, la trajectoire compensée n'est donc pas calculée à partir d'ici",
+            "Riga {0}: {1} non si può usare nel piano YZ (G19) né attraverso un cambio di piano: un controller lo rifiuta, quindi da qui il percorso compensato non viene calcolato",
+            "{0} 行目：{1} は YZ 平面（G19）や平面の切り替えをまたいで使えません。コントローラは拒否するため、ここから先の補正後の経路は計算されません",
+            "第 {0} 行：{1} 不能在 YZ 平面 (G19) 中使用，也不能跨越平面切换：控制器会拒绝，因此从这里起不计算补偿后的路径",
+            "Linha {0}: {1} não pode ser usado no plano YZ (G19) nem através de uma mudança de plano: um controlador recusa-o, por isso a partir daqui o caminho compensado não é calculado",
+        ],
+        Msg::CompNoWidth => [
+            "Line {0}: {1} has no D word with the diameter of the cutter, so the compensated path is not worked out",
+            "Línea {0}: {1} no lleva la palabra D con el diámetro de la fresa, así que no se calcula el camino compensado",
+            "Zeile {0}: {1} hat kein D-Wort mit dem Durchmesser des Fräsers, die korrigierte Bahn wird daher nicht berechnet",
+            "Ligne {0} : {1} n'a pas de mot D avec le diamètre de la fraise, la trajectoire compensée n'est donc pas calculée",
+            "Riga {0}: {1} non ha la parola D con il diametro della fresa, quindi il percorso compensato non viene calcolato",
+            "{0} 行目：{1} にカッター直径の D ワードがないため、補正後の経路は計算されません",
+            "第 {0} 行：{1} 没有给出刀具直径的 D 字，因此不计算补偿后的路径",
+            "Linha {0}: {1} não tem a palavra D com o diâmetro da fresa, por isso o caminho compensado não é calculado",
         ],
         Msg::CompLeadIn => [
             "Line {0}: the first move after {1} is {2} mm long, shorter than the radius of the tool ({3} mm), so a controller may refuse it or cut into the part",
@@ -6473,7 +6497,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 532);
+        assert_eq!(seen.len(), 534);
     }
 
     #[test]

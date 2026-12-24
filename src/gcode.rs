@@ -250,6 +250,37 @@ fn arc_geo(a: &ArcRec) -> Option<ArcGeo> {
     .filter(|g| g.centre.0.is_finite() && g.centre.1.is_finite() && g.sweep.is_finite())
 }
 
+/// The circle of an arc move as the tools that shift it need it: the two axes of its plane (0 is X, 1 is Y, 2 is Z), the centre in
+/// those two axes, the radius at the start and the signed sweep (positive counter-clockwise).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ArcShape {
+    pub axes: (usize, usize),
+    pub centre: (f64, f64),
+    pub radius: f64,
+    pub sweep: f64,
+}
+
+/// The circle of every arc of the program that has one, with its line (from 0), in the order of the program.
+pub(crate) fn arc_shapes(lines: &[String]) -> Vec<(usize, ArcShape)> {
+    trace(lines)
+        .arcs
+        .iter()
+        .filter_map(|a| {
+            arc_geo(a).map(|g| {
+                (
+                    a.line,
+                    ArcShape {
+                        axes: (g.axes.0, g.axes.1),
+                        centre: g.centre,
+                        radius: g.radius,
+                        sweep: g.sweep,
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
 /// The most points all the arcs of one program are cut into, by default (`arc_points_max` of the settings): a program with millions of
 /// big arcs would otherwise ask for gigabytes when its curves are worked out.
 pub const ARC_POINTS_MAX: usize = 20_000_000;
