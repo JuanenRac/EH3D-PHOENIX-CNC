@@ -81,7 +81,7 @@ impl Guard {
                 "Le contrôleur n'a pas répondu : la machine a été arrêtée et l'ordre n'a pas été renvoyé.",
                 "Il controllore non ha risposto: la macchina è stata fermata e l'ordine non è stato rinviato.",
                 "コントローラーが応答しませんでした。機械を停止し、命令は再送していません。",
-                "控制器没有应答：机床已停止，命令没有重发。",
+                "控制器没有应答：机器已停止，命令没有重发。",
                 "O controlador não respondeu: a máquina foi parada e a ordem não foi reenviada.",
             ],
             Guard::Tripped => [
@@ -111,7 +111,7 @@ impl Guard {
                 "La cible du jog n'a pas été renouvelée à temps : la machine reste immobile.",
                 "L'obiettivo del jog non è stato rinnovato in tempo: la macchina resta ferma.",
                 "ジョグの目標が時間内に更新されませんでした。機械は停止しています。",
-                "点动目标未及时更新：机床保持静止。",
+                "点动目标未及时更新：机器保持静止。",
                 "O alvo do jog não foi renovado a tempo: a máquina fica parada.",
             ],
             Guard::LineRefused => [
@@ -131,7 +131,7 @@ impl Guard {
                 "La position donnée par le contrôleur n'est pas crédible : la machine a été arrêtée.",
                 "La posizione data dal controllore non è credibile: la macchina è stata fermata.",
                 "コントローラーが示した位置は信用できません。機械を停止しました。",
-                "控制器给出的位置不可信：机床已停止。",
+                "控制器给出的位置不可信：机器已停止。",
                 "A posição dada pelo controlador não é credível: a máquina foi parada.",
             ],
             Guard::PositionUntrusted => [
@@ -141,7 +141,7 @@ impl Guard {
                 "Refusé : le contrôleur ne peut pas dire où est la machine sur cet axe, donc aucun déplacement en coordonnées machine n'est donné. Faites d'abord la prise d'origine des axes.",
                 "Rifiutato: il controllore non sa dire dove sia la macchina su quell'asse, quindi non viene dato nessun movimento in coordinate macchina. Eseguire prima l'azzeramento degli assi.",
                 "拒否しました：コントローラーはこの軸で機械の位置を示せないため、機械座標での移動は行いません。先に軸を原点復帰してください。",
-                "已拒绝：控制器无法给出该轴上机床的位置，因此不执行机床坐标下的移动。请先让各轴回原点。",
+                "已拒绝：控制器无法给出该轴上机器的位置，因此不执行机器坐标下的移动。请先让各轴回原点。",
                 "Recusado: o controlador não consegue dizer onde está a máquina nesse eixo, por isso não é dado nenhum movimento em coordenadas de máquina. Faça primeiro a referenciação dos eixos.",
             ],
         };

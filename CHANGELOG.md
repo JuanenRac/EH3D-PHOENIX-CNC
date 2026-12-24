@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **One word for one thing in the translations:** Spanish says "archivo" (it said "fichero" in places); Japanese says "スピンドル" for the spindle and "機械" for the machine; Chinese says "机器" for the machine; Italian says "livello" for a layer of a Gerber or drawing file. The term the suite already used most was taken; no native speaker reviewed it.
 - **The tests also run as the 32-bit Windows release is built** (CI job `release-32bit`): the release profile with the overflow checks on, for `i686-pc-windows-msvc`, so that an integer that overflows or a size that does not fit in 32 bits fails the build.
 - **A `G53` move is no longer shown as if its numbers were those of the program:** without `machine_zero`, or after `G10`, `G52` or `G92.3`, it is left out of the drawing, the times, the travel and box checks and the simulation, with the moves after it until the program names those axes again. The window says it over the path, in the statistics, in the summary before the start and in the log; `--report` and the tools that read the path say it in the eight languages and end with 1. A `G53` height is not judged by the rapid-below-surface check without the zero, and a canned cycle after it goes back to its `R` plane. Host test; not tried on a machine.
 

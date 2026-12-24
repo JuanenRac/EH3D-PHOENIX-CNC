@@ -258,7 +258,7 @@ pub fn refusal(path: &std::path::Path, code: &str, lang: &str) -> String {
 pub fn backup_note(file: &std::path::Path, copy: &std::path::Path, lang: &str) -> String {
     let row: [&str; 8] = [
         "The settings file that was not read was copied to {1} before the settings were saved over {0}",
-        "El fichero de ajustes que no se leyó se copió en {1} antes de guardar los ajustes sobre {0}",
+        "El archivo de ajustes que no se leyó se copió en {1} antes de guardar los ajustes sobre {0}",
         "Die nicht gelesene Einstellungsdatei wurde nach {1} kopiert, bevor die Einstellungen über {0} gespeichert wurden",
         "Le fichier de réglages qui n'a pas été lu a été copié vers {1} avant d'enregistrer les réglages sur {0}",
         "Il file delle impostazioni che non è stato letto è stato copiato in {1} prima di salvare le impostazioni su {0}",

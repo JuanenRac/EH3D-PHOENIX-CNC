@@ -113,8 +113,8 @@ pub fn resume_notice(lang: sc::Lang) -> &'static str {
         sc::Lang::De => "Maschine, Werkstücknullpunkt und Werkzeug prüfen und Abstand halten: Beim Fortsetzen fährt die Maschine selbst zur Haltestelle zurück und startet die Spindel, wenn das Programm sie eingeschaltet hatte.",
         sc::Lang::Fr => "Vérifiez la machine, le zéro pièce et l'outil, et restez à distance : à la reprise, la machine revient seule là où elle s'était arrêtée et démarre la broche si le programme l'avait mise en marche.",
         sc::Lang::Pt => "Verifique a máquina, o zero de trabalho e a ferramenta, e afaste-se: ao retomar, a máquina volta sozinha ao ponto onde parou e arranca o fuso se o programa o tinha ligado.",
-        sc::Lang::Zh => "请检查机床、工件零点和刀具，并远离机床：继续后机床会自行回到停止处，如果程序原先开着主轴，还会启动主轴。",
-        sc::Lang::Ja => "マシン、ワークのゼロ点、工具を確認し、離れてください。再開するとマシンは自動で停止位置に戻り、プログラムがスピンドルを回していた場合はスピンドルを始動します。",
+        sc::Lang::Zh => "请检查机器、工件零点和刀具，并远离机器：继续后机器会自行回到停止处，如果程序原先开着主轴，还会启动主轴。",
+        sc::Lang::Ja => "機械、ワークのゼロ点、工具を確認し、離れてください。再開すると機械は自動で停止位置に戻り、プログラムがスピンドルを回していた場合はスピンドルを始動します。",
     }
 }
 
@@ -127,8 +127,8 @@ pub fn stop_lost_notice(lang: sc::Lang) -> &'static str {
         sc::Lang::De => "Der Stoppbefehl hat den Server nicht erreicht: die Maschine bewegt sich vielleicht noch. Den Not-Halt der Maschine selbst benutzen",
         sc::Lang::Fr => "L'ordre d'arrêt n'est pas arrivé au serveur : la machine bouge peut-être encore. Utilisez l'arrêt d'urgence de la machine elle-même",
         sc::Lang::Pt => "A ordem de parar não chegou ao servidor: a máquina pode continuar em movimento. Use a paragem de emergência da própria máquina",
-        sc::Lang::Zh => "停止指令未送达服务器：机床可能仍在运动。请使用机床本身的急停按钮",
-        sc::Lang::Ja => "停止の指示がサーバーに届きませんでした。マシンはまだ動いている可能性があります。マシン本体の非常停止を使ってください",
+        sc::Lang::Zh => "停止指令未送达服务器：机器可能仍在运动。请使用机器本身的急停按钮",
+        sc::Lang::Ja => "停止の指示がサーバーに届きませんでした。機械はまだ動いている可能性があります。機械本体の非常停止を使ってください",
     }
 }
 
@@ -141,8 +141,8 @@ pub fn estop_plain_notice(lang: sc::Lang) -> &'static str {
         sc::Lang::De => "Der Server hat den Not-Halt nicht angenommen; stattdessen wurde der normale Stopp gesendet. Die Maschine ist nicht verriegelt: nachsehen",
         sc::Lang::Fr => "Le serveur n'a pas pris l'arrêt d'urgence ; l'arrêt normal a été envoyé à la place. La machine n'est pas verrouillée : vérifiez-la",
         sc::Lang::Pt => "O servidor não aceitou a paragem de emergência; foi enviada a paragem normal. A máquina não fica bloqueada: verifique-a",
-        sc::Lang::Zh => "服务器未接受急停指令，已改为发送普通停止。机床未被锁定：请查看机床",
-        sc::Lang::Ja => "サーバーは非常停止を受け付けず、代わりに通常の停止を送りました。マシンはロックされていません。確認してください",
+        sc::Lang::Zh => "服务器未接受急停指令，已改为发送普通停止。机器未被锁定：请查看机器",
+        sc::Lang::Ja => "サーバーは非常停止を受け付けず、代わりに通常の停止を送りました。機械はロックされていません。確認してください",
     }
 }
 
@@ -155,8 +155,8 @@ pub fn estop_lost_notice(lang: sc::Lang) -> &'static str {
         sc::Lang::De => "DER NOT-HALT HAT DEN SERVER NICHT ERREICHT: die Maschine bewegt sich vielleicht noch. Den Not-Halt der Maschine selbst benutzen",
         sc::Lang::Fr => "L'ARRÊT D'URGENCE N'EST PAS ARRIVÉ AU SERVEUR : la machine bouge peut-être encore. Utilisez l'arrêt d'urgence de la machine elle-même",
         sc::Lang::Pt => "A PARAGEM DE EMERGÊNCIA NÃO CHEGOU AO SERVIDOR: a máquina pode continuar em movimento. Use a paragem de emergência da própria máquina",
-        sc::Lang::Zh => "急停指令未送达服务器：机床可能仍在运动。请使用机床本身的急停按钮",
-        sc::Lang::Ja => "非常停止がサーバーに届きませんでした。マシンはまだ動いている可能性があります。マシン本体の非常停止を使ってください",
+        sc::Lang::Zh => "急停指令未送达服务器：机器可能仍在运动。请使用机器本身的急停按钮",
+        sc::Lang::Ja => "非常停止がサーバーに届きませんでした。機械はまだ動いている可能性があります。機械本体の非常停止を使ってください",
     }
 }
 

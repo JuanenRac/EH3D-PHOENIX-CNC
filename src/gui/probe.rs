@@ -87,8 +87,8 @@ pub(super) fn word(lang: Lang, w: W) -> &'static str {
             "Die Maschine bewegt sich: der Kopf fährt bis zu {depth} mm mit {feed} mm/min nach unten, bis der Taster schließt, das Z des Werkstücks wird auf {plate} mm gesetzt und der Kopf fährt {retract} mm hoch.",
             "La machine va bouger : la tête descend jusqu'à {depth} mm à {feed} mm/min jusqu'à ce que la sonde se ferme, le Z de la pièce est réglé à {plate} mm et la tête remonte de {retract} mm.",
             "La macchina si muoverà: la testa scende fino a {depth} mm a {feed} mm/min finché la sonda si chiude, lo Z del pezzo viene impostato a {plate} mm e la testa sale di {retract} mm.",
-            "マシンが動きます：プローブが閉じるまで、ヘッドは {feed} mm/min で最大 {depth} mm 下がり、ワークの Z を {plate} mm に設定して {retract} mm 上がります。",
-            "机床将会移动：刀头以 {feed} mm/min 的速度最多下降 {depth} mm，直到探针闭合，工件的 Z 设为 {plate} mm，然后刀头上升 {retract} mm。",
+            "機械が動きます：プローブが閉じるまで、ヘッドは {feed} mm/min で最大 {depth} mm 下がり、ワークの Z を {plate} mm に設定して {retract} mm 上がります。",
+            "机器将会移动：刀头以 {feed} mm/min 的速度最多下降 {depth} mm，直到探针闭合，工件的 Z 设为 {plate} mm，然后刀头上升 {retract} mm。",
             "A máquina vai mover-se: a cabeça desce até {depth} mm a {feed} mm/min até a sonda fechar, o Z da peça é definido em {plate} mm e a cabeça sobe {retract} mm.",
         ],
         W::BodyGrid => [
@@ -97,8 +97,8 @@ pub(super) fn word(lang: Lang, w: W) -> &'static str {
             "Die Maschine bewegt sich: der Kopf tastet {points} Punkte ({nx} x {ny}) auf {w} x {h} mm ab und fährt dazwischen auf {clear} mm hoch. Die Karte wird gespeichert und kann danach das Programm korrigieren.",
             "La machine va bouger : la tête palpe {points} points ({nx} x {ny}) sur {w} x {h} mm, en remontant à {clear} mm entre eux. La carte est conservée et peut ensuite corriger le programme.",
             "La macchina si muoverà: la testa tasta {points} punti ({nx} x {ny}) su {w} x {h} mm, salendo a {clear} mm tra l'uno e l'altro. La mappa viene conservata e poi può correggere il programma.",
-            "マシンが動きます：ヘッドは {w} x {h} mm の範囲で {points} 点（{nx} x {ny}）をプローブし、点の間では {clear} mm まで上がります。マップは保存され、その後プログラムを補正できます。",
-            "机床将会移动：刀头在 {w} x {h} mm 范围内探测 {points} 个点（{nx} x {ny}），点与点之间升到 {clear} mm。高度图会被保存，之后可用来校正程序。",
+            "機械が動きます：ヘッドは {w} x {h} mm の範囲で {points} 点（{nx} x {ny}）をプローブし、点の間では {clear} mm まで上がります。マップは保存され、その後プログラムを補正できます。",
+            "机器将会移动：刀头在 {w} x {h} mm 范围内探测 {points} 个点（{nx} x {ny}），点与点之间升到 {clear} mm。高度图会被保存，之后可用来校正程序。",
             "A máquina vai mover-se: a cabeça sonda {points} pontos ({nx} x {ny}) sobre {w} x {h} mm, subindo a {clear} mm entre eles. O mapa fica guardado e depois pode corrigir o programa.",
         ],
         W::Go => [

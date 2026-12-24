@@ -1147,7 +1147,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Ligne {0} : G53 se déplace en coordonnées machine et ignore le zéro pièce",
             "Riga {0}: G53 si muove in coordinate macchina e ignora lo zero pezzo",
             "{0} 行目：G53 は機械座標で動き、ワークのゼロ点を無視します",
-            "第 {0} 行：G53 按机床坐标移动，忽略工件零点",
+            "第 {0} 行：G53 按机器坐标移动，忽略工件零点",
             "Linha {0}: G53 move-se em coordenadas da máquina e ignora o zero da peça",
         ],
         Msg::Wcs => [
@@ -1586,8 +1586,8 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Orte der Maschine (mm, Maschinenkoordinaten), an die das Werkzeug nicht fahren darf, etwa ein Spannelement oder ein Schraubstock. Jede Sperrbox wird {0} mm größer geprüft.",
             "Endroits de la machine (mm, coordonnées machine) où l'outil ne doit pas aller, comme une bride ou un étau. Chaque boîte est testée {0} mm plus grande.",
             "Luoghi della macchina (mm, coordinate macchina) dove l'utensile non deve andare, come un morsetto o una morsa. Ogni riquadro viene verificato più grande di {0} mm.",
-            "工具が入ってはいけないマシン上の場所（mm、マシン座標。クランプや万力など）。各ボックスは {0} mm 大きくして検査します。",
-            "刀具不得进入的机床位置（毫米，机床坐标），如夹具或虎钳。每个盒子按放大 {0} 毫米来检查。",
+            "工具が入ってはいけない機械上の場所（mm、機械座標。クランプや万力など）。各ボックスは {0} mm 大きくして検査します。",
+            "刀具不得进入的机器位置（毫米，机器坐标），如夹具或虎钳。每个盒子按放大 {0} 毫米来检查。",
             "Locais da máquina (mm, coordenadas da máquina) onde a ferramenta não deve ir, como um grampo ou um torno. Cada caixa é verificada {0} mm maior.",
         ],
         Msg::KeepNone => [
@@ -1816,8 +1816,8 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Makro: die Maschine muss frei sein; stoppen Sie zuerst das Programm",
             "macro : la machine doit être libre ; arrêtez d'abord le programme",
             "macro: la macchina deve essere libera; fermare prima il programma",
-            "マクロ：マシンが待機中である必要があります。先にプログラムを停止してください",
-            "宏：机床必须空闲；请先停止程序",
+            "マクロ：機械が待機中である必要があります。先にプログラムを停止してください",
+            "宏：机器必须空闲；请先停止程序",
             "macro: a máquina tem de estar livre; pare primeiro o programa",
         ],
         Msg::MacroSent => [
@@ -2836,8 +2836,8 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Maschinenprofile",
             "Profils de machine",
             "Profili macchina",
-            "マシンプロファイル",
-            "机床配置文件",
+            "機械プロファイル",
+            "机器配置文件",
             "Perfis de máquina",
         ],
         Msg::SetProfileNone => [
@@ -2886,8 +2886,8 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Ein Profil enthält Verfahrweg, Spindeldrehzahl, Vorschübe und Taster einer Maschine: anklicken, um die Werte zu übernehmen, dann OK.",
             "Un profil garde la course, la vitesse de broche, les avances et la sonde d'une machine : cliquez sur l'un pour prendre ses valeurs, puis OK.",
             "Un profilo contiene la corsa, la velocità del mandrino, gli avanzamenti e la sonda di una macchina: fai clic su uno per prenderne i valori, poi OK.",
-            "プロファイルは、マシンのストローク、スピンドル回転数、送り速度、プローブを保存します。クリックして値を取り込み、OK を押します。",
-            "配置文件保存一台机床的行程、主轴转速、进给和探针：点击其一以采用其值，然后点击确定。",
+            "プロファイルは、機械のストローク、スピンドル回転数、送り速度、プローブを保存します。クリックして値を取り込み、OK を押します。",
+            "配置文件保存一台机器的行程、主轴转速、进给和探针：点击其一以采用其值，然后点击确定。",
             "Um perfil guarda o curso, a velocidade do fuso, os avanços e a sonda de uma máquina: clique num para tomar os seus valores e depois em OK.",
         ],
         Msg::MenuTransform => [
@@ -3066,8 +3066,8 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Zeile {0}: dieser Code verwendet Maschinenpositionen oder verschiebt den Nullpunkt und lässt sich nicht transformieren",
             "Ligne {0} : ce code utilise des positions machine ou décale le zéro et ne peut pas être transformé",
             "Riga {0}: questo codice usa posizioni macchina o sposta lo zero e non si può trasformare",
-            "{0} 行目：このコードはマシン座標を使うか原点をずらすため、変換できません",
-            "第 {0} 行：此代码使用机床位置或移动零点，无法变换",
+            "{0} 行目：このコードは機械座標を使うか原点をずらすため、変換できません",
+            "第 {0} 行：此代码使用机器位置或移动零点，无法变换",
             "Linha {0}: este código usa posições da máquina ou desloca o zero e não se pode transformar",
         ],
         Msg::TfWhyUnsupported => [
@@ -3082,7 +3082,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::LayerOnlyBoard => [
             "--layer and --mirror only apply to a board file (Gerber or Excellon), and this file is read as a drawing",
-            "--layer y --mirror solo se aplican a un fichero de placa (Gerber o Excellon), y este fichero se lee como un dibujo",
+            "--layer y --mirror solo se aplican a un archivo de placa (Gerber o Excellon), y este archivo se lee como un dibujo",
             "--layer und --mirror gelten nur für eine Platinendatei (Gerber oder Excellon), und diese Datei wird als Zeichnung gelesen",
             "--layer et --mirror ne s'appliquent qu'à un fichier de carte (Gerber ou Excellon), et ce fichier est lu comme un dessin",
             "--layer e --mirror valgono solo per un file di scheda (Gerber o Excellon), e questo file è letto come un disegno",
@@ -3127,7 +3127,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Axe {0} : le programme couvre {1} mm et la course de la machine est de {2} mm",
             "Asse {0}: il programma copre {1} mm e la corsa della macchina è di {2} mm",
             "{0} 軸：プログラムの範囲は {1} mm ですが、機械の移動量は {2} mm です",
-            "{0} 轴：程序跨度为 {1} mm，而机床行程为 {2} mm",
+            "{0} 轴：程序跨度为 {1} mm，而机器行程为 {2} mm",
             "Eixo {0}: o programa abrange {1} mm e o curso da máquina é de {2} mm",
         ],
         Msg::ExtentsNone => [
@@ -3226,8 +3226,8 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Kein Maschinenprofil heißt '{0}': die Einstellungen bleiben wie sie sind",
             "Aucun profil de machine ne s'appelle '{0}' : les réglages restent tels quels",
             "Nessun profilo macchina si chiama '{0}': le impostazioni restano come sono",
-            "'{0}' という名前のマシンプロファイルはありません。設定はそのままです",
-            "没有名为 '{0}' 的机床配置文件：设置保持不变",
+            "'{0}' という名前の機械プロファイルはありません。設定はそのままです",
+            "没有名为 '{0}' 的机器配置文件：设置保持不变",
             "Nenhum perfil de máquina se chama '{0}': as definições ficam como estão",
         ],
         Msg::TfStart => [
@@ -3477,7 +3477,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Le programme a demandé en dernier l'outil T{0} : vérifiez que c'est celui de la machine (aucun changement d'outil n'est fait)",
             "Il programma ha chiesto per ultimo l'utensile T{0}: controlla che sia quello nella macchina (non viene fatto alcun cambio utensile)",
             "プログラムが最後に要求した工具は T{0} です。機械に付いている工具か確認してください（工具交換は行いません）",
-            "程序最后要求的刀具是 T{0}：请确认机床上装的就是它（不会执行换刀）",
+            "程序最后要求的刀具是 T{0}：请确认机器上装的就是它（不会执行换刀）",
             "O programa pediu por último a ferramenta T{0}: confirme que é a que está na máquina (não é feita nenhuma troca de ferramenta)",
         ],
         Msg::SlSpindle => [
@@ -3527,7 +3527,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "La ligne {0} a décalé le zéro (G92, G10 ou G52) : la machine doit déjà avoir ce décalage, il n'est pas répété",
             "La riga {0} ha spostato lo zero (G92, G10 o G52): la macchina deve già avere quello spostamento, non viene ripetuto",
             "{0} 行目でゼロ点がずらされました（G92、G10、G52）。機械にそのずれが既にある必要があり、繰り返しません",
-            "第 {0} 行移动了零点（G92、G10 或 G52）：机床必须已有该偏移，不会重复执行",
+            "第 {0} 行移动了零点（G92、G10 或 G52）：机器必须已有该偏移，不会重复执行",
             "A linha {0} deslocou o zero (G92, G10 ou G52): a máquina já tem de ter esse deslocamento, não é repetido",
         ],
         Msg::SlRefEmpty => [
@@ -3607,7 +3607,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "J'ai vérifié l'outil, la broche et le zéro de la machine, et je sais qu'elle bouge après Reprendre",
             "Ho controllato l'utensile, il mandrino e lo zero della macchina e so che si muove dopo Riprendi",
             "工具、スピンドル、機械のゼロ点を確認しました。再開を押すと機械が動くことを理解しています",
-            "我已检查刀具、主轴和机床零点，并知道按“继续”后机床会移动",
+            "我已检查刀具、主轴和机器零点，并知道按“继续”后机器会移动",
             "Verifiquei a ferramenta, o fuso e o zero da máquina e sei que ela se move depois de eu carregar em Continuar",
         ],
         Msg::SlPrepare => [
@@ -3762,7 +3762,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::AtcIssueFile => [
             "table file: {0}",
-            "fichero de la tabla: {0}",
+            "archivo de la tabla: {0}",
             "Tabellendatei: {0}",
             "fichier de la table : {0}",
             "file della tabella: {0}",
@@ -3842,7 +3842,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::AtcErrTooBig => [
             "the file is bigger than 16 KiB and was not read",
-            "el fichero pesa más de 16 KiB y no se ha leído",
+            "el archivo pesa más de 16 KiB y no se ha leído",
             "die Datei ist größer als 16 KiB und wurde nicht gelesen",
             "le fichier dépasse 16 Kio et n'a pas été lu",
             "il file supera i 16 KiB e non è stato letto",
@@ -3852,7 +3852,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::AtcErrUnreadable => [
             "the file could not be read",
-            "no se ha podido leer el fichero",
+            "no se ha podido leer el archivo",
             "die Datei konnte nicht gelesen werden",
             "le fichier n'a pas pu être lu",
             "il file non ha potuto essere letto",
@@ -3992,7 +3992,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::AtcTableNone => [
             "No table of slots: the rack and the pitch place every tool. Table file: {0}",
-            "Sin tabla de huecos: el almacén y el paso sitúan cada herramienta. Fichero de la tabla: {0}",
+            "Sin tabla de huecos: el almacén y el paso sitúan cada herramienta. Archivo de la tabla: {0}",
             "Keine Platztabelle: Magazin und Abstand legen jedes Werkzeug fest. Tabellendatei: {0}",
             "Pas de table d'emplacements : le magasin et le pas placent chaque outil. Fichier de la table : {0}",
             "Nessuna tabella dei posti: il magazzino e il passo posizionano ogni utensile. File della tabella: {0}",
@@ -4002,7 +4002,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::AtcCreate => [
             "Create the example table file",
-            "Crear el fichero de tabla de ejemplo",
+            "Crear el archivo de tabla de ejemplo",
             "Beispiel-Tabellendatei anlegen",
             "Créer le fichier de table d'exemple",
             "Creare il file di tabella di esempio",
@@ -4012,7 +4012,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::FileMade => [
             "File written: {0}",
-            "Fichero escrito: {0}",
+            "Archivo escrito: {0}",
             "Datei geschrieben: {0}",
             "Fichier écrit : {0}",
             "File scritto: {0}",
@@ -4022,7 +4022,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::FileExists => [
             "The file is there already and was left as it is: {0}",
-            "El fichero ya existe y se ha dejado como estaba: {0}",
+            "El archivo ya existe y se ha dejado como estaba: {0}",
             "Die Datei gibt es schon und blieb unverändert: {0}",
             "Le fichier existe déjà et a été laissé tel quel : {0}",
             "Il file esiste già ed è stato lasciato com'era: {0}",
@@ -4032,7 +4032,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::FileError => [
             "The file could not be written: {0}",
-            "No se ha podido escribir el fichero: {0}",
+            "No se ha podido escribir el archivo: {0}",
             "Die Datei konnte nicht geschrieben werden: {0}",
             "Le fichier n'a pas pu être écrit : {0}",
             "Il file non ha potuto essere scritto: {0}",
@@ -4056,7 +4056,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Spindeldrehzahl: {0}",
             "Vitesse de la broche : {0}",
             "Velocità del mandrino: {0}",
-            "主軸回転数：{0}",
+            "スピンドル回転数：{0}",
             "主轴转速：{0}",
             "Velocidade do fuso: {0}",
         ],
@@ -4072,7 +4072,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::MatFileThere => [
             "Library file: {0}",
-            "Fichero de la biblioteca: {0}",
+            "Archivo de la biblioteca: {0}",
             "Bibliotheksdatei: {0}",
             "Fichier de la bibliothèque : {0}",
             "File della libreria: {0}",
@@ -4082,7 +4082,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::MatFileNone => [
             "No library file yet: the built-in library is used. Your file would be: {0}",
-            "Aún no hay fichero de biblioteca: se usa la incorporada. Tu fichero sería: {0}",
+            "Aún no hay archivo de biblioteca: se usa la incorporada. Tu archivo sería: {0}",
             "Noch keine Bibliotheksdatei: die eingebaute wird benutzt. Deine Datei wäre: {0}",
             "Pas encore de fichier de bibliothèque : la bibliothèque intégrée est utilisée. Votre fichier serait : {0}",
             "Ancora nessun file della libreria: si usa quella incorporata. Il tuo file sarebbe: {0}",
@@ -4092,7 +4092,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::MatCreate => [
             "Create the example file",
-            "Crear el fichero de ejemplo",
+            "Crear el archivo de ejemplo",
             "Beispieldatei anlegen",
             "Créer le fichier d'exemple",
             "Creare il file di esempio",
@@ -4152,7 +4152,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::MatReplaceAsk => [
             "The library file is there already. Replace it with this library?",
-            "El fichero de la biblioteca ya existe. ¿Sustituirlo por esta biblioteca?",
+            "El archivo de la biblioteca ya existe. ¿Sustituirlo por esta biblioteca?",
             "Die Bibliotheksdatei gibt es schon. Durch diese Bibliothek ersetzen?",
             "Le fichier de la bibliothèque existe déjà. Le remplacer par cette bibliothèque ?",
             "Il file della libreria esiste già. Sostituirlo con questa libreria?",
@@ -4212,7 +4212,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::MatErrName => [
             "row {0}: the name is empty or has characters the file cannot keep",
-            "fila {0}: el nombre está vacío o tiene caracteres que el fichero no puede guardar",
+            "fila {0}: el nombre está vacío o tiene caracteres que el archivo no puede guardar",
             "Zeile {0}: der Name ist leer oder enthält Zeichen, die die Datei nicht speichern kann",
             "ligne {0} : le nom est vide ou contient des caractères que le fichier ne peut pas garder",
             "riga {0}: il nome è vuoto o contiene caratteri che il file non può conservare",
@@ -4292,7 +4292,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::BmSame => [
             "The bookmarks file has these bookmarks already",
-            "El fichero de marcadores ya tiene estos marcadores",
+            "El archivo de marcadores ya tiene estos marcadores",
             "Die Lesezeichendatei enthält diese Lesezeichen schon",
             "Le fichier des signets a déjà ces signets",
             "Il file dei segnalibri ha già questi segnalibri",
@@ -4312,7 +4312,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::BmNoFile => [
             "The program has no file yet: save it first, the bookmarks are kept next to it",
-            "El programa aún no tiene fichero: guárdalo primero, los marcadores se guardan junto a él",
+            "El programa aún no tiene archivo: guárdalo primero, los marcadores se guardan junto a él",
             "Das Programm hat noch keine Datei: speichere es zuerst, die Lesezeichen liegen daneben",
             "Le programme n'a pas encore de fichier : enregistrez-le d'abord, les signets sont gardés à côté",
             "Il programma non ha ancora un file: salvalo prima, i segnalibri restano accanto",
@@ -4322,7 +4322,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::BmNoMarksFile => [
             "There is no bookmarks file next to the program: {0}",
-            "No hay fichero de marcadores junto al programa: {0}",
+            "No hay archivo de marcadores junto al programa: {0}",
             "Neben dem Programm gibt es keine Lesezeichendatei: {0}",
             "Il n'y a pas de fichier de signets à côté du programme : {0}",
             "Accanto al programma non c'è un file di segnalibri: {0}",
@@ -4332,7 +4332,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::BmStale => [
             "The bookmarks file belongs to another version of the program and was left out",
-            "El fichero de marcadores es de otra versión del programa y se ha dejado fuera",
+            "El archivo de marcadores es de otra versión del programa y se ha dejado fuera",
             "Die Lesezeichendatei gehört zu einer anderen Fassung des Programms und wurde ausgelassen",
             "Le fichier des signets appartient à une autre version du programme et a été écarté",
             "Il file dei segnalibri appartiene a un'altra versione del programma ed è stato escluso",
@@ -4342,7 +4342,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::BmUnreadable => [
             "The bookmarks file is too big, cannot be read or is not a bookmarks file",
-            "El fichero de marcadores es demasiado grande, no se puede leer o no es un fichero de marcadores",
+            "El archivo de marcadores es demasiado grande, no se puede leer o no es un archivo de marcadores",
             "Die Lesezeichendatei ist zu groß, nicht lesbar oder keine Lesezeichendatei",
             "Le fichier des signets est trop gros, illisible ou n'est pas un fichier de signets",
             "Il file dei segnalibri è troppo grande, illeggibile o non è un file di segnalibri",
@@ -4352,7 +4352,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::BmReplaceAsk => [
             "The bookmarks file is there already. Replace it with these bookmarks?",
-            "El fichero de marcadores ya existe. ¿Sustituirlo por estos marcadores?",
+            "El archivo de marcadores ya existe. ¿Sustituirlo por estos marcadores?",
             "Die Lesezeichendatei gibt es schon. Durch diese Lesezeichen ersetzen?",
             "Le fichier des signets existe déjà. Le remplacer par ces signets ?",
             "Il file dei segnalibri esiste già. Sostituirlo con questi segnalibri?",
@@ -4362,7 +4362,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::SetBmLoad => [
             "Read the bookmarks file of a program when it is opened",
-            "Leer el fichero de marcadores de un programa al abrirlo",
+            "Leer el archivo de marcadores de un programa al abrirlo",
             "Beim Öffnen eines Programms dessen Lesezeichendatei lesen",
             "Lire le fichier des signets d'un programme à son ouverture",
             "Leggere il file dei segnalibri di un programma quando lo si apre",
@@ -4372,7 +4372,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::SetBmConfirm => [
             "Ask before replacing a bookmarks file",
-            "Preguntar antes de sustituir un fichero de marcadores",
+            "Preguntar antes de sustituir un archivo de marcadores",
             "Vor dem Ersetzen einer Lesezeichendatei nachfragen",
             "Demander avant de remplacer un fichier de signets",
             "Chiedere prima di sostituire un file di segnalibri",
@@ -4462,7 +4462,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::ToolsIssueFile => [
             "tool table file: {0}",
-            "fichero de la tabla de herramientas: {0}",
+            "archivo de la tabla de herramientas: {0}",
             "Werkzeugtabellen-Datei: {0}",
             "fichier de la table d'outils : {0}",
             "file della tabella utensili: {0}",
@@ -4482,7 +4482,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::ToolsIoNothing => [
             "no tool could be read from the file",
-            "no se pudo leer ninguna herramienta del fichero",
+            "no se pudo leer ninguna herramienta del archivo",
             "aus der Datei konnte kein Werkzeug gelesen werden",
             "aucun outil n'a pu être lu dans le fichier",
             "dal file non è stato possibile leggere alcun utensile",
@@ -4532,7 +4532,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::ToolsErrName => [
             "the name has nothing in it once the signs of the file are taken out",
-            "el nombre queda vacío al quitar los signos propios del fichero",
+            "el nombre queda vacío al quitar los signos propios del archivo",
             "der Name ist leer, wenn die Zeichen der Datei entfernt sind",
             "le nom est vide une fois retirés les signes propres au fichier",
             "il nome resta vuoto una volta tolti i segni propri del file",
@@ -4786,7 +4786,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Zeile {0}: {1} fehlt etwas, das der gewählte Dialekt braucht (ein Wort, die Ebene, die laufende Spindel, G98 oder cycle_shift), oder hat eine Form, die nicht berechnet wird; seine Bewegungen fehlen daher in der Bahn",
             "Ligne {0} : il manque à {1} un élément exigé par le dialecte choisi (un mot, le plan, la broche en marche, G98 ou cycle_shift) ou sa forme n'est pas calculée, ses mouvements ne sont donc pas dans la trajectoire",
             "Riga {0}: a {1} manca qualcosa che il dialetto scelto richiede (una parola, il piano, il mandrino in moto, G98 o cycle_shift) o ha una forma non calcolata, quindi i suoi movimenti non sono nel percorso",
-            "{0} 行目：{1} に選択した方言が必要とするもの（ワード、平面、主軸回転、G98、cycle_shift）がないか、展開しない形式です。その移動は経路に含まれません",
+            "{0} 行目：{1} に選択した方言が必要とするもの（ワード、平面、スピンドル回転、G98、cycle_shift）がないか、展開しない形式です。その移動は経路に含まれません",
             "第 {0} 行：{1} 缺少所选方言需要的内容（字、平面、主轴运转、G98 或 cycle_shift），或其形式不展开，其移动不在路径中",
             "Linha {0}: falta a {1} algo que o dialeto escolhido exige (uma palavra, o plano, a árvore em rotação, G98 ou cycle_shift) ou tem uma forma que não é calculada, por isso os seus movimentos não estão no caminho",
         ],
@@ -4932,7 +4932,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::StockOff => [
             "The stock simulation is off: set stock_sim = on in the motion file to run it",
-            "La simulación del material está apagada: pon stock_sim = on en el fichero de movimiento para ejecutarla",
+            "La simulación del material está apagada: pon stock_sim = on en el archivo de movimiento para ejecutarla",
             "Die Rohteilsimulation ist aus: stock_sim = on in der Bewegungsdatei setzen, um sie auszuführen",
             "La simulation de la matière est désactivée : mettez stock_sim = on dans le fichier de mouvement pour l'exécuter",
             "La simulazione del materiale è spenta: imposta stock_sim = on nel file di movimento per eseguirla",
@@ -5002,7 +5002,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::AutolevelOff => [
             "The autolevel is off: set autolevel = on in the motion file to run it",
-            "El autonivelado está apagado: pon autolevel = on en el fichero de movimiento para ejecutarlo",
+            "El autonivelado está apagado: pon autolevel = on en el archivo de movimiento para ejecutarlo",
             "Das Autolevel ist aus: autolevel = on in der Bewegungsdatei setzen, um es auszuführen",
             "Le nivellement automatique est désactivé : mettez autolevel = on dans le fichier de mouvement pour l'exécuter",
             "L'autolivellamento è spento: imposta autolevel = on nel file di movimento per eseguirlo",
@@ -5632,7 +5632,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::FmtUnknownProfile => [
             "No format profile is named '{0}' (grbl, full, generic, marlin, klipper) and no file has that name",
-            "Ningún perfil de formato se llama '{0}' (grbl, full, generic, marlin, klipper) y ningún fichero tiene ese nombre",
+            "Ningún perfil de formato se llama '{0}' (grbl, full, generic, marlin, klipper) y ningún archivo tiene ese nombre",
             "Kein Formatprofil heißt '{0}' (grbl, full, generic, marlin, klipper) und keine Datei hat diesen Namen",
             "Aucun profil de format ne s'appelle '{0}' (grbl, full, generic, marlin, klipper) et aucun fichier n'a ce nom",
             "Nessun profilo di formato si chiama '{0}' (grbl, full, generic, marlin, klipper) e nessun file ha quel nome",
@@ -6266,7 +6266,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Spindel bei Pause stoppen (GRBL, nicht an Maschine erprobt)",
             "Arrêter la broche en pause (GRBL, non essayé sur machine)",
             "Ferma il mandrino in pausa (GRBL, non provato su macchina)",
-            "一時停止で主軸を止める（GRBL、実機では未確認）",
+            "一時停止でスピンドルを止める（GRBL、実機では未確認）",
             "暂停时停止主轴（GRBL，未在实机上试过）",
             "Parar o fuso na pausa (GRBL, não testado em máquina)",
         ],
@@ -6276,13 +6276,13 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Die Pause sendet zusätzlich das Sicherheitstür-Byte (0x84): GRBL und grblHAL stoppen Spindel und Kühlmittel und starten sie wieder, wenn Sie Start drücken (erneut drücken, wenn die Maschine in Door bleibt). Standardmäßig aus; gilt ab dem nächsten Öffnen des Programms. Nicht an einer echten Maschine erprobt: mit freistehendem Werkzeug ausprobieren.",
             "La pause envoie aussi l'octet de porte de sécurité (0x84) : GRBL et grblHAL arrêtent la broche et l'arrosage et les relancent quand vous appuyez sur Démarrer (appuyez de nouveau si la machine reste en Door). Désactivé par défaut ; pris en compte à la prochaine ouverture du programme. Non essayé sur une machine réelle : essayez avec l'outil dégagé de la pièce.",
             "La pausa invia anche il byte della porta di sicurezza (0x84): GRBL e grblHAL fermano il mandrino e il refrigerante e li riavviano quando si preme Avvia (premerlo di nuovo se la macchina resta in Door). Disattivata in origine; vale dalla prossima apertura del programma. Non provata su una macchina reale: provarla con l'utensile lontano dal pezzo.",
-            "一時停止時に安全ドアのバイト（0x84）も送ります。GRBL と grblHAL は主軸とクーラントを止め、開始を押すと再び動かします（Door のままならもう一度押してください）。既定はオフで、次にプログラムを開いたときから有効です。実機では未確認です。工具をワークから離した状態で試してください。",
-            "暂停时还发送安全门字节（0x84）：GRBL 和 grblHAL 会停止主轴和冷却液，按开始后重新启动（如果机床仍处于 Door 状态，请再按一次）。默认关闭；下次打开程序时生效。未在实机上试过：请在刀具离开工件时试用。",
+            "一時停止時に安全ドアのバイト（0x84）も送ります。GRBL と grblHAL はスピンドルとクーラントを止め、開始を押すと再び動かします（Door のままならもう一度押してください）。既定はオフで、次にプログラムを開いたときから有効です。実機では未確認です。工具をワークから離した状態で試してください。",
+            "暂停时还发送安全门字节（0x84）：GRBL 和 grblHAL 会停止主轴和冷却液，按开始后重新启动（如果机器仍处于 Door 状态，请再按一次）。默认关闭；下次打开程序时生效。未在实机上试过：请在刀具离开工件时试用。",
             "A pausa envia também o byte da porta de segurança (0x84): o GRBL e o grblHAL param o fuso e o refrigerante e voltam a ligá-los ao premir Iniciar (prima de novo se a máquina continuar em Door). Desligada de origem; aplica-se na próxima abertura do programa. Não testada numa máquina real: experimente com a ferramenta afastada da peça.",
         ],
         Msg::ArrayOff => [
             "The drill array is off: set drill_array = on in the motion file to make the program",
-            "La matriz de taladros está apagada: pon drill_array = on en el fichero de movimiento para hacer el programa",
+            "La matriz de taladros está apagada: pon drill_array = on en el archivo de movimiento para hacer el programa",
             "Das Bohrraster ist aus: drill_array = on in der Bewegungsdatei setzen, um das Programm zu erzeugen",
             "La matrice de perçage est désactivée : mettez drill_array = on dans le fichier de mouvement pour créer le programme",
             "La matrice di foratura è disattivata: imposta drill_array = on nel file di movimento per creare il programma",
@@ -6302,7 +6302,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::ArrayTooMany => [
             "The drill array would make {0} holes and the limit is {1} (array_max_holes in the motion file): nothing was made",
-            "La matriz de taladros haría {0} agujeros y el límite es {1} (array_max_holes en el fichero de movimiento): no se ha hecho nada",
+            "La matriz de taladros haría {0} agujeros y el límite es {1} (array_max_holes en el archivo de movimiento): no se ha hecho nada",
             "Das Bohrraster würde {0} Löcher erzeugen, die Grenze ist {1} (array_max_holes in der Bewegungsdatei): es wurde nichts erzeugt",
             "La matrice de perçage ferait {0} trous et la limite est {1} (array_max_holes dans le fichier de mouvement) : rien n'a été fait",
             "La matrice di foratura farebbe {0} fori e il limite è {1} (array_max_holes nel file di movimento): non è stato fatto nulla",
@@ -6312,7 +6312,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::PocketRectOff => [
             "The rectangular pocket is off: set pocket_rect = on in the motion file to make the program",
-            "El bolsillo rectangular está apagado: pon pocket_rect = on en el fichero de movimiento para hacer el programa",
+            "El bolsillo rectangular está apagado: pon pocket_rect = on en el archivo de movimiento para hacer el programa",
             "Die Rechtecktasche ist aus: pocket_rect = on in der Bewegungsdatei setzen, um das Programm zu erzeugen",
             "La poche rectangulaire est désactivée : mettez pocket_rect = on dans le fichier de mouvement pour créer le programme",
             "La tasca rettangolare è disattivata: imposta pocket_rect = on nel file di movimento per creare il programma",
@@ -6322,7 +6322,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::PocketRoundOff => [
             "The round pocket is off: set pocket_round = on in the motion file to make the program",
-            "El bolsillo circular está apagado: pon pocket_round = on en el fichero de movimiento para hacer el programa",
+            "El bolsillo circular está apagado: pon pocket_round = on en el archivo de movimiento para hacer el programa",
             "Die Rundtasche ist aus: pocket_round = on in der Bewegungsdatei setzen, um das Programm zu erzeugen",
             "La poche circulaire est désactivée : mettez pocket_round = on dans le fichier de mouvement pour créer le programme",
             "La tasca circolare è disattivata: imposta pocket_round = on nel file di movimento per creare il programma",
@@ -6342,7 +6342,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::PocketTooMany => [
             "The pocket would make {0} rings and the limit is {1} (rect_max_ops or round_max_ops in the motion file): nothing was made",
-            "El bolsillo haría {0} anillos y el límite es {1} (rect_max_ops o round_max_ops en el fichero de movimiento): no se ha hecho nada",
+            "El bolsillo haría {0} anillos y el límite es {1} (rect_max_ops o round_max_ops en el archivo de movimiento): no se ha hecho nada",
             "Die Tasche würde {0} Ringe erzeugen, die Grenze ist {1} (rect_max_ops oder round_max_ops in der Bewegungsdatei): es wurde nichts erzeugt",
             "La poche ferait {0} anneaux et la limite est {1} (rect_max_ops ou round_max_ops dans le fichier de mouvement) : rien n'a été fait",
             "La tasca farebbe {0} anelli e il limite è {1} (rect_max_ops o round_max_ops nel file di movimento): non è stato fatto nulla",
@@ -6362,7 +6362,7 @@ fn table(m: Msg) -> [&'static str; 8] {
         ],
         Msg::FileUtf16 => [
             "the file is text in UTF-16 (utf16) and was not read: save it as UTF-8",
-            "el fichero es texto en UTF-16 (utf16) y no se ha leído: guárdelo como UTF-8",
+            "el archivo es texto en UTF-16 (utf16) y no se ha leído: guárdelo como UTF-8",
             "die Datei ist Text in UTF-16 (utf16) und wurde nicht gelesen: speichern Sie sie als UTF-8",
             "le fichier est du texte en UTF-16 (utf16) et n'a pas été lu : enregistrez-le en UTF-8",
             "il file è testo in UTF-16 (utf16) e non è stato letto: salvarlo come UTF-8",
@@ -6387,7 +6387,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "{0} mouvement(s) G53 n'ont pas pu être placés (le premier à la ligne {1}). Eux et {2} mouvement(s) suivants sont absents du dessin, des temps, des contrôles de course et de zones interdites et de la simulation, qui sont donc incomplets. Indiquez le zéro machine (machine_zero) ; après G10, G52 ou G92.3 il ne peut pas servir.",
             "Non è stato possibile posizionare {0} movimento/i G53 (il primo alla riga {1}). Essi e {2} movimento/i successivi mancano nel disegno, nei tempi, nei controlli della corsa e delle zone vietate e nella simulazione, che sono quindi incompleti. Indicare lo zero macchina (machine_zero); dopo G10, G52 o G92.3 non si può usare.",
             "G53 の移動 {0} 件を配置できませんでした（最初は {1} 行目）。これらと後続の移動 {2} 件は、描画、時間、移動範囲と立入禁止領域の確認、シミュレーションに含まれないため、結果は不完全です。機械原点（machine_zero）を指定してください。G10、G52、G92.3 の後は使えません。",
-            "有 {0} 个 G53 移动无法定位（第一个在第 {1} 行）。它们以及之后的 {2} 个移动未计入绘图、时间、行程和禁区检查以及仿真，因此这些结果不完整。请设置机床零点（machine_zero）；在 G10、G52 或 G92.3 之后无法使用。",
+            "有 {0} 个 G53 移动无法定位（第一个在第 {1} 行）。它们以及之后的 {2} 个移动未计入绘图、时间、行程和禁区检查以及仿真，因此这些结果不完整。请设置机器零点（machine_zero）；在 G10、G52 或 G92.3 之后无法使用。",
             "Não foi possível colocar {0} movimento(s) G53 (o primeiro na linha {1}). Eles e {2} movimento(s) posteriores ficam fora do desenho, dos tempos, das verificações de curso e de zonas proibidas e da simulação, que estão por isso incompletos. Indique o zero da máquina (machine_zero); depois de G10, G52 ou G92.3 não pode ser usado.",
         ],
         Msg::SetMachineZero => [
@@ -6397,7 +6397,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Zéro machine par rapport au zéro programme (G53)",
             "Zero macchina rispetto allo zero programma (G53)",
             "プログラム原点から見た機械原点（G53）",
-            "机床零点相对于程序零点的位置（G53）",
+            "机器零点相对于程序零点的位置（G53）",
             "Zero da máquina em relação ao zero do programa (G53)",
         ],
         Msg::SetMachineZeroHelp => [

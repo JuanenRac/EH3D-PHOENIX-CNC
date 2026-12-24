@@ -322,7 +322,7 @@ impl Lg {
                 "{0} : la machine bougerait et cela n'a pas été confirmé",
                 "{0}: la macchina si muoverebbe e non è stato confermato",
                 "{0}：機械が動くため確認が必要ですが、確認されていません",
-                "{0}：机床会移动，但尚未确认",
+                "{0}：机器会移动，但尚未确认",
                 "{0}: a máquina ia mover-se e não foi confirmado",
             ],
             Lg::ProgramRunning => [
@@ -532,7 +532,7 @@ impl Lg {
                 "reprise : la ligne {0} a déplacé la machine dans ses propres coordonnées (G28, G30 ou G53), la position de l'outil à la ligne {1} est donc inconnue ; le programme n'est pas repris",
                 "ripresa: la riga {0} ha mosso la macchina nelle sue coordinate (G28, G30 o G53), quindi non si sa dove fosse l'utensile alla riga {1}; il programma non viene ripreso",
                 "再開：{0} 行目で機械座標による移動（G28、G30、G53）が行われたため、{1} 行目の工具位置は不明です。プログラムを再開しません",
-                "继续：第 {0} 行以机床坐标移动了机床（G28、G30 或 G53），因此第 {1} 行时刀具位置未知；不继续程序",
+                "继续：第 {0} 行以机器坐标移动了机器（G28、G30 或 G53），因此第 {1} 行时刀具位置未知；不继续程序",
                 "retoma: a linha {0} moveu a máquina nas coordenadas próprias (G28, G30 ou G53), por isso não se sabe onde estava a ferramenta na linha {1}; o programa não é retomado",
             ],
             Lg::ResMotion => [
@@ -602,7 +602,7 @@ impl Lg {
                 "serveur : l'adresse et la machine ne sont pas renseignées dans les réglages",
                 "server: l'indirizzo e la macchina non sono indicati nelle impostazioni",
                 "サーバー：設定にアドレスと機械が指定されていません",
-                "服务器：设置中尚未填写地址和机床",
+                "服务器：设置中尚未填写地址和机器",
                 "servidor: o endereço e a máquina não estão preenchidos nas definições",
             ],
             Lg::SrvSending => [
@@ -951,7 +951,7 @@ impl Lg {
                 "Pause: der Vorschub ist angehalten, aber die Steuerung hat nicht bestätigt, dass die Spindel steht: sie kann noch drehen",
                 "pause : l'avance est suspendue, mais le contrôleur n'a pas confirmé l'arrêt de la broche : elle peut encore tourner",
                 "pausa: l'avanzamento è sospeso, ma il controllore non ha confermato l'arresto del mandrino: può ancora girare",
-                "一時停止：送りは止まっていますが、コントローラーは主軸の停止を確認していません。まだ回転している可能性があります",
+                "一時停止：送りは止まっていますが、コントローラーはスピンドルの停止を確認していません。まだ回転している可能性があります",
                 "暂停：进给已保持，但控制器未确认主轴已停止：主轴可能仍在旋转",
                 "pausa: o avanço está retido, mas o controlador não confirmou que parou o fuso: pode continuar a rodar",
             ],
@@ -962,7 +962,7 @@ impl Lg {
                 "palpeur : le contrôleur ne peut pas dire où est l'axe Z (pas de prise d'origine, ou quelque chose a fait perdre la position depuis) ; le palpage est fait quand même et le zéro de la pièce est fixé là où la tête touche, mais le Z de la machine reste non fiable et les limites de course restent inconnues. Faites la prise d'origine des axes pour les retrouver",
                 "tastatore: il controllore non sa dire dove sia l'asse Z (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione); la tastatura viene eseguita lo stesso e lo zero del pezzo è fissato dove la testa tocca, ma lo Z della macchina resta non affidabile e i limiti della corsa restano ignoti. Eseguire l'azzeramento degli assi per recuperarli",
                 "プローブ：コントローラーは Z 軸の位置を示せません（原点復帰をしていないか、その後に位置が失われました）。それでもプローブは実行され、ワークのゼロ点はヘッドが触れた位置に設定されますが、機械の Z は信頼できないままで、移動範囲の限界は不明のままです。回復するには軸を原点復帰してください",
-                "探针：控制器无法给出 Z 轴的位置（未回原点，或之后丢失了位置）；探测仍会进行，工件零点设在探头接触处，但机床的 Z 仍不可信，行程限位也仍未知。请让各轴回原点以恢复",
+                "探针：控制器无法给出 Z 轴的位置（未回原点，或之后丢失了位置）；探测仍会进行，工件零点设在探头接触处，但机器的 Z 仍不可信，行程限位也仍未知。请让各轴回原点以恢复",
                 "apalpador: o controlador não consegue dizer onde está o eixo Z (não foi feita a referenciação, ou algo fez perder o lugar); o apalpamento faz-se na mesma e o zero da peça fica onde a cabeça toca, mas o Z da máquina continua a não ser fiável e os limites do curso continuam desconhecidos. Faça a referenciação dos eixos para os recuperar",
             ],
             Lg::SetterUntracked => [
@@ -972,7 +972,7 @@ impl Lg {
                 "capteur d'outil : le contrôleur ne peut pas dire où est la machine sur chaque axe (pas de prise d'origine, ou quelque chose a fait perdre la position depuis) et le capteur s'atteint en coordonnées machine ; l'outil n'est donc pas mesuré. Faites la prise d'origine des axes puis réessayez",
                 "sensore utensile: il controllore non sa dire dove sia la macchina su ogni asse (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione) e il sensore si raggiunge in coordinate macchina, quindi l'utensile non viene misurato. Eseguire l'azzeramento degli assi e riprovare",
                 "工具長センサー：コントローラーは全ての軸で機械の位置を示せず（原点復帰をしていないか、その後に位置が失われました）、センサーへは機械座標で移動するため、工具は測定しません。軸を原点復帰してからやり直してください",
-                "对刀仪：控制器无法给出各轴上机床的位置（未回原点，或之后丢失了位置），而对刀仪是按机床坐标到达的，因此不测量刀具。请先让各轴回原点再试",
+                "对刀仪：控制器无法给出各轴上机器的位置（未回原点，或之后丢失了位置），而对刀仪是按机器坐标到达的，因此不测量刀具。请先让各轴回原点再试",
                 "sensor de ferramenta: o controlador não consegue dizer onde está a máquina em cada eixo (não foi feita a referenciação, ou algo fez perder a posição) e o sensor é alcançado em coordenadas de máquina, por isso a ferramenta não é medida. Faça a referenciação dos eixos e tente de novo",
             ],
             Lg::JogUntrusted => [
@@ -982,7 +982,7 @@ impl Lg {
                 "déplacement manuel : les limites de la course sont en coordonnées machine et le contrôleur ne peut pas dire où est cet axe (pas de prise d'origine, ou quelque chose a fait perdre la position depuis) ; l'axe ne bouge pas. Faites d'abord la prise d'origine des axes (guard_refuse_untrusted_position dans le fichier de réglages)",
                 "movimento manuale: i limiti della corsa sono in coordinate macchina e il controllore non sa dire dove sia questo asse (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione), quindi l'asse non si muove. Eseguire prima l'azzeramento degli assi (guard_refuse_untrusted_position nel file delle impostazioni)",
                 "手動送り：移動範囲の制限は機械座標で定義されていますが、コントローラーはこの軸の位置を示せない（原点復帰をしていないか、その後に位置が失われた）ため、軸は動きません。先に軸を原点復帰してください（設定ファイルの guard_refuse_untrusted_position）",
-                "手动移动：行程限位以机床坐标表示，而控制器无法给出该轴的位置（未回原点，或之后丢失了位置），因此该轴不移动。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
+                "手动移动：行程限位以机器坐标表示，而控制器无法给出该轴的位置（未回原点，或之后丢失了位置），因此该轴不移动。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
                 "movimento manual: os limites do curso estão em coordenadas de máquina e o controlador não consegue dizer onde está este eixo (não foi feita a referenciação, ou algo fez perder a posição), por isso o eixo não se move. Faça primeiro a referenciação dos eixos (guard_refuse_untrusted_position no ficheiro de definições)",
             ],
             Lg::SpindleCycle => [
@@ -991,7 +991,7 @@ impl Lg {
                 "Zeile {0}: {1} wird an keine Maschine gesendet: Die Spindel müsste auf eine Weise synchronisiert, orientiert, angehalten oder umgekehrt werden, die dieses Programm nicht sicher befehlen kann",
                 "ligne {0} : {1} n'est pas envoyé à une machine : il faut une broche synchronisée, orientée, arrêtée ou inversée d'une façon que ce programme ne peut pas commander sans risque",
                 "riga {0}: {1} non viene inviato a una macchina: richiede il mandrino sincronizzato, orientato, fermato o invertito in un modo che questo programma non può comandare in sicurezza",
-                "{0} 行目：{1} は機械に送信しません。このプログラムでは安全に指令できない主軸の同期・定位置停止・停止・逆転が必要です",
+                "{0} 行目：{1} は機械に送信しません。このプログラムでは安全に指令できないスピンドルの同期・定位置停止・停止・逆転が必要です",
                 "第 {0} 行：{1} 不发送到机器：它需要本程序无法安全指令的主轴同步、定向、停止或反转",
                 "linha {0}: {1} não é enviado para uma máquina: precisa da árvore sincronizada, orientada, parada ou invertida de um modo que este programa não consegue comandar com segurança",
             ],
@@ -1002,7 +1002,7 @@ impl Lg {
                 "programme non lancé : la ligne {0} se déplace en coordonnées machine (G53) sur un axe dont le contrôleur ne peut pas dire la position (pas de prise d'origine, ou quelque chose a fait perdre la position depuis). Faites d'abord la prise d'origine des axes (guard_refuse_untrusted_position dans le fichier de réglages)",
                 "programma non avviato: la riga {0} si muove in coordinate macchina (G53) su un asse di cui il controllore non sa dire la posizione (azzeramento non eseguito, o qualcosa ha fatto perdere la posizione). Eseguire prima l'azzeramento degli assi (guard_refuse_untrusted_position nel file delle impostazioni)",
                 "プログラムを開始しませんでした：{0} 行目は機械座標（G53）で、コントローラーが位置を示せない軸を移動します（原点復帰をしていないか、その後に位置が失われました）。先に軸を原点復帰してください（設定ファイルの guard_refuse_untrusted_position）",
-                "未启动程序：第 {0} 行以机床坐标（G53）移动控制器无法给出位置的轴（未回原点，或之后丢失了位置）。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
+                "未启动程序：第 {0} 行以机器坐标（G53）移动控制器无法给出位置的轴（未回原点，或之后丢失了位置）。请先让各轴回原点（设置文件中的 guard_refuse_untrusted_position）",
                 "programa não iniciado: a linha {0} move-se em coordenadas de máquina (G53) sobre um eixo cuja posição o controlador não consegue dizer (não foi feita a referenciação, ou algo fez perder a posição). Faça primeiro a referenciação dos eixos (guard_refuse_untrusted_position no ficheiro de definições)",
             ],
         }
