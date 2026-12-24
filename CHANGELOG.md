@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A credential left in a comment of the motion file stays out of a project (security, changes behaviour):** a line such as `# klipper.api_key = ...` was taken into the `.eh3d` with its value; the motion file with it is now refused, or left out by the window, as with the setting itself. Tests in `tests/eh3dfile.rs`.
+
 ### Added
 
 - **More of the G-code is worked out on paper:** canned cycles in `G18` and `G19` (drilling along Y or X); cutter compensation of arcs, in the `G18` plane, and with the diameter of `G41.1`/`G42.1`, with a notice for `G19` or a change of plane; and the numbered programs of `M98`/`M99`. The rules are those of the public documentation of LinuxCNC. `G65` and the `IF`, `WHILE` and `GOTO` of macro languages are refused when reading. Nothing changes in what is sent to a machine; a start from a line is now refused with `G41.1` or `G42.1` on, as with `G41`. Host tests; the translations have not been reviewed by a native speaker; not tried on a machine.

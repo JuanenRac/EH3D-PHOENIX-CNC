@@ -567,8 +567,19 @@ fn the_command_line_never_puts_the_credential_of_a_link_in_a_project() {
     assert!(out.err.contains("klipper.api_key"), "{}", out.err);
     assert!(!out.err.contains(&value) && !out.out.contains(&value));
     assert!(!path.exists(), "a refusal writes nothing");
-    // the same words with the line commented out are taken
     let clean = dir.join("clean.txt");
+    // a value left in a comment is a credential too, and the file of the program itself is not refused
+    let commented = dir.join("commented.txt");
+    for mark in ["#", "; KLIPPER.API_KEY was"] {
+        fs::write(&commented, format!("{mark} klipper.api_key = {value}\n")).unwrap();
+        let out = eh3dcli::run(&words(&commented));
+        assert_ne!(out.code, 0, "{mark}");
+        assert!(!out.err.contains(&value) && !out.out.contains(&value));
+        assert!(!path.exists(), "a refusal writes nothing");
+    }
+    fs::write(&clean, MotionCfg::default().to_text()).unwrap();
+    let out = eh3dcli::run(&words(&clean));
+    assert_eq!(out.code, 0, "{}", out.err);
     fs::write(&clean, "# klipper.api_key = written by hand\n").unwrap();
     let out = eh3dcli::run(&words(&clean));
     assert_eq!(out.code, 0, "{}", out.err);

@@ -314,7 +314,7 @@ impl App {
         // the project is a file that is passed on: the credential of a link never goes into it
         let has_credential = motion
             .as_ref()
-            .is_some_and(|held| suitecore::sets_key(&held.bytes, CREDENTIAL_KEY));
+            .is_some_and(|held| eh3dfile::holds_credential(&held.bytes));
         if has_credential {
             motion = None;
             notes.push(Said::plain(S::MotionWithCredential));
