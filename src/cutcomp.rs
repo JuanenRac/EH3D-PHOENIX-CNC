@@ -109,7 +109,7 @@ fn dist(a: P2, b: P2) -> f64 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
 
-//// The circle of an arc move in the plane of the compensation.
+/// The circle of an arc move in the plane of the compensation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Circle {
     centre: P2,
