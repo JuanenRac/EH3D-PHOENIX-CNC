@@ -14,7 +14,7 @@
 //! another name.
 
 use super::*;
-use crate::eh3dfile::{self, Contents, Held, Identity, Opened, BRANCH, CREDENTIAL_KEY};
+use crate::eh3dfile::{self, Contents, Held, Identity, Opened, BRANCH};
 use crate::suitecore::{self, name_of, ProjectView};
 use crate::suitetext::{Said, S};
 use eh3d_filedialog::Mode;
@@ -890,6 +890,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::eh3dfile::CREDENTIAL_KEY;
     use eh3d_container::AtomicOptions;
     use eh3d_project::{
         BranchUpdate, Ed25519Signer, NewProject, OpenOptions, Project, SaveOptions, Writer,
