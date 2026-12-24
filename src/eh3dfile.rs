@@ -163,6 +163,24 @@ fn read_drawing(name: &str, bytes: &[u8], cfg: &ImportCfg) -> Result<import::Dra
 /// The line of the motion file that holds the credential of a link: a motion file with it never goes into a project.
 pub const CREDENTIAL_KEY: &str = "klipper.api_key";
 
+/// Whether a motion file gives the credential a value, in a setting or left in a comment. The explanations that the program writes
+/// beside the key are not credentials.
+pub(crate) fn holds_credential(bytes: &[u8]) -> bool {
+    String::from_utf8_lossy(bytes)
+        .split(['\n', '\r'])
+        .any(|line| {
+            let line = line.to_ascii_lowercase();
+            line.match_indices(CREDENTIAL_KEY).any(|(at, key)| {
+                let rest = line[at + key.len()..].trim_start();
+                rest.strip_prefix('=').map(str::trim).is_some_and(|value| {
+                    let explained = line[..at].contains(['#', ';'])
+                        && (value.starts_with("the ") || value.starts_with("written by hand"));
+                    !value.is_empty() && !explained
+                })
+            })
+        })
+}
+
 /// The motion file given to a command, or the usual values. A file with mistakes is refused.
 pub fn motion_of(path: Option<&str>) -> Result<MotionCfg, String> {
     let Some(path) = path else {
@@ -224,7 +242,7 @@ pub fn save_contents(
     }
     if let Some(held) = &contents.motion {
         // a project is a file that is passed on: the credential of a link never goes into it
-        if eh3d_project::suiteview::sets_key(&held.bytes, CREDENTIAL_KEY) {
+        if holds_credential(&held.bytes) {
             return Err(format!(
                 "{}: it holds {CREDENTIAL_KEY}, the credential of the link, so it is not put in the project (take the line out or leave the motion file out)",
                 held.name
