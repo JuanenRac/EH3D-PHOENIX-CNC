@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ## [0.3.6] - Commented credential kept out of projects
 
+**No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
+
 ### Fixed
 
 - **A credential left in a comment of the motion file stays out of a project (security, changes behaviour):** a line such as `# klipper.api_key = ...` was taken into the `.eh3d` with its value; the motion file with it is now refused, or left out by the window, as with the setting itself. Tests in `tests/eh3dfile.rs`.
