@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The tests also run as the 32-bit Windows release is built** (CI job `release-32bit`): the release profile with the overflow checks on, for `i686-pc-windows-msvc`, so that an integer that overflows or a size that does not fit in 32 bits fails the build.
 - **A `G53` move is no longer shown as if its numbers were those of the program:** without `machine_zero`, or after `G10`, `G52` or `G92.3`, it is left out of the drawing, the times, the travel and box checks and the simulation, with the moves after it until the program names those axes again. The window says it over the path, in the statistics, in the summary before the start and in the log; `--report` and the tools that read the path say it in the eight languages and end with 1. A `G53` height is not judged by the rapid-below-surface check without the zero, and a canned cycle after it goes back to its `R` plane. Host test; not tried on a machine.
 
 ## [0.3.5] - Canned cycles drawn right, post-processor examples and tool tables (not tried on a machine)
