@@ -64,7 +64,7 @@ EYEBROW = {"en": "REPOSITORY STRUCTURE", "es": "ESTRUCTURA DEL REPOSITORIO", "de
 ROOT_LABEL = {"en": "repository root", "es": "raíz del repositorio", "de": "Wurzel des Repositorys", "fr": "racine du dépôt",
               "it": "radice del repository", "ja": "リポジトリのルート", "zh": "仓库根目录", "pt": "raiz do repositório"}
 TAGLINE = {"en": "Two levels: the folders, and the files that carry the logic.",
-           "es": "Dos niveles: las carpetas y los ficheros que llevan la lógica.",
+           "es": "Dos niveles: las carpetas y los archivos que llevan la lógica.",
            "de": "Zwei Ebenen: die Ordner und die Dateien, die die Logik tragen.",
            "fr": "Deux niveaux : les dossiers et les fichiers qui portent la logique.",
            "it": "Due livelli: le cartelle e i file che portano la logica.",
