@@ -15,8 +15,8 @@
     "de": "Das EH3D-Maschinensteuerprogramm: ein Fenster über einer Steuerung (vorerst simuliert), in acht Sprachen.",
     "fr": "Le programme de commande de machine EH3D : une fenêtre sur un contrôleur (simulé pour l'instant), en huit langues.",
     "it": "Il programma di controllo macchina EH3D: una finestra su un controllore (per ora simulato), in otto lingue.",
-    "ja": "EH3D のマシン制御プログラム：コントローラー（今は模擬）の上のウィンドウ、8 言語対応。",
-    "zh": "EH3D 机床控制程序：控制器（目前为模拟）之上的窗口，支持八种语言。",
+    "ja": "EH3D の機械制御プログラム：コントローラー（今は模擬）の上のウィンドウ、8 言語対応。",
+    "zh": "EH3D 机器控制程序：控制器（目前为模拟）之上的窗口，支持八种语言。",
     "pt": "O programa de controlo de máquina do EH3D: uma janela sobre um controlador (por agora simulado), em oito idiomas."
   },
   "cards": [
@@ -182,7 +182,7 @@
           "name": "toolio.rs",
           "desc": {
             "en": "the table of tools in and out of csv and LinuxCNC files (--tools-export, --tools-import)",
-            "es": "la tabla de herramientas de entrada y salida de ficheros csv y LinuxCNC (--tools-export, --tools-import)",
+            "es": "la tabla de herramientas de entrada y salida de archivos csv y LinuxCNC (--tools-export, --tools-import)",
             "de": "die Werkzeugtabelle aus und in csv- und LinuxCNC-Dateien (--tools-export, --tools-import)",
             "fr": "la table d'outils depuis et vers des fichiers csv et LinuxCNC (--tools-export, --tools-import)",
             "it": "la tabella utensili da e verso file csv e LinuxCNC (--tools-export, --tools-import)",
@@ -195,7 +195,7 @@
           "name": "tools.rs",
           "desc": {
             "en": "the table of tools (name, diameter, flutes) read from a file and listed in the report",
-            "es": "la tabla de herramientas: nombre, diámetro, filos, de un fichero y del informe",
+            "es": "la tabla de herramientas: nombre, diámetro, filos, de un archivo y del informe",
             "de": "die Werkzeugtabelle: Name, Durchmesser, Schneiden, aus einer Datei, im Bericht",
             "fr": "la table d'outils : nom, diamètre, dents, lue dans un fichier, dans le rapport",
             "it": "la tabella utensili: nome, diametro, taglienti, da un file, nel rapporto",
@@ -234,7 +234,7 @@
           "name": "logbook.rs",
           "desc": {
             "en": "the session log, saved as text, CSV or JSON, never over a file",
-            "es": "el registro de la sesión, en texto, CSV o JSON, sin pisar ficheros",
+            "es": "el registro de la sesión, en texto, CSV o JSON, sin pisar archivos",
             "de": "Sitzungsprotokoll als Text, CSV oder JSON, nie über eine Datei",
             "fr": "journal de session en texte, CSV ou JSON, sans écraser de fichier",
             "it": "registro della sessione in testo, CSV o JSON, senza sovrascrivere",
@@ -286,7 +286,7 @@
           "name": "tuning.rs",
           "desc": {
             "en": "the values of these tools in the settings file",
-            "es": "los valores de estas herramientas en el fichero de ajustes",
+            "es": "los valores de estas herramientas en el archivo de ajustes",
             "de": "die Werte dieser Werkzeuge in der Einstellungsdatei",
             "fr": "les valeurs de ces outils dans le fichier de réglages",
             "it": "i valori di questi strumenti nel file delle impostazioni",
@@ -299,7 +299,7 @@
           "name": "ranges.rs",
           "desc": {
             "en": "the range of each key of these tools, shared by the window and the file",
-            "es": "el rango de cada clave de estas herramientas, común a la ventana y al fichero",
+            "es": "el rango de cada clave de estas herramientas, común a la ventana y al archivo",
             "de": "der Bereich jedes Schlüssels dieser Werkzeuge, für Fenster und Datei",
             "fr": "la plage de chaque clé de ces outils, commune à la fenêtre et au fichier",
             "it": "l'intervallo di ogni chiave di questi strumenti, per la finestra e il file",
@@ -429,7 +429,7 @@
           "name": "cli.rs",
           "desc": {
             "en": "the command line: the file, the language, the theme and the picture options",
-            "es": "la línea de comandos: el fichero, el idioma, el tema y las opciones de imagen",
+            "es": "la línea de comandos: el archivo, el idioma, el tema y las opciones de imagen",
             "de": "die Befehlszeile: die Datei, die Sprache, das Thema und die Bildoptionen",
             "fr": "la ligne de commande : le fichier, la langue, le thème et les options d'image",
             "it": "la riga di comando: il file, la lingua, il tema e le opzioni per l'immagine",
@@ -472,8 +472,8 @@
             "de": "Maschinenprofile: Verfahrweg, Spindel, Vorschübe und Taster je Maschine",
             "fr": "profils de machine : course, broche, avances et sonde de chacune",
             "it": "profili macchina: corsa, mandrino, avanzamenti e sonda di ognuna",
-            "ja": "マシンプロファイル：ストローク、スピンドル、送り、プローブ",
-            "zh": "机床配置文件：每台机床的行程、主轴、进给和探针",
+            "ja": "機械プロファイル：ストローク、スピンドル、送り、プローブ",
+            "zh": "机器配置文件：每台机器的行程、主轴、进给和探针",
             "pt": "perfis de máquina: curso, fuso, avanços e sonda de cada uma"
           }
         },
@@ -962,7 +962,7 @@
           "name": "post.rs",
           "desc": {
             "en": "post-processors as rules in a text file: header, footer, words, numbers, decimals",
-            "es": "postprocesadores como reglas en un fichero de texto: cabecera, pie, palabras, números",
+            "es": "postprocesadores como reglas en un archivo de texto: cabecera, pie, palabras, números",
             "de": "Postprozessoren als Regeln in einer Textdatei: Kopf, Fuß, Wörter, Nummern, Dezimalstellen",
             "fr": "post-processeurs en règles dans un fichier texte : en-tête, pied, mots, numéros, décimales",
             "it": "post-processori come regole in un file di testo: intestazione, coda, parole, numeri, decimali",
@@ -1001,7 +1001,7 @@
           "name": "motioncfg.rs",
           "desc": {
             "en": "the motion file: planner, guard, importers, tool setter and Klipper link values",
-            "es": "el fichero de movimiento: planificador, guardián, importadores, medidor y enlace con Klipper",
+            "es": "el archivo de movimiento: planificador, guardián, importadores, medidor y enlace con Klipper",
             "de": "die Bewegungsdatei: Planer, Wächter, Importer, Werkzeugsensor und Klipper-Verbindung",
             "fr": "le fichier de mouvement : planificateur, garde, importateurs, capteur et liaison Klipper",
             "it": "il file di movimento: pianificatore, guardia, importatori, sensore e collegamento Klipper",
@@ -1079,7 +1079,7 @@
           "name": "problem.rs",
           "desc": {
             "en": "what is wrong with a line of a motion or post file, said in eight languages",
-            "es": "qué falla en una línea de un fichero de movimiento o de postprocesador, en ocho idiomas",
+            "es": "qué falla en una línea de un archivo de movimiento o de postprocesador, en ocho idiomas",
             "de": "was an einer Zeile einer Bewegungs- oder Postdatei falsch ist, in acht Sprachen",
             "fr": "ce qui ne va pas dans une ligne d'un fichier de mouvement ou de post, en huit langues",
             "it": "cosa non va in una riga di un file di movimento o di post, in otto lingue",

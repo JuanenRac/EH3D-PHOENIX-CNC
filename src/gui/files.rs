@@ -458,7 +458,7 @@ mod tests {
         assert_eq!(std::fs::read(&copy).unwrap(), original);
         assert!(crate::settings::Settings::read(&a.settings_path).is_ok());
         let said = a.session.log.last().unwrap();
-        assert!(said.contains("El fichero de ajustes"), "{said}");
+        assert!(said.contains("El archivo de ajustes"), "{said}");
         assert!(said.contains(&copy.display().to_string()), "{said}");
         // a second save makes no new copy and says nothing more
         let lines = a.session.log.len();

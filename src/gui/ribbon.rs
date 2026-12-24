@@ -1020,7 +1020,7 @@ const C_OUTPUTS: Word = Text8([
     "Broche et arrosage",
     "Fuso e refrigeração",
     "主轴与冷却",
-    "主軸と冷却",
+    "スピンドルと冷却",
 ]);
 const C_PROBE: Word = Text8([
     "Probe",
@@ -1670,7 +1670,7 @@ const W_SPINDLE_ON: Word = Text8([
     "Broche marche",
     "Ligar fuso",
     "启动主轴",
-    "主軸オン",
+    "スピンドルオン",
 ]);
 const W_SPINDLE_OFF: Word = Text8([
     "Spindle off",
@@ -1680,7 +1680,7 @@ const W_SPINDLE_OFF: Word = Text8([
     "Broche arrêt",
     "Parar fuso",
     "停止主轴",
-    "主軸オフ",
+    "スピンドルオフ",
 ]);
 const W_COOLANT_ON: Word = Text8([
     "Coolant on",

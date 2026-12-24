@@ -204,7 +204,7 @@ pub fn text8(w: Pt) -> Text8 {
             "Maschinenzustand",
             "État de la machine",
             "Estado da máquina",
-            "机床状态",
+            "机器状态",
             "機械の状態",
         ],
         Pt::PanelToolSetter => [
@@ -459,7 +459,7 @@ pub fn text8(w: Pt) -> Text8 {
         ],
         Pt::ImportCfgNote => [
             "The depth, the passes, the feeds and the limits of size are in the motion file.",
-            "La profundidad, las pasadas, los avances y los límites de tamaño están en el fichero de movimiento.",
+            "La profundidad, las pasadas, los avances y los límites de tamaño están en el archivo de movimiento.",
             "La profondità, le passate, gli avanzamenti e i limiti di dimensione sono nel file di movimento.",
             "Tiefe, Durchgänge, Vorschübe und Größengrenzen stehen in der Bewegungsdatei.",
             "La profondeur, les passes, les avances et les limites de taille sont dans le fichier de mouvement.",
@@ -480,7 +480,7 @@ pub fn text8(w: Pt) -> Text8 {
         Pt::ImportLayer => [
             "Board layer",
             "Capa de la placa",
-            "Strato della scheda",
+            "Livello della scheda",
             "Platinenlage",
             "Couche de la carte",
             "Camada da placa",
@@ -574,7 +574,7 @@ pub fn text8(w: Pt) -> Text8 {
             "Der Sensor steht bereit, frei von Werkzeug und Spannmitteln: die Maschine darf hinfahren.",
             "Le capteur est en place et dégagé de l'outil et des brides : la machine peut s'y rendre.",
             "O sensor está no sítio e livre da ferramenta e das fixações: a máquina pode ir até ele.",
-            "对刀仪已就位，且与刀具和夹具无干涉：机床可以移动过去。",
+            "对刀仪已就位，且与刀具和夹具无干涉：机器可以移动过去。",
             "セッターは所定の位置にあり、工具やクランプに干渉しません。機械が移動してよい。",
         ],
         Pt::SetterLength => [
@@ -639,12 +639,12 @@ pub fn text8(w: Pt) -> Text8 {
         ],
         Pt::SetterDisabled => [
             "The numbers of the setter are in the motion file; the machine needs a probe input.",
-            "Los valores del sensor están en el fichero de movimiento; la máquina necesita una entrada de sonda.",
+            "Los valores del sensor están en el archivo de movimiento; la máquina necesita una entrada de sonda.",
             "I valori del sensore sono nel file di movimento; la macchina richiede un ingresso sonda.",
             "Die Werte des Sensors stehen in der Bewegungsdatei; die Maschine braucht einen Tastereingang.",
             "Les valeurs du capteur sont dans le fichier de mouvement ; la machine a besoin d'une entrée de sonde.",
             "Os valores do sensor estão no ficheiro de movimento; a máquina precisa de uma entrada de sonda.",
-            "对刀仪的数值在运动文件中；机床需要探针输入。",
+            "对刀仪的数值在运动文件中；机器需要探针输入。",
             "セッターの値はモーションファイルにあります。機械にはプローブ入力が必要です。",
         ],
         Pt::ToolsEmpty => [
@@ -679,7 +679,7 @@ pub fn text8(w: Pt) -> Text8 {
         ],
         Pt::GuardOff => [
             "Guard: off (guard = off in the motion file)",
-            "Guardia: apagada (guard = off en el fichero de movimiento)",
+            "Guardia: apagada (guard = off en el archivo de movimiento)",
             "Guardia: spenta (guard = off nel file di movimento)",
             "Wächter: aus (guard = off in der Bewegungsdatei)",
             "Garde : éteinte (guard = off dans le fichier de mouvement)",
@@ -694,7 +694,7 @@ pub fn text8(w: Pt) -> Text8 {
             "Wächter: die Maschine ist angehalten",
             "Garde : la machine est arrêtée",
             "Guarda: a máquina está parada",
-            "保护：机床已停止",
+            "保护：机器已停止",
             "ガード：機械は停止しています",
         ],
         Pt::GuardReset => [
@@ -839,12 +839,12 @@ pub fn text8(w: Pt) -> Text8 {
         ],
         Pt::WizHint => [
             "The switch and the numbers are keys of the motion file; change them there. Nothing is sent to the machine.",
-            "El interruptor y los números son claves del fichero de movimiento; cámbialos allí. No se envía nada a la máquina.",
+            "El interruptor y los números son claves del archivo de movimiento; cámbialos allí. No se envía nada a la máquina.",
             "L'interruttore e i numeri sono chiavi del file di movimento; cambiali lì. Non viene inviato nulla alla macchina.",
             "Der Schalter und die Zahlen sind Schlüssel der Bewegungsdatei; ändern Sie sie dort. Es wird nichts an die Maschine gesendet.",
             "L'interrupteur et les nombres sont des clés du fichier de mouvement ; changez-les là. Rien n'est envoyé à la machine.",
             "O interruptor e os números são chaves do ficheiro de movimento; altere-os lá. Não se envia nada à máquina.",
-            "开关和数字都是运动文件中的键，请在那里修改。不会向机床发送任何内容。",
+            "开关和数字都是运动文件中的键，请在那里修改。不会向机器发送任何内容。",
             "スイッチと数値はモーションファイルのキーです。そこで変更してください。機械には何も送信されません。",
         ],
         Pt::WizConfirm => [
@@ -884,7 +884,7 @@ pub fn text8(w: Pt) -> Text8 {
             "Das Programm des Assistenten ist geladen: {0} Zeilen (nichts wurde an die Maschine gesendet)",
             "Le programme de l'assistant est chargé : {0} lignes (rien n'a été envoyé à la machine)",
             "O programa do assistente está carregado: {0} linhas (não se enviou nada à máquina)",
-            "已载入向导程序：{0} 行（未向机床发送任何内容）",
+            "已载入向导程序：{0} 行（未向机器发送任何内容）",
             "ウィザードのプログラムを読み込みました：{0} 行（機械には何も送信されていません）",
         ],
         Pt::PanelStock => [
@@ -964,7 +964,7 @@ pub fn text8(w: Pt) -> Text8 {
             "Nur Lesen: das Programm wird nur mit dem Simulator angesehen, nichts wird an die Maschine gesendet.",
             "Lecture seule : ceci n'examine le programme qu'avec le simulateur et n'envoie rien à la machine.",
             "Só de leitura: isto apenas examina o programa com o simulador e não envia nada à máquina.",
-            "只读：仅用模拟器查看程序，不会向机床发送任何内容。",
+            "只读：仅用模拟器查看程序，不会向机器发送任何内容。",
             "読み取り専用：シミュレーターでプログラムを確認するだけで、機械には何も送信しません。",
         ],
     })
