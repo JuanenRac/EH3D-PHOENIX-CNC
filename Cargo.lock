@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-phoenix-cnc"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "arboard",
  "eframe",
