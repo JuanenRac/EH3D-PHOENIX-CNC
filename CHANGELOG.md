@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+**No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
+
+### Security
+
+- **`.eh3d` project files are read more strictly:** this version is built with EH3D-COMMON 0.5.3, so the checks of a project file and the reading of it always apply to the same content. Update to this version.
+
+### Changed
+
+- The workflows build against the newest released versions of the sibling libraries of the suite.
+
 ## [0.3.6] - Commented credential kept out of projects
 
 **No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
