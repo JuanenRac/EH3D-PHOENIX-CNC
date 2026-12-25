@@ -700,6 +700,7 @@ impl App {
                 ui.selectable_value(&mut d.s.jog_soft_limits, mode, self.w(name));
             }
         });
+        ui.add(egui::Label::new(self.w(Msg::SetJogHelp)).wrap());
     }
 
     fn set_queue(&self, ui: &mut egui::Ui, d: &mut Draft) {

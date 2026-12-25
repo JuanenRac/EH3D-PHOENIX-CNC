@@ -115,6 +115,7 @@ pub enum Msg {
     SetJogAlways,
     SetJogHoming,
     SetJogNever,
+    SetJogHelp,
     SetQueueMax,
     SetQueueConfirm,
     SetQueuePause,
@@ -554,7 +555,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 534] = [
+pub const ALL: [Msg; 535] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -657,6 +658,7 @@ pub const ALL: [Msg; 534] = [
     Msg::SetJogAlways,
     Msg::SetJogHoming,
     Msg::SetJogNever,
+    Msg::SetJogHelp,
     Msg::SetQueueMax,
     Msg::SetQueueConfirm,
     Msg::SetQueuePause,
@@ -2113,6 +2115,16 @@ fn table(m: Msg) -> [&'static str; 8] {
             "しない",
             "从不",
             "nunca",
+        ],
+        Msg::SetJogHelp => [
+            "Only after homing (the default): a jog is not refused until the machine is homed (Home, or $H / G28 typed by hand). A reset, an alarm, a stop or a lost link forgets the homing, and the jog is free again until the next one.",
+            "Solo tras buscar el origen (valor de serie): no se rechaza ningún movimiento manual hasta hacer la referencia (Origen, o $H / G28 escritos a mano). Un reset, una alarma, un paro o la pérdida del enlace olvidan la referencia y se vuelve a poder mover libremente hasta la siguiente.",
+            "Nur nach der Referenzfahrt (Voreinstellung): Handfahren wird erst abgelehnt, wenn die Maschine referenziert ist (Referenzfahrt, oder $H / G28 von Hand eingegeben). Reset, Alarm, Stopp oder Verbindungsverlust vergessen die Referenz, und das Handfahren ist bis zur nächsten Referenzfahrt wieder frei.",
+            "Seulement après la prise d'origine (par défaut) : un déplacement manuel n'est refusé qu'une fois la machine référencée (Origine, ou $H / G28 tapés à la main). Un reset, une alarme, un arrêt ou la perte de la liaison oublient la prise d'origine, et le déplacement redevient libre jusqu'à la suivante.",
+            "Solo dopo l'azzeramento (predefinito): un movimento manuale non viene rifiutato finché la macchina non è azzerata (Home, oppure $H / G28 scritti a mano). Un reset, un allarme, un arresto o la perdita del collegamento dimenticano l'azzeramento e il movimento torna libero fino al successivo.",
+            "原点復帰後のみ（既定）：原点復帰（原点復帰ボタン、または手入力の $H / G28）をするまで手動送りは拒否されません。リセット、アラーム、停止、接続の喪失で原点の情報は失われ、次の原点復帰まで自由に動かせます。",
+            "仅在回零后（默认）：机器回零（回零按钮，或手动输入 $H / G28）之前不会拒绝点动。复位、报警、停止或连接丢失会清除回零状态，在下次回零前可以自由移动。",
+            "Só depois de referenciar (predefinição): um movimento manual não é recusado enquanto a máquina não for referenciada (Origem, ou $H / G28 escritos à mão). Um reset, um alarme, uma paragem ou a perda da ligação esquecem a referência, e o movimento volta a ser livre até à seguinte.",
         ],
         Msg::SetQueueMax => [
             "Most runs of one program in the queue",
@@ -6497,7 +6509,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 534);
+        assert_eq!(seen.len(), 535);
     }
 
     #[test]

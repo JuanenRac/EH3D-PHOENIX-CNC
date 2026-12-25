@@ -95,10 +95,11 @@ pub enum Lg {
     JogUntrusted,
     StartUntrusted,
     SpindleCycle,
+    HomingLost,
 }
 
 impl Lg {
-    pub const ALL: [Lg; 82] = [
+    pub const ALL: [Lg; 83] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -181,6 +182,7 @@ impl Lg {
         Lg::JogUntrusted,
         Lg::StartUntrusted,
         Lg::SpindleCycle,
+        Lg::HomingLost,
     ];
 
     fn row(self) -> [&'static str; 8] {
@@ -974,6 +976,16 @@ impl Lg {
                 "工具長センサー：コントローラーは全ての軸で機械の位置を示せず（原点復帰をしていないか、その後に位置が失われました）、センサーへは機械座標で移動するため、工具は測定しません。軸を原点復帰してからやり直してください",
                 "对刀仪：控制器无法给出各轴上机器的位置（未回原点，或之后丢失了位置），而对刀仪是按机器坐标到达的，因此不测量刀具。请先让各轴回原点再试",
                 "sensor de ferramenta: o controlador não consegue dizer onde está a máquina em cada eixo (não foi feita a referenciação, ou algo fez perder a posição) e o sensor é alcançado em coordenadas de máquina, por isso a ferramenta não é medida. Faça a referenciação dos eixos e tente de novo",
+            ],
+            Lg::HomingLost => [
+                "jog: the homing is no longer known, so the travel limits do not hold until the machine is homed again",
+                "desplazamiento manual: ya no se conoce la referencia, así que los límites del recorrido no se aplican hasta volver a hacer la referencia de la máquina",
+                "Handfahren: die Referenz ist nicht mehr bekannt, daher gelten die Grenzen des Verfahrwegs erst wieder nach einer neuen Referenzfahrt",
+                "déplacement manuel : la prise d'origine n'est plus connue, les limites de course ne s'appliquent donc plus avant une nouvelle prise d'origine",
+                "movimento manuale: l'azzeramento non è più noto, quindi i limiti della corsa non valgono finché la macchina non viene azzerata di nuovo",
+                "手動送り：原点の情報が失われたため、もう一度原点復帰するまで移動範囲の制限は働きません",
+                "手动移动：回零信息已丢失，再次回零之前行程限位不起作用",
+                "movimento manual: a referência já não é conhecida, por isso os limites do curso não se aplicam até voltar a referenciar a máquina",
             ],
             Lg::JogUntrusted => [
                 "jog: the limits of the travel are in machine coordinates and the controller cannot say where this axis is (it was not homed, or something since lost the place), so the axis does not move. Home the axes first (guard_refuse_untrusted_position in the settings file)",

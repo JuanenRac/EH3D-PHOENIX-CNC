@@ -12,7 +12,7 @@
 pub enum Mode {
     /// From the start, whatever the machine knows of its position.
     Always,
-    /// Only after the machine was homed: before that its coordinates mean nothing.
+    /// Only after the machine was homed (the default): before that its coordinates mean nothing.
     AfterHoming,
     /// Never.
     Off,
