@@ -201,6 +201,10 @@ impl App {
         }
         if let Some(trip) = g.try_tripped() {
             self.guard_trip = trip;
+            // the guard stopped the machine: the homing is not counted on after it
+            if trip.is_some() {
+                self.session.lose_homing();
+            }
         }
     }
 

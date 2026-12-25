@@ -160,7 +160,7 @@ pub struct Session {
     pub soft_limits: Option<[(f64, f64); 3]>,
     /// The soft limits hold only after the machine was homed (before that its coordinates mean nothing).
     pub limits_need_homing: bool,
-    /// The machine was homed since it was last reset or in alarm.
+    /// The machine was homed, and nothing since (reset, alarm, stop, lost link, failed homing) took the homing away.
     homed: bool,
     /// The height map measured with the probe, and the program as it was before the map corrected it (to put it back).
     pub height_map: Option<HeightMap>,
@@ -194,6 +194,17 @@ pub fn effective_travel(
         }
     }
     out
+}
+
+/// Whether a line typed by the operator homes all the axes: `$H` on the GRBL family, a bare `G28` on Marlin and Klipper (on GRBL `G28`
+/// only goes to a stored position, and a `G28` that names axes homes a part of the machine).
+fn is_homing_line(family: Family, line: &str) -> bool {
+    let line = line.split([';', '(']).next().unwrap_or("").trim();
+    match family {
+        Family::Grbl | Family::GrblHal | Family::FluidNc => line.eq_ignore_ascii_case("$H"),
+        Family::Marlin | Family::Klipper => line.eq_ignore_ascii_case("G28"),
+        _ => false,
+    }
 }
 
 /// Waits `seconds`, in short slices, and gives up as soon as `halt` is set. Says whether the wait was completed.
@@ -355,6 +366,10 @@ impl Session {
 
     /// What went wrong stops a program that is running, and is written in the log.
     fn failed(&mut self, what: &str, e: Error) {
+        // a lost link, a silence and an alarm leave the position unknown
+        if matches!(e, Error::Link(_) | Error::Timeout | Error::Alarm(_)) {
+            self.lose_homing();
+        }
         let what = logwords::what(&self.lang, what);
         let text = if self.family == Family::Klipper {
             crate::ctltext::explain_error(self.family, &e, &self.lang)
@@ -399,7 +414,10 @@ impl Session {
         let r = self.ctl().status();
         match r {
             Ok(s) => self.take_status(s),
-            Err(e) => self.failed("status", e),
+            Err(e) => {
+                self.lose_homing();
+                self.failed("status", e)
+            }
         }
     }
 
@@ -407,7 +425,7 @@ impl Session {
     fn take_status(&mut self, s: Status) {
         // an alarm may have lost the position
         if s.state == State::Alarm {
-            self.homed = false;
+            self.lose_homing();
         }
         if !matches!(s.state, State::Jog | State::Run) {
             self.last_jog = None;
@@ -468,7 +486,16 @@ impl Session {
             return;
         }
         let mut distance_mm = dir * self.step_mm;
-        let holds = !self.limits_need_homing || self.homed;
+        // limits that wait for the homing hold only while it is known: by this program, and by the controller for this axis (a Marlin
+        // whose motors were freed, or a Klipper that restarted, no longer knows where it is)
+        let mut holds = !self.limits_need_homing || self.homed;
+        if self.limits_need_homing && self.homed && axis < 3 && !self.ctl().machine_trusted()[axis]
+        {
+            holds = false;
+            if self.soft_limits.is_some() {
+                self.note(Lg::HomingLost);
+            }
+        }
         if let (Some(limits), true, true) = (self.soft_limits, axis < 3, holds) {
             // the limits are in the coordinates of the machine: where the controller cannot say where the axis is, they say nothing
             if !self.position_trusted()[axis] {
@@ -731,14 +758,25 @@ impl Session {
         let r = self.ctl().command(Command::Home(Vec::new()));
         match r {
             Ok(()) => self.homed = true,
-            Err(e) => self.failed("home", e),
+            Err(e) => {
+                self.lose_homing();
+                self.failed("home", e)
+            }
         }
         self.refresh();
     }
 
-    /// Whether the machine was homed since it was last reset or in alarm.
+    /// Whether the machine was homed and nothing since took the homing away.
     pub fn homed(&self) -> bool {
         self.homed
+    }
+
+    /// Forgets the homing. When the limits of the jog were waiting for it, the log says that they no longer hold.
+    pub fn lose_homing(&mut self) {
+        if std::mem::take(&mut self.homed) && self.limits_need_homing && self.soft_limits.is_some()
+        {
+            self.note(Lg::HomingLost);
+        }
     }
 
     /// Makes the work position here zero on X, Y and Z.
@@ -773,7 +811,7 @@ impl Session {
     /// Stops everything at once; the controller stays in alarm until it is unlocked. It does not wait for the line that is waiting for its `ok`.
     pub fn estop(&mut self) {
         self.halts += 1;
-        self.homed = false;
+        self.lose_homing();
         self.running = false;
         self.paused = false;
         self.door_due = None;
@@ -815,6 +853,9 @@ impl Session {
             Ok(()) => {
                 self.modal.apply(line);
                 self.note_shift(line);
+                if is_homing_line(self.family, line) {
+                    self.homed = true;
+                }
                 self.say("ok")
             }
             Err(e) => self.failed("mdi", e),
@@ -1591,6 +1632,8 @@ impl Session {
     /// Stops the program. While a line waits for its `ok` the stop goes to the controller out of turn (a hold, and a reset once the machine stands still).
     pub fn stop(&mut self) {
         self.halts += 1;
+        // a stop may reset the controller, so the homing is not counted on after it
+        self.lose_homing();
         self.running = false;
         self.paused = false;
         self.door_due = None;
@@ -3032,6 +3075,130 @@ G0 X2",
         // a reset takes the homing away
         s.estop();
         assert!(!s.homed());
+    }
+
+    /// A session whose limits (0 to 15 mm in X) wait for the homing, with steps of 10 mm.
+    fn waiting_session() -> Session {
+        let mut s = session();
+        s.step_mm = 10.0;
+        s.soft_limits = Some([(0.0, 15.0), (0.0, 100.0), (-50.0, 50.0)]);
+        s.limits_need_homing = true;
+        s
+    }
+
+    /// Two steps of 10 mm after a homing: the second would pass the 15 mm and is refused.
+    fn assert_the_limits_hold(s: &mut Session) {
+        assert!(s.homed(), "{:?}", s.log);
+        let before = s.status.machine_mm[0];
+        s.jog(0, 1.0);
+        s.jog(0, 1.0);
+        assert_eq!(s.status.machine_mm[0], before + 10.0, "{:?}", s.log);
+    }
+
+    /// Two steps of 10 mm with no homing known: both go.
+    fn assert_the_jog_is_free(s: &mut Session) {
+        assert!(!s.homed(), "{:?}", s.log);
+        let before = s.status.machine_mm[0];
+        s.jog(0, 1.0);
+        s.jog(0, 1.0);
+        assert_eq!(s.status.machine_mm[0], before + 20.0, "{:?}", s.log);
+    }
+
+    #[test]
+    fn an_alarm_a_stop_and_an_emergency_stop_take_the_homing_away_and_the_jog_is_free_again() {
+        let mut s = waiting_session();
+        assert_the_jog_is_free(&mut s);
+        assert_eq!(said(&s, Lg::HomingLost), 0, "nothing to lose: {:?}", s.log);
+        s.home();
+        assert_the_limits_hold(&mut s);
+        s.mdi("G0 X9000");
+        assert!(s.alarm());
+        assert_eq!(said(&s, Lg::HomingLost), 1, "{:?}", s.log);
+        s.unlock();
+        assert_the_jog_is_free(&mut s);
+        s.home();
+        assert_the_limits_hold(&mut s);
+        s.stop();
+        assert_eq!(said(&s, Lg::HomingLost), 2, "{:?}", s.log);
+        assert_the_jog_is_free(&mut s);
+        s.home();
+        assert_the_limits_hold(&mut s);
+        s.estop();
+        assert_eq!(said(&s, Lg::HomingLost), 3, "{:?}", s.log);
+        s.unlock();
+        assert_the_jog_is_free(&mut s);
+    }
+
+    #[test]
+    fn a_homing_typed_by_hand_counts_and_a_part_of_one_does_not() {
+        for family in [Family::Grbl, Family::GrblHal, Family::FluidNc] {
+            assert!(is_homing_line(family, " $h "), "{family:?}");
+            assert!(!is_homing_line(family, "G28"), "{family:?}");
+        }
+        for family in [Family::Marlin, Family::Klipper] {
+            assert!(is_homing_line(family, "g28 ; all"), "{family:?}");
+            assert!(!is_homing_line(family, "G28 X"), "{family:?}");
+            assert!(!is_homing_line(family, "$H"), "{family:?}");
+        }
+        let mut s = waiting_session();
+        s.mdi("$H");
+        assert_the_limits_hold(&mut s);
+    }
+
+    #[test]
+    fn motors_freed_on_a_marlin_lift_the_limits_until_the_next_homing() {
+        let mut s = marlin_session();
+        s.step_mm = 10.0;
+        s.soft_limits = Some([(0.0, 5.0), (0.0, 100.0), (0.0, 50.0)]);
+        s.limits_need_homing = true;
+        s.home();
+        let homed = s.status.machine_mm[0];
+        s.jog(0, 1.0);
+        assert_eq!(s.status.machine_mm[0], homed, "held: {:?}", s.log);
+        s.mdi("M84");
+        s.jog(0, 1.0);
+        assert_eq!(s.status.machine_mm[0], homed + 10.0, "free: {:?}", s.log);
+        assert_eq!(said(&s, Lg::HomingLost), 1, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::JogUntrusted), 0, "{:?}", s.log);
+        s.mdi("G28");
+        let homed = s.status.machine_mm[0];
+        s.jog(0, 1.0);
+        assert_eq!(s.status.machine_mm[0], homed, "held again: {:?}", s.log);
+    }
+
+    #[test]
+    fn a_controller_that_stops_answering_takes_the_homing_away() {
+        struct Unplugged(SimController, Arc<AtomicBool>);
+        impl Controller for Unplugged {
+            fn family(&self) -> eh3d_controller::Family {
+                self.0.family()
+            }
+            fn capabilities(&self) -> eh3d_controller::Capabilities {
+                self.0.capabilities()
+            }
+            fn status(&mut self) -> Result<Status, Error> {
+                if self.1.load(Ordering::SeqCst) {
+                    return Err(Error::Link("unplugged".to_string()));
+                }
+                self.0.status()
+            }
+            fn command(&mut self, c: Command) -> Result<(), Error> {
+                self.0.command(c)
+            }
+            fn send_line(&mut self, line: &str) -> Result<(), Error> {
+                self.0.send_line(line)
+            }
+        }
+        let gone = Arc::new(AtomicBool::new(false));
+        let mut s = Session::new(Box::new(Unplugged(SimController::new(), gone.clone())));
+        s.soft_limits = Some([(0.0, 15.0), (0.0, 100.0), (-50.0, 50.0)]);
+        s.limits_need_homing = true;
+        s.home();
+        assert!(s.homed());
+        gone.store(true, Ordering::SeqCst);
+        s.refresh();
+        assert!(!s.homed());
+        assert_eq!(said(&s, Lg::HomingLost), 1, "{:?}", s.log);
     }
 
     #[test]
