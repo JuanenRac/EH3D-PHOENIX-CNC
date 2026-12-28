@@ -1629,22 +1629,22 @@ mod tests {
         let mut on = cfg();
         on.fill = true;
         on.fill_tool_mm = 2.0;
-        on.fill_step_mm = 2.0;
+        on.fill_step_mm = 1.0;
         let d = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &on).unwrap();
         let cuts = &d.paths[..d.paths.len() - plain.paths.len()];
         // the outlines and the open line stay as they were, after the fill
         assert_eq!(&d.paths[cuts.len()..], &plain.paths[..]);
-        // lines at 11, 13 ... 29: those from 15 to 25 are stopped by the island, which leaves two pieces each
+        // a line each millimetre from 11 to 29, those from 15 to 25 stopped by the island: the cuts EH3D-BUNGARD-GUI makes of this file
         let at = |v: f64| (v * 1000.0).round() / 1000.0;
         let got: Vec<[f64; 3]> = cuts
             .iter()
             .map(|c| [at(c.points[0].1), at(c.points[0].0), at(c.points[1].0)])
             .collect();
-        assert_eq!(got.len(), 16);
+        assert_eq!(got.len(), 30);
         assert_eq!(got[0], [11.0, 11.0, 29.0]);
-        assert_eq!(got[15], [29.0, 11.0, 29.0]);
-        let middle: Vec<_> = got.iter().filter(|c| c[0] == 19.0).collect();
-        assert_eq!(middle, [&[19.0, 11.0, 14.0], &[19.0, 26.0, 29.0]]);
+        assert_eq!(got[29], [29.0, 11.0, 29.0]);
+        let middle: Vec<_> = got.iter().filter(|c| c[0] == 20.0).collect();
+        assert_eq!(middle, [&[20.0, 11.0, 14.0], &[20.0, 26.0, 29.0]]);
     }
 
     #[test]
