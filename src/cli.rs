@@ -127,6 +127,8 @@ pub struct Options {
     pub flatten: bool,
     /// Prints what the program takes away from a block of stock (from the `stock_*` keys of the motion file) and where the tool meets material it should not, and leaves (`--stock-sim`, with the file). It does nothing unless the motion file says `stock_sim = on`.
     pub stock_sim: bool,
+    /// Probes the simulated part of the `part_probe*` keys of the motion file and leaves (`--part-probe`, no file). Nothing is sent to a machine; it does nothing unless the file says `part_probe = on`.
+    pub part_probe: bool,
     /// Prints the program corrected to follow a map of the height of the stock, with a report of how much each move changes on the standard error, and
     /// leaves (`--autolevel MAP`, with the file). It does nothing unless the motion file says `autolevel = on`; nothing is sent to a machine.
     pub autolevel: Option<PathBuf>,
@@ -237,7 +239,7 @@ pub const WINDOWS: [&str; 22] = [
 
 /// The views of the ribbon, as `--ribbon` names them.
 /// Every option, to suggest the one meant by a mistyped word.
-const OPTION_NAMES: [&str; 65] = [
+const OPTION_NAMES: [&str; 66] = [
     "--autolevel",
     "--centre",
     "--extents",
@@ -276,6 +278,7 @@ const OPTION_NAMES: [&str; 65] = [
     "--offsets",
     "--out",
     "--panel",
+    "--part-probe",
     "--pocket-rect",
     "--pocket-round",
     "--ports",
@@ -416,6 +419,7 @@ pub fn help_text() -> String {
          \x20 --from X,Y         where the tool stands before the program, for one whose first move does not say both X and Y (0,0 when not given)\n\
          \x20 --lookahead        print the time of the program with the look-ahead of the planner (corners, acceleration of each axis), and leave (exit code 0 done, 1 not done, 2 wrong use)\n\
          \x20 --flatten          print the program with its parameters (#1, #<name>), expressions, subroutines (o100 sub, call) and loops (if, while, repeat) worked out into plain lines, and leave (exit code 0 clean, 1 refused with the line and the reason, 2 wrong use)\n\
+         \x20 --part-probe       find the centre and the size of the simulated part of the part_probe* keys of the motion file (nothing is sent to a machine; it does nothing unless the file says part_probe = on) and leave (exit code 0 found, 1 not found or off)\n\
          \x20 --stock-sim        cut a block of stock (the stock_* keys of the motion file; it simulates nothing unless the file says stock_sim = on) with the path of the program and print what it takes away and where the tool meets material it should not, and leave (exit code 0 clean, 1 dangerous or not simulated, 2 wrong use)\n\
          \x20 --autolevel MAP    print the program corrected to follow a map of the height of the stock (a file that starts with a line heightmap X0 Y0 X1 Y1 NX NY and has a row of heights per line; nothing is made unless the motion file says autolevel = on) and the report of how much each move changes on the error output, and leave (exit code 0 done, 1 refused with the reason, 2 wrong use)\n\
          \x20 --import           read the file as a drawing (HPGL, DXF or SVG) or as a board (Gerber or Excellon) and print the G-code that cuts along it, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
@@ -475,6 +479,7 @@ impl Options {
             (self.lookahead, "--lookahead"),
             (self.flatten, "--flatten"),
             (self.stock_sim, "--stock-sim"),
+            (self.part_probe, "--part-probe"),
             (self.autolevel.is_some(), "--autolevel"),
             (self.import, "--import"),
             (self.post.is_some() && !self.import, "--post"),
@@ -686,6 +691,7 @@ impl Options {
                 "--lookahead" => o.lookahead = true,
                 "--flatten" => o.flatten = true,
                 "--stock-sim" => o.stock_sim = true,
+                "--part-probe" => o.part_probe = true,
                 "--autolevel" => o.autolevel = Some(PathBuf::from(value("--autolevel")?)),
                 "--import" => o.import = true,
                 "--post" => {
@@ -846,7 +852,7 @@ impl Options {
         }
         if o.out.is_some() && !crate::cli_tools::wanted(&o) {
             return Err(
-                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials, --tools-export, --tools-import, --extents, --tool-list, --shift, --rotate, --scale, --mirror-x, --mirror-y)"
+                "--out only goes with a tool that prints (--convert, --compare, --times, --offsets, --format, --holder, --life, --restart, --lookahead, --flatten, --stock-sim, --part-probe, --autolevel, --import, --post, --template, --templates, --drill-array, --pocket-rect, --pocket-round, --feeds, --materials, --tools-export, --tools-import, --extents, --tool-list, --shift, --rotate, --scale, --mirror-x, --mirror-y)"
                     .to_string(),
             );
         }

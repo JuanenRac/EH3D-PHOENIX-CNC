@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The editor colours the words of the G-code:** moves, other codes, axes, feed and speed, tool, line numbers, comments and controller lines (`editor_colours`, on by default; it changes only how the text is drawn). Tests in `src/gcolor.rs`.
+
+- **The simulated controller can be chosen in the window:** the plain simulator or GRBL, grblHAL, Marlin or Klipper on a simulated cable, in the panel of the position, while nothing runs or waits; the position and the zeros start over. A real controller is still named only on the command line. Tests in `src/gui/simchoice.rs`.
+
+- **The probing of a part, against a simulated part only (`--part-probe`):** the centre and size of a rectangular or round boss or bore, with one-axis protected moves (`G38.3`) and touches (`G38.2`), off until the motion file says `part_probe = on`. No controller is opened and no zero is set; not tried on a machine. Tests in `src/partprobe.rs`.
+
 - **A pause of GRBL, grblHAL and FluidNC that takes the tool out of the work** (`grbl_lift_on_pause`, off by default): the moves already sent are finished (a second press of Pause holds at once), then Z goes up to `resume_safe_z` and only then the spindle and the coolant stop; the first Start starts the spindle again and waits, the second lowers the tool at the plunge feed or slower. Nothing is moved without a homing made in this program, past the travel, or where the program could not be put back as it was; nothing is started or lowered when the machine was moved or its position lost during the pause; a tool already higher is not taken down. Tried on the simulated GRBL only, not on a real machine.
 
 ### Changed

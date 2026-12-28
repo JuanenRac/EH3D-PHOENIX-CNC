@@ -31,6 +31,7 @@ pub mod eh3dfile;
 pub mod estimate;
 pub mod gcode;
 pub mod gcodehelp;
+pub mod gcolor;
 pub mod guard;
 #[cfg(feature = "gui")]
 pub mod gui;
@@ -54,6 +55,7 @@ pub mod offsets;
 pub mod panels;
 pub mod paneltext;
 pub mod params;
+pub mod partprobe;
 pub mod pcb;
 pub mod plan;
 pub mod pockets;

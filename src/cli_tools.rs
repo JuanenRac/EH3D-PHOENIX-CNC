@@ -67,6 +67,7 @@ pub fn wanted(o: &Options) -> bool {
         || o.lookahead
         || o.flatten
         || o.stock_sim
+        || o.part_probe
         || o.autolevel.is_some()
         || o.import
         || o.post.is_some()
@@ -331,6 +332,45 @@ pub fn stock_sim(
         Err(why) => Outcome {
             out: String::new(),
             err: format!("phoenix-cnc: {}\n{}", why.text(lang), eff.remark_text(lang)),
+            code: 1,
+        },
+    }
+}
+
+/// `--part-probe`: the centre and the size of the simulated part of the `part_probe*` keys of the motion file. No controller is opened. The
+/// exit code is 1 while the file does not say `part_probe = on`, when nothing is found and when the motion file cannot be read.
+pub fn part_probe(settings_file: Option<&Path>, lang: &str) -> Outcome {
+    let (cfg, problems) = settings_file
+        .map(crate::motioncfg::motion_path)
+        .map(|p| crate::motioncfg::MotionCfg::read(&p))
+        .unwrap_or_default();
+    let name = settings_file.map_or_else(String::new, |f| {
+        crate::motioncfg::motion_path(f)
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().to_string())
+    });
+    let said = if problems.is_empty() {
+        String::new()
+    } else {
+        problems_text(&name, &problems, lang)
+    };
+    // a line of the file that cannot be used may be a size of the part: nothing is probed on a guess
+    if !problems.is_empty() {
+        return Outcome {
+            out: String::new(),
+            err: said,
+            code: 1,
+        };
+    }
+    match crate::partprobe::report(&cfg.part_probe, lang) {
+        Ok(out) => Outcome {
+            out,
+            err: String::new(),
+            code: 0,
+        },
+        Err(why) => Outcome {
+            out: String::new(),
+            err: format!("phoenix-cnc: {}\n", why.text(lang)),
             code: 1,
         },
     }
@@ -1113,6 +1153,9 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
     }
     if o.pocket_round {
         return wizard(crate::wizard::Kind::Round, settings_file, lang);
+    }
+    if o.part_probe {
+        return part_probe(settings_file, lang);
     }
     if o.templates {
         return template(None, lang);
@@ -2205,6 +2248,31 @@ mod tests {
         // it needs a file and is in the help
         assert!(Options::parse(["--flatten".to_string()]).is_err());
         assert!(crate::cli::help_text().contains("--flatten"));
+    }
+
+    #[test]
+    fn the_part_probe_runs_only_when_the_motion_file_switches_it_on() {
+        let dir = std::env::temp_dir().join(format!("eh3d-cnc-partprobe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.cfg");
+        let motion = dir.join("phoenix-cnc-motion.txt");
+        let o = Options::parse(["--part-probe".to_string()]).unwrap();
+        assert!(o.part_probe && wanted(&o));
+        let off = part_probe(Some(&settings), "en");
+        assert!(off.out.is_empty() && off.err.contains("part_probe = on") && off.code == 1);
+        std::fs::write(&motion, "part_probe = on\n").unwrap();
+        let on = part_probe(Some(&settings), "es");
+        assert_eq!((on.code, on.err.as_str()), (0, ""));
+        assert!(
+            on.out.contains("G38.2") && on.out.contains("pieza simulada"),
+            "{}",
+            on.out
+        );
+        // a line that cannot be used may be a size: nothing is probed
+        std::fs::write(&motion, "part_probe = on\npart_probe_width = wide\n").unwrap();
+        let bad = part_probe(Some(&settings), "en");
+        assert!(bad.out.is_empty() && bad.code == 1, "{}", bad.err);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

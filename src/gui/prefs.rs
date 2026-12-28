@@ -722,6 +722,10 @@ impl App {
         );
         ui.checkbox(&mut d.s.tuning.bookmarks_load, self.w(Msg::SetBmLoad));
         ui.checkbox(
+            &mut d.s.tuning.editor_colours,
+            self.w(Msg::SetEditorColours),
+        );
+        ui.checkbox(
             &mut d.s.tuning.bookmarks_confirm_replace,
             self.w(Msg::SetBmConfirm),
         );

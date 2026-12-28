@@ -342,6 +342,7 @@ pub enum Msg {
     BmUnreadable,
     BmReplaceAsk,
     SetBmLoad,
+    SetEditorColours,
     SetBmConfirm,
     AtcBoxHit,
     AtcBoxRefused,
@@ -557,7 +558,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 537] = [
+pub const ALL: [Msg; 538] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -887,6 +888,7 @@ pub const ALL: [Msg; 537] = [
     Msg::BmUnreadable,
     Msg::BmReplaceAsk,
     Msg::SetBmLoad,
+    Msg::SetEditorColours,
     Msg::SetBmConfirm,
     Msg::AtcBoxHit,
     Msg::AtcBoxRefused,
@@ -4380,6 +4382,16 @@ fn table(m: Msg) -> [&'static str; 8] {
             "书签文件已存在。要用这些书签替换吗？",
             "O ficheiro de marcadores já existe. Substituí-lo por estes marcadores?",
         ],
+        Msg::SetEditorColours => [
+            "Colour the words of the G-code in the editor",
+            "Colorear las palabras del G-code en el editor",
+            "Die Wörter des G-Codes im Editor färben",
+            "Colorer les mots du G-code dans l'éditeur",
+            "Colorare le parole del G-code nell'editor",
+            "エディターで G コードの語を色分けする",
+            "在编辑器中为 G 代码的字着色",
+            "Colorir as palavras do G-code no editor",
+        ],
         Msg::SetBmLoad => [
             "Read the bookmarks file of a program when it is opened",
             "Leer el archivo de marcadores de un programa al abrirlo",
@@ -6533,7 +6545,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 537);
+        assert_eq!(seen.len(), 538);
     }
 
     #[test]
