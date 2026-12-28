@@ -5,13 +5,13 @@ Good ideas that are not in the current version. Writing them here keeps anybody 
 | Idea | Why not yet | Revisit when |
 |---|---|---|
 | A real machine as the first proof | No real machine has been connected; the proof needs a person at a machine with the emergency stop in reach | the owner has a machine ready for the first run |
+| Filling a drawing that uses the polygon mode of HPGL (`PM`, `FP`) | The drawing is refused as before; the fill works on closed shapes drawn with the pen | a real file that needs it turns up |
 | A post-processor of a real controller written as a script | The Lua engine of the scripts is built and sandboxed and has only run on a computer, off by default; no post-processor of a real controller has been written with it | a post-processor needs logic that the rules cannot express |
 | The controller of HYDRA-UMC | The controller interface lists it, and the controller itself is not written on this side | the contract with HYDRA-UMC is accepted |
 | One program that drills and routes with the engines of the two programs of the suite | The engines are separate libraries today and a merged flow needs a decision about the jobs | both engines are used by this program |
 | A pendant or a hand wheel | It needs a real device and a decision about the protocol | a device is chosen |
-| Probing of a part on a controller (the centre and size of a boss or a bore) | The cycle exists against a simulated part only (`--part-probe`); sending it to a machine needs the real probe first, and setting a zero from it a decision | the real probe has been run once |
+| Probing of a part on a controller (the centre and size of a boss or a bore) | The cycle exists against a simulated part only (`--part-probe`); sending it to a machine needs the real probe first. When it is there, the work zero may be set from it only after the person confirms it, never by itself | the real probe has been run once |
 | Cameras and live video on the machine | The camera belongs to the vision tool of the suite and to the node of the machine | the vision tool offers a stream |
-| Choosing a real controller from the window | A real controller is named on the command line (`--grbl`, `--grblhal`, `--marlin`, `--klipper`); the window chooses only among simulated ones, and a real one needs the first run on a real machine | a real machine has been driven from the command line |
 | Cloud storage of programs | Programs travel through files and the server; a cloud service needs a decision on privacy | the owner asks for it |
 | Canned cycles in the autolevel | The expansion used for the path leaves out the reversal of the spindle in tapping, so it cannot be sent to a machine as it is | a program for the autolevel needs drilling cycles |
 | `G87` and `G88` of LinuxCNC, the taper and the compound slide of its `G76` | LinuxCNC documents `G87` and `G88` as accepted with an undefined behaviour, so they are left as written and said; its public text does not give the geometry of the entry and exit taper (`L`, `E`) or of the compound slide angle `Q` | a published description of that geometry, or a controller to compare with |

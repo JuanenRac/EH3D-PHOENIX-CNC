@@ -321,6 +321,12 @@ pub struct App {
     /// The window drives a simulator it made itself, so another simulated controller can be chosen; and which one it drives.
     sim_only: bool,
     sim_dialect: Option<crate::link::Dialect>,
+    /// The choice of a real controller in the window: the one chosen and not connected yet, its port or address, whether the warning was
+    /// accepted, and the one the window itself connected.
+    real_pick: Option<crate::link::Dialect>,
+    real_address: String,
+    real_accepted: bool,
+    window_link: Option<crate::link::Dialect>,
     /// What the panels of the docking window ask of the frame: panels to show, and files that were opened (for the list of recent files).
     pending_dock: Vec<eh3d_dock::menu::DockAction>,
     recent_added: Vec<String>,
@@ -484,6 +490,10 @@ impl App {
             guard_trip: None,
             sim_only: false,
             sim_dialect: None,
+            real_pick: None,
+            real_address: String::new(),
+            real_accepted: false,
+            window_link: None,
             pending_dock: Vec::new(),
             recent_added: Vec::new(),
             suite: suite::SuiteState::default(),

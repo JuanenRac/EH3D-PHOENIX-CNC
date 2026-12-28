@@ -108,6 +108,13 @@ pub struct ImportCfg {
     pub safe_z_mm: f64,
     /// How far the straight pieces of a curve may leave it, in mm.
     pub curve_tolerance_mm: f64,
+    /// The closed shapes of a drawing are also filled with straight cuts (`import_fill`, off until the file says otherwise): a shape inside
+    /// another one stays uncut, and the centre of the tool never comes closer to an outline than its radius.
+    pub fill: bool,
+    /// The diameter of the tool of the fill and the most there is between two of its lines, in mm (`import_fill_tool`, `import_fill_step`;
+    /// a step wider than the tool counts as the tool).
+    pub fill_tool_mm: f64,
+    pub fill_step_mm: f64,
     /// The post-processors may run a script (off: a post-processor that names one is not run; the declarative rules always work).
     pub post_scripts: bool,
     /// What a script of a post-processor may use (`post_script_fuel`, `post_script_memory_kb`, `post_script_max_lines`, `post_script_max_bytes`, `post_script_max_file`).
@@ -126,6 +133,9 @@ impl Default for ImportCfg {
             plunge_mm_min: 100.0,
             safe_z_mm: 5.0,
             curve_tolerance_mm: 0.05,
+            fill: false,
+            fill_tool_mm: 1.0,
+            fill_step_mm: 0.5,
             post_scripts: false,
             script: crate::postscript::ScriptLimits::default(),
         }
@@ -814,6 +824,9 @@ impl MotionCfg {
             "import_feed" => i.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
             "import_plunge" => i.plunge_mm_min = ranged(v, 1.0, 100_000.0)?,
             "import_safe_z" => i.safe_z_mm = ranged(v, 0.1, 1000.0)?,
+            "import_fill" => i.fill = flag(v)?,
+            "import_fill_tool" => i.fill_tool_mm = ranged(v, 0.02, 100.0)?,
+            "import_fill_step" => i.fill_step_mm = ranged(v, 0.01, 100.0)?,
             "post_scripts" => i.post_scripts = flag(v)?,
             "post_script_fuel" => i.script.fuel = ranged(v, 1000.0, 10_000_000_000.0)? as u64,
             "post_script_memory_kb" => i.script.memory_kb = ranged(v, 256.0, 1_048_576.0)? as usize,
@@ -995,6 +1008,7 @@ impl MotionCfg {
         t.push_str(&format!("import_max_bytes = {}\n", i.max_bytes));
         t.push_str(&format!("import_max_points = {}\n", i.max_points));
         t.push_str(&format!("import_max_ms = {}\n", i.max_ms));
+        t.push_str(&format!("import_fill = {}\n", f(i.fill)));
         t.push_str(&format!("post_scripts = {}\n", f(i.post_scripts)));
         t.push_str(&format!("post_script_fuel = {}\n", i.script.fuel));
         t.push_str(&format!("post_script_memory_kb = {}\n", i.script.memory_kb));
@@ -1008,6 +1022,8 @@ impl MotionCfg {
             ("import_plunge", i.plunge_mm_min),
             ("import_safe_z", i.safe_z_mm),
             ("import_curve_tolerance", i.curve_tolerance_mm),
+            ("import_fill_tool", i.fill_tool_mm),
+            ("import_fill_step", i.fill_step_mm),
             ("setter_x", s.x_mm),
             ("setter_y", s.y_mm),
             ("setter_start_z", s.start_z_mm),

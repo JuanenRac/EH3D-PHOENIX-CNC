@@ -145,11 +145,15 @@ pub fn read(format: Format, bytes: &[u8], cfg: &ImportCfg) -> Result<Drawing, Fa
     let text = String::from_utf8_lossy(bytes);
     // the mark of a UTF-8 file is not part of the first line
     let text = text.trim_start_matches('\u{feff}');
-    match format {
+    let mut drawing = match format {
         Format::Hpgl => read_hpgl(text, cfg),
         Format::Dxf => read_dxf(text, cfg),
         Format::Svg => read_svg(text, cfg),
+    }?;
+    if cfg.fill {
+        add_fill(&mut drawing, cfg)?;
     }
+    Ok(drawing)
 }
 
 /// Reads a drawing from a file, looking at no more than `cfg.max_bytes` of it.
@@ -163,6 +167,138 @@ pub fn read_file(path: &std::path::Path, cfg: &ImportCfg) -> Result<Drawing, Fai
         .map_err(|_| Fail::Unreadable)?;
     let format = Format::detect(&name, &bytes).ok_or(Fail::NotRecognised)?;
     read(format, &bytes, cfg)
+}
+
+// ---------------------------------------------------------------- the fill
+
+/// The most tests of a line of the fill against a side of a shape that one drawing may ask for.
+const MAX_FILL_WORK: f64 = 2.0e7;
+
+/// The x for which `lo <= k * x + c <= hi`.
+fn solve(k: f64, c: f64, lo: f64, hi: f64) -> Option<(f64, f64)> {
+    if k.abs() < 1e-12 {
+        return (lo <= c && c <= hi).then_some((f64::NEG_INFINITY, f64::INFINITY));
+    }
+    let (p, q) = ((lo - c) / k, (hi - c) / k);
+    Some((p.min(q), p.max(q)))
+}
+
+/// The run of the horizontal line `y` that is closer than `r` to the side from `a` to `b`, if there is one (the shape of what is within `r`
+/// of a segment is convex, so it is one run).
+fn near(a: (f64, f64), b: (f64, f64), y: f64, r: f64) -> Option<(f64, f64)> {
+    let mut run: Option<(f64, f64)> = None;
+    let mut add = |lo: f64, hi: f64| {
+        if lo <= hi {
+            run = Some(run.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
+        }
+    };
+    for p in [a, b] {
+        let dy = y - p.1;
+        if dy.abs() <= r {
+            let half = (r * r - dy * dy).sqrt();
+            add(p.0 - half, p.0 + half);
+        }
+    }
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dy);
+    if len > 0.0 {
+        let (ux, uy) = (dx / len, dy / len);
+        // how far along the side and how far across it, both linear in x
+        if let (Some(along), Some(across)) = (
+            solve(ux, (y - a.1) * uy, 0.0, len),
+            solve(-uy, (y - a.1) * ux, -r, r),
+        ) {
+            add(a.0 + along.0.max(across.0), a.0 + along.1.min(across.1));
+        }
+    }
+    run
+}
+
+/// The straight cuts that fill the closed shapes of a drawing (a shape inside another one is left standing), with a tool of diameter `tool`
+/// and no more than `step` between two lines. The centre of the tool stays at least the radius of the tool away from every outline; each
+/// cut goes from the left to the right and stands on its own. `limit` is the most cuts that are made.
+fn fill_lines(
+    rings: &[&[(f64, f64)]],
+    tool: f64,
+    step: f64,
+    limit: usize,
+) -> Result<Vec<Path>, Fail> {
+    let sides: Vec<((f64, f64), (f64, f64))> = rings
+        .iter()
+        .flat_map(|ring| (0..ring.len()).map(move |i| (ring[i], ring[(i + 1) % ring.len()])))
+        .collect();
+    let (low, high) = sides
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (a, _)| {
+            (l.min(a.1), h.max(a.1))
+        });
+    let radius = tool / 2.0;
+    let span = high - low - tool;
+    let mut out = Vec::new();
+    if sides.is_empty() || span < -1e-9 {
+        return Ok(out);
+    }
+    let gaps = (span.max(0.0) / step.min(tool) - 1e-9).ceil().max(0.0);
+    if (gaps + 1.0) * sides.len() as f64 > MAX_FILL_WORK {
+        return Err(Fail::TooManyPoints);
+    }
+    // a cut may touch the outline: what is refused is coming closer than the radius
+    let clear = radius - 1e-7;
+    for line in 0..=gaps as usize {
+        let part = if gaps > 0.0 { line as f64 / gaps } else { 0.0 };
+        let y = low + radius + span.max(0.0) * part;
+        let mut crossings: Vec<f64> = sides
+            .iter()
+            .filter(|(a, b)| (a.1 <= y) != (b.1 <= y))
+            .map(|(a, b)| a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1))
+            .collect();
+        crossings.sort_by(f64::total_cmp);
+        let mut banned: Vec<(f64, f64)> = sides
+            .iter()
+            .filter_map(|&(a, b)| near(a, b, y, clear))
+            .collect();
+        banned.sort_by(|p, q| p.0.total_cmp(&q.0));
+        for inside in crossings.as_chunks::<2>().0 {
+            let mut from = inside[0];
+            let end = (f64::INFINITY, f64::INFINITY);
+            for &(lo, hi) in banned.iter().chain([&end]) {
+                let to = lo.min(inside[1]);
+                if to - from > 1e-6 {
+                    if out.len() >= limit {
+                        return Err(Fail::TooManyPoints);
+                    }
+                    out.push(Path {
+                        points: vec![(from, y), (to, y)],
+                        closed: false,
+                    });
+                }
+                from = from.max(hi);
+                if from >= inside[1] {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Puts the cuts of the fill before the paths of the drawing, so that the inside is cleared while the outlines still hold the piece.
+fn add_fill(d: &mut Drawing, cfg: &ImportCfg) -> Result<(), Fail> {
+    let rings: Vec<&[(f64, f64)]> = d
+        .paths
+        .iter()
+        .filter(|p| p.closed && p.points.len() > 2)
+        .map(|p| p.points.as_slice())
+        .collect();
+    let mut fill = fill_lines(
+        &rings,
+        cfg.fill_tool_mm,
+        cfg.fill_step_mm,
+        cfg.max_points / 2,
+    )?;
+    fill.append(&mut d.paths);
+    d.paths = fill;
+    Ok(())
 }
 
 // ---------------------------------------------------------------- HPGL
@@ -1449,6 +1585,109 @@ mod tests {
 
     fn cfg() -> ImportCfg {
         ImportCfg::default()
+    }
+
+    /// The plot shared with EH3D-BUNGARD-GUI: a square of 20 mm with a square hole of 10 mm in its middle, and one open line.
+    const COMMON_PLOT: &str = "IN;SP1;PU400,400;PD1200,400,1200,1200,400,1200,400,400;PU;PU600,600;PD1000,600,1000,1000,600,1000,600,600;PU;PU0,0;PD200,0;PU;";
+
+    #[test]
+    fn the_common_plot_is_read_as_the_routing_program_reads_it() {
+        let d = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &cfg()).unwrap();
+        let got: Vec<(bool, Vec<(f64, f64)>)> =
+            d.paths.into_iter().map(|p| (p.closed, p.points)).collect();
+        assert_eq!(
+            got,
+            [
+                (
+                    true,
+                    vec![(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)]
+                ),
+                (
+                    true,
+                    vec![(15.0, 15.0), (25.0, 15.0), (25.0, 25.0), (15.0, 25.0)]
+                ),
+                (false, vec![(0.0, 0.0), (5.0, 0.0)]),
+            ]
+        );
+    }
+
+    fn distance_to_side(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = dx * dx + dy * dy;
+        let t = if len > 0.0 {
+            (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    }
+
+    #[test]
+    fn the_fill_is_off_until_it_is_asked_for_and_leaves_the_island_standing() {
+        let plain = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &cfg()).unwrap();
+        assert!(!ImportCfg::default().fill);
+        let mut on = cfg();
+        on.fill = true;
+        on.fill_tool_mm = 2.0;
+        on.fill_step_mm = 2.0;
+        let d = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &on).unwrap();
+        let cuts = &d.paths[..d.paths.len() - plain.paths.len()];
+        // the outlines and the open line stay as they were, after the fill
+        assert_eq!(&d.paths[cuts.len()..], &plain.paths[..]);
+        // lines at 11, 13 ... 29: those from 15 to 25 are stopped by the island, which leaves two pieces each
+        let at = |v: f64| (v * 1000.0).round() / 1000.0;
+        let got: Vec<[f64; 3]> = cuts
+            .iter()
+            .map(|c| [at(c.points[0].1), at(c.points[0].0), at(c.points[1].0)])
+            .collect();
+        assert_eq!(got.len(), 16);
+        assert_eq!(got[0], [11.0, 11.0, 29.0]);
+        assert_eq!(got[15], [29.0, 11.0, 29.0]);
+        let middle: Vec<_> = got.iter().filter(|c| c[0] == 19.0).collect();
+        assert_eq!(middle, [&[19.0, 11.0, 14.0], &[19.0, 26.0, 29.0]]);
+    }
+
+    #[test]
+    fn no_cut_of_the_fill_comes_closer_to_an_outline_than_the_radius_of_the_tool() {
+        // a slanted and hollowed shape
+        let ring = [
+            (0.0, 0.0),
+            (30.0, 4.0),
+            (22.0, 25.0),
+            (15.0, 9.0),
+            (3.0, 21.0),
+        ];
+        for tool in [0.3, 1.0, 3.0] {
+            let cuts = fill_lines(&[&ring], tool, tool, 100_000).unwrap();
+            assert!(!cuts.is_empty());
+            for c in cuts {
+                let (a, b) = (c.points[0], c.points[1]);
+                for k in 0..=50 {
+                    let p = (a.0 + (b.0 - a.0) * f64::from(k) / 50.0, a.1);
+                    for i in 0..ring.len() {
+                        let far = distance_to_side(p, ring[i], ring[(i + 1) % ring.len()]);
+                        assert!(far >= tool / 2.0 - 1e-6, "{p:?} {far} {tool}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_fill_that_cannot_be_made_is_nothing_or_is_refused() {
+        let small = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
+        assert!(fill_lines(&[&small], 5.0, 1.0, 10).unwrap().is_empty());
+        assert!(fill_lines(&[], 1.0, 1.0, 10).unwrap().is_empty());
+        let big = [(0.0, 0.0), (900_000.0, 0.0), (900_000.0, 900_000.0)];
+        assert_eq!(
+            fill_lines(&[&big], 0.02, 0.01, 100).err(),
+            Some(Fail::TooManyPoints)
+        );
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        assert_eq!(
+            fill_lines(&[&square], 1.0, 0.5, 3).err(),
+            Some(Fail::TooManyPoints)
+        );
     }
 
     #[test]

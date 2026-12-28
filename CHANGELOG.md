@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A real controller can be chosen in the window (changes behaviour; not tried on a machine):** GRBL, grblHAL, Marlin and Klipper are offered as real next to the simulated ones. Choosing one connects and moves nothing: a warning, a box for the port or the address and Connect come first. The blocks of the simulated choice stay (running, paused, queue or server job pending, height map applied), and a connected controller is left only while it rests. A serial port needs a build with the `serial` feature. Tried only in tests, with no controller at the other end. Tests in `src/gui/simchoice.rs`.
+
+- **The closed shapes of a drawing can be filled with straight cuts (`import_fill`, off by default):** even-odd, so a shape inside another stays; the centre of the tool never comes closer to an outline than its radius (`import_fill_tool`, `import_fill_step`). Nothing was cut. Tests in `src/import.rs`.
+
 - **The editor colours the words of the G-code:** moves, other codes, axes, feed and speed, tool, line numbers, comments and controller lines (`editor_colours`, on by default; it changes only how the text is drawn). Tests in `src/gcolor.rs`.
 
 - **The simulated controller can be chosen in the window:** the plain simulator or GRBL, grblHAL, Marlin or Klipper on a simulated cable, in the panel of the position, while nothing runs or waits; the position and the zeros start over. A real controller is still named only on the command line. Tests in `src/gui/simchoice.rs`.
