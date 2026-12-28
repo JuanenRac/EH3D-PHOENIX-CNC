@@ -18,9 +18,11 @@ The window has a panel «Attachments» (the shared `eh3d-attachpanel`): the data
 
 The menu File of the window opens, saves, imports, takes and extracts an `.eh3d` project and asks before it writes one that is not its own. The command `project` keeps the work in the branch `cnc/` of an `.eh3d` project (`eh3d-project.md`): the other branches keep their bytes, copies taken from them are told as out of date and imported files keep their original with a report. The window became a docking window of sixteen panels with four workspaces; the guard that fails closed is in the session and in the window; grblHAL, Marlin and Klipper (through Moonraker over HTTP) are driven like GRBL; the Gerber and Excellon files of a board are cut as isolation, profile and drill programs; and a record decides the engine of the scripts of the post-processors. The README files, this page and the register of requirements agree on what exists and what is missing; the register is the one that says it. It does not write over a project another program saved since it was read, and offers to read it again or to save under another name.
 
+The editor colours the G-code, the window chooses among simulated controllers and `--part-probe` finds the centre and size of a simulated part (off by default). Simulators and host tests only.
+
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 232 requirements: 224 implemented, 2 prototype, 6 planned and 0 validated. By progress: 224 done, 2 partial, 0 pending and 6 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 235 requirements: 227 implemented, 2 prototype, 6 planned and 0 validated. By progress: 227 done, 2 partial, 0 pending and 6 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -36,7 +38,7 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## Known technical debt and omitted tests
 
-* 1595 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true); all of them run on a computer against simulated machines, with fixed seeds where chance is involved.
+* 1613 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true); all of them run on a computer against simulated machines, with fixed seeds where chance is involved.
 * No test has driven a real controller: the serial port is built behind a feature and has never been opened on a machine.
 * The look of the window has been seen on a computer by its pictures only; no operator has used it at a machine.
 * The look-ahead and the time estimates are checked for consistency, never against the time a real machine takes.

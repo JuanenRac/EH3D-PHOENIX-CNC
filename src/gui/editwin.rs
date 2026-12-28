@@ -10,10 +10,41 @@
 
 use super::*;
 use crate::editor::{self, EditState, Said};
+use crate::gcolor::{self, Kind};
 use crate::progcheck::Level;
 use crate::report::notes;
 use crate::words::Msg;
 use eh3d_filedialog::Mode;
+
+/// The colour of a kind of word of the G-code in the theme.
+fn colour_of(kind: Kind, t: &Theme) -> egui::Color32 {
+    col(match kind {
+        Kind::Plain => t.text,
+        Kind::Motion => t.accent,
+        Kind::Code | Kind::Misc => t.accent2,
+        Kind::Axis => t.ok,
+        Kind::Rate | Kind::Tool => t.warn,
+        Kind::Number | Kind::Comment => t.dim,
+        Kind::System => t.danger,
+    })
+}
+
+/// The text laid out with a colour for each of its pieces.
+fn coloured(text: &str, t: &Theme, font: &egui::FontId) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    for (range, kind) in gcolor::spans(text) {
+        job.append(
+            &text[range],
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color: colour_of(kind, t),
+                ..Default::default()
+            },
+        );
+    }
+    job
+}
 
 impl App {
     /// The editor for the program that is loaded.
@@ -159,13 +190,21 @@ impl App {
                             );
                         }
                         ui.label(margin);
-                        let mut out = super::clipmenu::text_box_out(
-                            ui,
-                            egui::TextEdit::multiline(&mut st.text)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(20),
-                        );
+                        let colours = self.settings.tuning.editor_colours;
+                        let mut layouter =
+                            |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {
+                                let mut job = coloured(text.as_str(), &t, &font);
+                                job.wrap.max_width = wrap;
+                                ui.fonts_mut(|f| f.layout_job(job))
+                            };
+                        let mut edit = egui::TextEdit::multiline(&mut st.text)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(20);
+                        if colours {
+                            edit = edit.layouter(&mut layouter);
+                        }
+                        let mut out = super::clipmenu::text_box_out(ui, edit);
                         if let Some((s, e)) = select {
                             let (a, b) = (
                                 editor::char_index(&st.text, s),
@@ -294,6 +333,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_colours_keep_the_text_and_tell_moves_axes_and_comments_apart() {
+        let t = Theme::for_id(ThemeId::Forge);
+        let text = "G1 X5 ; é\nM3 S100";
+        let job = coloured(text, &t, &egui::FontId::monospace(12.0));
+        assert_eq!(job.text, text);
+        let colours: Vec<egui::Color32> = job.sections.iter().map(|s| s.format.color).collect();
+        assert!(colours.contains(&col(t.accent)) && colours.contains(&col(t.ok)));
+        assert!(colours.contains(&col(t.dim)));
+    }
 
     #[test]
     fn the_editor_opens_with_the_program_and_applying_puts_the_text_back() {

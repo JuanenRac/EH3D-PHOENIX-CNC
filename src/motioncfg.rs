@@ -667,6 +667,8 @@ pub struct MotionCfg {
     pub autolevel: AutolevelCfg,
     /// The meaning of `G76`, `G87` and `G88` (the one of LinuxCNC until the file says another).
     pub cycles: crate::cycles::CycleCfg,
+    /// The probing of a part, against its simulated part only (`part_probe`, off).
+    pub part_probe: crate::partprobe::PartProbeCfg,
 }
 
 use crate::cycles::{CycleDialect, Shift};
@@ -910,6 +912,24 @@ impl MotionCfg {
             "stock_cell" => st.cell_mm = ranged(v, 0.01, 1000.0)?,
             "stock_tool" => st.tool_mm = ranged(v, 0.01, 1000.0)?,
             "stock_max_cells" => st.max_cells = ranged(v, 1.0, 100_000_000.0)? as u32,
+            "part_probe" => self.part_probe.enabled = flag(v)?,
+            "part_probe_shape" => {
+                self.part_probe.shape = crate::partprobe::Shape::from_key(v).ok_or_else(|| {
+                    let names = crate::partprobe::Shape::ALL.map(|s| s.key()).join(", ");
+                    (Why::Choice, names)
+                })?;
+            }
+            "part_probe_width" => self.part_probe.width_mm = ranged(v, 0.1, 100_000.0)?,
+            "part_probe_height" => self.part_probe.height_mm = ranged(v, 0.1, 100_000.0)?,
+            "part_probe_tip" => self.part_probe.tip_mm = ranged(v, 0.1, 100.0)?,
+            "part_probe_clearance" => self.part_probe.clearance_mm = ranged(v, 0.5, 100.0)?,
+            "part_probe_depth" => self.part_probe.depth_mm = ranged(v, 0.1, 1000.0)?,
+            "part_probe_feed" => self.part_probe.feed_mm_min = ranged(v, 1.0, 1000.0)?,
+            "part_probe_sim_x" => self.part_probe.sim_offset_x_mm = ranged(v, -1000.0, 1000.0)?,
+            "part_probe_sim_y" => self.part_probe.sim_offset_y_mm = ranged(v, -1000.0, 1000.0)?,
+            "part_probe_sim_oversize" => {
+                self.part_probe.sim_oversize_mm = ranged(v, -1000.0, 1000.0)?
+            }
             "autolevel" => al.enabled = flag(v)?,
             "autolevel_segment" => al.segment_mm = ranged(v, 0.05, 1000.0)?,
             "autolevel_max_reach" => al.max_reach_mm = ranged(v, 0.001, 50.0)?,
@@ -1115,6 +1135,22 @@ impl MotionCfg {
             "autolevel_arc_tolerance = {}\n",
             al.arc_tolerance_mm
         ));
+        let pp = &self.part_probe;
+        t.push_str(&format!("part_probe = {}\n", f(pp.enabled)));
+        t.push_str(&format!("part_probe_shape = {}\n", pp.shape.key()));
+        for (k, v) in [
+            ("part_probe_width", pp.width_mm),
+            ("part_probe_height", pp.height_mm),
+            ("part_probe_tip", pp.tip_mm),
+            ("part_probe_clearance", pp.clearance_mm),
+            ("part_probe_depth", pp.depth_mm),
+            ("part_probe_feed", pp.feed_mm_min),
+            ("part_probe_sim_x", pp.sim_offset_x_mm),
+            ("part_probe_sim_y", pp.sim_offset_y_mm),
+            ("part_probe_sim_oversize", pp.sim_oversize_mm),
+        ] {
+            t.push_str(&format!("{k} = {v}\n"));
+        }
         t.push_str(&format!("cycle_dialect = {}\n", self.cycles.dialect.name()));
         t.push_str(&format!("cycle_shift = {}\n", self.cycles.shift.name()));
         t.push_str(&self.klipper.lines());
@@ -1125,6 +1161,21 @@ impl MotionCfg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_part_probe_is_off_and_every_key_of_it_is_checked_and_written_back() {
+        assert!(!MotionCfg::default().part_probe.enabled);
+        let (c, p) = MotionCfg::parse(
+            "part_probe = on\npart_probe_shape = round_bore\npart_probe_width = 25\npart_probe_tip = 3\npart_probe_sim_x = -2\n",
+        );
+        assert!(p.is_empty(), "{p:?}");
+        assert!(c.part_probe.enabled);
+        assert_eq!(c.part_probe.shape, crate::partprobe::Shape::RoundBore);
+        assert_eq!(MotionCfg::parse(&c.to_text()).0.part_probe, c.part_probe);
+        let (c, p) = MotionCfg::parse("part_probe_shape = cone\npart_probe_feed = 0\n");
+        assert_eq!(p.len(), 2);
+        assert_eq!(c.part_probe, MotionCfg::default().part_probe);
+    }
 
     #[test]
     fn the_cycle_dialect_starts_as_linuxcnc_and_both_keys_are_checked() {

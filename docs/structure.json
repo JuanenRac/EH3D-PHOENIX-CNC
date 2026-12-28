@@ -179,6 +179,19 @@
           }
         },
         {
+          "name": "gcolor.rs",
+          "desc": {
+            "en": "what each piece of a G-code text is, to colour it in the editor",
+            "es": "qué es cada trozo de un texto G-code, para colorearlo en el editor",
+            "de": "was jedes Stück eines G-Code-Textes ist, zum Einfärben im Editor",
+            "fr": "ce qu'est chaque morceau d'un texte G-code, pour le colorer dans l'éditeur",
+            "it": "che cos'è ogni pezzo di un testo G-code, per colorarlo nell'editor",
+            "ja": "G コードの各部分の種類（エディターの色分け用）",
+            "zh": "G 代码文本各部分的类型，用于在编辑器中着色",
+            "pt": "o que é cada pedaço de um texto G-code, para o colorir no editor"
+          }
+        },
+        {
           "name": "autolevel.rs",
           "desc": {
             "en": "the program corrected to a map of the stock height, with a report",
@@ -397,6 +410,19 @@
             "ja": "プローブ：接触プレート上の Z サイクルと、高さマップ用の接触グリッド",
             "zh": "探针：对刀块上的 Z 循环以及用于高度图的接触网格",
             "pt": "a sonda: o ciclo de Z numa placa de contacto e a grelha de toques para o mapa de alturas"
+          }
+        },
+        {
+          "name": "partprobe.rs",
+          "desc": {
+            "en": "the centre and size of a boss or a bore, against a simulated part only",
+            "es": "centro y medida de un saliente o un hueco, solo contra una pieza simulada",
+            "de": "Mitte und Maß eines Zapfens oder einer Bohrung, nur an einem simulierten Werkstück",
+            "fr": "centre et cotes d'un bossage ou d'un alésage, sur une pièce simulée uniquement",
+            "it": "centro e misure di un rilievo o di un foro, solo su un pezzo simulato",
+            "ja": "ボスや穴の中心と寸法（模擬ワークのみ）",
+            "zh": "凸台或孔的中心与尺寸（仅针对模拟工件）",
+            "pt": "centro e medidas de um ressalto ou de um furo, só numa peça simulada"
           }
         },
         {
@@ -1320,6 +1346,19 @@
             "ja": "ウィンドウ内のプローブ：動作前の確認と高さマップの文言",
             "zh": "窗口中的探针：移动前的询问与高度图文字",
             "pt": "a sonda na janela: perguntas antes de mover e palavras do mapa de alturas"
+          }
+        },
+        {
+          "name": "gui/simchoice.rs",
+          "desc": {
+            "en": "choosing which simulated controller the window drives",
+            "es": "elegir qué controlador simulado maneja la ventana",
+            "de": "Wahl der simulierten Steuerung im Fenster",
+            "fr": "choix du contrôleur simulé piloté par la fenêtre",
+            "it": "scelta del controllore simulato guidato dalla finestra",
+            "ja": "ウィンドウが操作する模擬コントローラーの選択",
+            "zh": "选择窗口所驱动的模拟控制器",
+            "pt": "escolher o controlador simulado que a janela comanda"
           }
         },
         {

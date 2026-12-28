@@ -135,6 +135,7 @@ impl App {
                 self.info_block(ui, compact);
                 ui.separator();
                 self.guard_row(ui);
+                self.sim_row(ui);
             });
     }
 

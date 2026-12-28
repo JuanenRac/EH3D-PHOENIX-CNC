@@ -119,6 +119,20 @@ stock_y0 = 0
 stock_cell = 1
 stock_tool = 3
 stock_max_cells = 1000000
+
+# The probing of a part (--part-probe): the centre and the size of a boss or a bore, against a SIMULATED part only. Off.
+# Nothing of it is sent to a controller. shape = boss, bore, round_boss or round_bore; the sim_* keys place and size the simulated part.
+part_probe = off
+part_probe_shape = boss
+part_probe_width = 40
+part_probe_height = 30
+part_probe_tip = 2
+part_probe_clearance = 5
+part_probe_depth = 4
+part_probe_feed = 50
+part_probe_sim_x = 1.2
+part_probe_sim_y = -0.8
+part_probe_sim_oversize = 0
 autolevel = off
 autolevel_segment = 2
 autolevel_max_reach = 1

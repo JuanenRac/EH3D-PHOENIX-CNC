@@ -59,6 +59,8 @@ pub struct Tuning {
     /// replaced only after a question (`bookmarks_confirm_replace`).
     pub bookmarks_load: bool,
     pub bookmarks_confirm_replace: bool,
+    /// The editor colours the words of the G-code (`editor_colours`); it changes only how the text is drawn.
+    pub editor_colours: bool,
     /// The automatic tool changer worked out in simulation (`atc`): off unless the line says `on`.
     pub atc: AtcCfg,
     /// The table of tools (name, diameter, length, flutes), from its file next to the settings; empty when there is no file.
@@ -91,6 +93,7 @@ impl Default for Tuning {
             startline_confirm: true,
             bookmarks_load: true,
             bookmarks_confirm_replace: true,
+            editor_colours: true,
             atc: AtcCfg::default(),
             tools: crate::tools::ToolTable::default(),
             material: String::new(),
@@ -196,6 +199,7 @@ impl Tuning {
                 }
                 "startline_confirm" => t.startline_confirm = on(v),
                 "bookmarks_load" => t.bookmarks_load = on(v),
+                "editor_colours" => t.editor_colours = on(v),
                 "bookmarks_confirm_replace" => t.bookmarks_confirm_replace = on(v),
                 "atc" => {
                     if let Some(c) = AtcCfg::parse(v) {
@@ -272,6 +276,7 @@ impl Tuning {
             yes_no(self.startline_confirm).to_string(),
         );
         put("bookmarks_load", yes_no(self.bookmarks_load).to_string());
+        put("editor_colours", yes_no(self.editor_colours).to_string());
         put(
             "bookmarks_confirm_replace",
             yes_no(self.bookmarks_confirm_replace).to_string(),
@@ -491,6 +496,14 @@ mod tests {
                 "{w}"
             );
         }
+    }
+
+    #[test]
+    fn the_colours_of_the_editor_are_on_and_can_be_switched_off() {
+        assert!(Tuning::default().editor_colours);
+        let t = Tuning::parse("editor_colours = no\n");
+        assert!(!t.editor_colours);
+        assert_eq!(Tuning::parse(&t.to_text()), t);
     }
 
     #[test]

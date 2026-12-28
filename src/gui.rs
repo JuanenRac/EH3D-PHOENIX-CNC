@@ -51,6 +51,7 @@ mod ribbonui;
 mod ribbonwin;
 mod shell;
 mod sim;
+mod simchoice;
 mod suite;
 mod summary;
 mod views;
@@ -317,6 +318,9 @@ pub struct App {
     /// The guard of the controller, when the motion file has it on, and why it stopped the machine the last time it could be asked.
     guard: Option<GuardHandle>,
     guard_trip: Option<crate::guard::Trip>,
+    /// The window drives a simulator it made itself, so another simulated controller can be chosen; and which one it drives.
+    sim_only: bool,
+    sim_dialect: Option<crate::link::Dialect>,
     /// What the panels of the docking window ask of the frame: panels to show, and files that were opened (for the list of recent files).
     pending_dock: Vec<eh3d_dock::menu::DockAction>,
     recent_added: Vec<String>,
@@ -355,7 +359,9 @@ impl App {
     }
 
     pub fn new(o: &Options) -> App {
-        App::with_controller(o, Box::new(SimController::new()))
+        let mut app = App::with_controller(o, Box::new(SimController::new()));
+        app.sim_only = true;
+        app
     }
 
     /// The window over the controller that is given (the simulator, or the one the options asked for).
@@ -476,6 +482,8 @@ impl App {
             motion,
             guard: None,
             guard_trip: None,
+            sim_only: false,
+            sim_dialect: None,
             pending_dock: Vec::new(),
             recent_added: Vec::new(),
             suite: suite::SuiteState::default(),
@@ -557,6 +565,8 @@ impl App {
         let mut app = App::with_controller(o, linked.controller);
         app.guard = linked.guard;
         app.session.spindle_stop_on_pause = linked.stop_spindle_on_pause;
+        app.sim_only = !o.is_real();
+        app.sim_dialect = o.sim.as_deref().and_then(crate::link::Dialect::from_key);
         app
     }
 
