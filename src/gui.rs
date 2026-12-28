@@ -41,6 +41,8 @@ mod lines;
 mod machine;
 mod macros;
 mod numfield;
+#[cfg(test)]
+mod paneltests;
 mod pathview;
 mod prefs;
 mod probe;
