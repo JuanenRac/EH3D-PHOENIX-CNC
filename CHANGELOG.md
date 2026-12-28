@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A pause of GRBL, grblHAL and FluidNC that takes the tool out of the work** (`grbl_lift_on_pause`, off by default): the moves already sent are finished (a second press of Pause holds at once), then Z goes up to `resume_safe_z` and only then the spindle and the coolant stop; the first Start starts the spindle again and waits, the second lowers the tool at the plunge feed or slower. Nothing is moved without a homing made in this program, past the travel, or where the program could not be put back as it was; nothing is started or lowered when the machine was moved or its position lost during the pause; a tool already higher is not taken down. Tried on the simulated GRBL only, not on a real machine.
+
 ### Changed
 
 - **The soft limits of the jog now hold only after the homing (changes behaviour):** the default of `jog_soft_limits` goes from `always` to `homing`, so before the machine is homed a jog is no longer refused for leaving the travel. A reset, an alarm, a stop, an emergency stop, a lost link or a failed homing take the homing away and the jog is free again until the next one; the log and the settings window say so. `$H` (or a bare `G28` on Marlin and Klipper) typed by hand counts as a homing. A settings file that already has `jog_soft_limits = always` keeps it (the program writes the line when it saves its settings): choose "only after homing" in the settings window to change it. Nothing was moved on a real machine.

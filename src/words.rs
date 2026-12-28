@@ -535,6 +535,8 @@ pub enum Msg {
     SharedUnknownFamily,
     SpindleStopPause,
     SpindleStopPauseHelp,
+    LiftOnPause,
+    LiftOnPauseHelp,
     ArrayOff,
     ArrayNumbers,
     ArrayTooMany,
@@ -555,7 +557,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 535] = [
+pub const ALL: [Msg; 537] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -1078,6 +1080,8 @@ pub const ALL: [Msg; 535] = [
     Msg::SharedUnknownFamily,
     Msg::SpindleStopPause,
     Msg::SpindleStopPauseHelp,
+    Msg::LiftOnPause,
+    Msg::LiftOnPauseHelp,
     Msg::ArrayOff,
     Msg::ArrayNumbers,
     Msg::ArrayTooMany,
@@ -6316,6 +6320,26 @@ fn table(m: Msg) -> [&'static str; 8] {
             "暂停时还发送安全门字节（0x84）：GRBL 和 grblHAL 会停止主轴和冷却液，按开始后重新启动（如果机器仍处于 Door 状态，请再按一次）。默认关闭；下次打开程序时生效。未在实机上试过：请在刀具离开工件时试用。",
             "A pausa envia também o byte da porta de segurança (0x84): o GRBL e o grblHAL param o fuso e o refrigerante e voltam a ligá-los ao premir Iniciar (prima de novo se a máquina continuar em Door). Desligada de origem; aplica-se na próxima abertura do programa. Não testada numa máquina real: experimente com a ferramenta afastada da peça.",
         ],
+        Msg::LiftOnPause => [
+            "Lift the tool and stop the spindle on pause (GRBL, untried on a machine)",
+            "Subir la herramienta y parar el husillo al pausar (GRBL, sin probar en máquina)",
+            "Bei Pause Werkzeug anheben und Spindel stoppen (GRBL, nicht an Maschine erprobt)",
+            "Relever l'outil et arrêter la broche en pause (GRBL, non essayé sur machine)",
+            "Solleva l'utensile e ferma il mandrino in pausa (GRBL, non provato su macchina)",
+            "一時停止で工具を上げてスピンドルを止める（GRBL、実機では未確認）",
+            "暂停时抬刀并停主轴（GRBL，未在实机上试过）",
+            "Subir a ferramenta e parar o fuso na pausa (GRBL, não testado em máquina)",
+        ],
+        Msg::LiftOnPauseHelp => [
+            "Off by default. Only after homing. Pause first finishes the moves already sent (press Pause again to hold at once), then lifts Z to resume_safe_z and stops the spindle and coolant. The first Start restarts the spindle, the second lowers the tool. Not tried on a real machine: try it in the air first.",
+            "Apagada de serie. Solo tras hacer la referencia. La pausa termina primero los movimientos ya enviados (pulsa Pausa otra vez para retener ya), después sube Z a resume_safe_z y para husillo y refrigerante. El primer Inicio arranca el husillo, el segundo baja la herramienta. Sin probar en una máquina real: pruébala antes en el aire.",
+            "Standardmäßig aus. Nur nach dem Referenzieren. Die Pause beendet zuerst die gesendeten Bewegungen (erneut Pause hält sofort an), hebt dann Z auf resume_safe_z an und stoppt Spindel und Kühlmittel. Der erste Start startet die Spindel, der zweite senkt das Werkzeug. Nicht an einer echten Maschine erprobt: zuerst in der Luft testen.",
+            "Désactivé par défaut. Seulement après la prise d'origine. La pause termine d'abord les mouvements envoyés (Pause à nouveau suspend tout de suite), puis relève Z à resume_safe_z et arrête broche et arrosage. Le premier Démarrer relance la broche, le second descend l'outil. Non essayé sur une machine réelle : essayez d'abord à vide.",
+            "Disattivata in origine. Solo dopo lo zero macchina. La pausa completa prima i movimenti inviati (Pausa di nuovo sospende subito), poi alza Z a resume_safe_z e ferma mandrino e refrigerante. Il primo Avvia riavvia il mandrino, il secondo abbassa l'utensile. Non provata su una macchina reale: provarla prima a vuoto.",
+            "既定はオフ。原点復帰後のみ有効です。一時停止は送信済みの移動を終えてから（もう一度押すとすぐ停止）、Z を resume_safe_z まで上げ、スピンドルとクーラントを止めます。1 回目の「開始」でスピンドルを回し、2 回目で工具を下げます。実機では未確認です。まず空中で試してください。",
+            "默认关闭。仅在回零后生效。暂停先完成已发送的移动（再次按“暂停”立即保持），然后将 Z 抬到 resume_safe_z 并停止主轴和冷却液。第一次按“开始”重启主轴，第二次下刀。未在实机上试过：请先空跑测试。",
+            "Desligada de origem. Só depois da referência. A pausa termina primeiro os movimentos enviados (Pausa outra vez retém já), depois sobe Z para resume_safe_z e para o fuso e o refrigerante. O primeiro Iniciar liga o fuso, o segundo baixa a ferramenta. Não testada numa máquina real: experimente primeiro no ar.",
+        ],
         Msg::ArrayOff => [
             "The drill array is off: set drill_array = on in the motion file to make the program",
             "La matriz de taladros está apagada: pon drill_array = on en el archivo de movimiento para hacer el programa",
@@ -6509,7 +6533,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 535);
+        assert_eq!(seen.len(), 537);
     }
 
     #[test]
