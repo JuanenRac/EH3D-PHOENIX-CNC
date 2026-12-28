@@ -1351,14 +1351,14 @@
         {
           "name": "gui/simchoice.rs",
           "desc": {
-            "en": "choosing which simulated controller the window drives",
-            "es": "elegir qué controlador simulado maneja la ventana",
-            "de": "Wahl der simulierten Steuerung im Fenster",
-            "fr": "choix du contrôleur simulé piloté par la fenêtre",
-            "it": "scelta del controllore simulato guidato dalla finestra",
-            "ja": "ウィンドウが操作する模擬コントローラーの選択",
-            "zh": "选择窗口所驱动的模拟控制器",
-            "pt": "escolher o controlador simulado que a janela comanda"
+            "en": "choosing the controller of the window, simulated or real",
+            "es": "elegir el controlador de la ventana, simulado o real",
+            "de": "Wahl der Steuerung des Fensters, simuliert oder echt",
+            "fr": "choix du contrôleur de la fenêtre, simulé ou réel",
+            "it": "scelta del controllore della finestra, simulato o reale",
+            "ja": "ウィンドウのコントローラー（模擬または実機）の選択",
+            "zh": "选择窗口的控制器（模拟或真实）",
+            "pt": "escolher o controlador da janela, simulado ou real"
           }
         },
         {
