@@ -1136,6 +1136,8 @@ impl MotionCfg {
             al.arc_tolerance_mm
         ));
         let pp = &self.part_probe;
+        t.push_str("# The probing of a part (--part-probe): the centre and the size of a boss or a bore, against a SIMULATED part only. Off.\n");
+        t.push_str("# Nothing of it is sent to a controller. shape = boss, bore, round_boss or round_bore; the sim_* keys place and size the simulated part.\n");
         t.push_str(&format!("part_probe = {}\n", f(pp.enabled)));
         t.push_str(&format!("part_probe_shape = {}\n", pp.shape.key()));
         for (k, v) in [
