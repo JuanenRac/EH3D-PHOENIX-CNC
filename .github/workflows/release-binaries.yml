@@ -158,7 +158,7 @@ jobs:
         run: cargo test --all-targets
         working-directory: EH3D-PHOENIX-CNC
       - name: Build
-        run: cargo build --release --features gui --target ${MATRIX_TARGET}
+        run: cargo build --release --features gui,serial --target ${MATRIX_TARGET}
         working-directory: EH3D-PHOENIX-CNC
         shell: bash
         env:

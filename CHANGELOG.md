@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The release packages can open a serial port (changes behaviour; not tried on a machine):** they are built with the `serial` feature besides `gui`, so GRBL, grblHAL and Marlin can be connected. Nothing opens by itself: a real controller still asks for the warning to be accepted and Connect to be pressed, or is named on the command line. The CI links that build on the three platforms of the release.
+
 - **A real controller can be chosen in the window (changes behaviour; not tried on a machine):** GRBL, grblHAL, Marlin and Klipper are offered as real next to the simulated ones. Choosing one connects and moves nothing: a warning, a box for the port or the address and Connect come first. The blocks of the simulated choice stay (running, paused, queue or server job pending, height map applied), and a connected controller is left only while it rests. A serial port needs a build with the `serial` feature. Tried only in tests, with no controller at the other end. Tests in `src/gui/simchoice.rs`.
 
 - **The closed shapes of a drawing can be filled with straight cuts (`import_fill`, off by default):** even-odd, so a shape inside another stays; the centre of the tool never comes closer to an outline than its radius (`import_fill_tool`, `import_fill_step`). Nothing was cut. Tests in `src/import.rs`.
