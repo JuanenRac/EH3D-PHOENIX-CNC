@@ -142,6 +142,8 @@ pub struct Settings {
     pub dock_lines: Vec<(String, String)>,
     /// The lines of the limits of the panel «Attachments» (`attachments.max_mb`, `viewer.max_*_mb`), kept as they were written.
     pub panel_lines: Vec<(String, String)>,
+    /// The keys the person changed (`key.<name>`), kept as they were written.
+    pub key_lines: Vec<(String, String)>,
 }
 
 impl Default for Settings {
@@ -208,6 +210,7 @@ impl Default for Settings {
             material: String::new(),
             dock_lines: Vec::new(),
             panel_lines: Vec::new(),
+            key_lines: Vec::new(),
         }
     }
 }
@@ -497,6 +500,12 @@ impl Settings {
                     s.dock_lines.retain(|(k, _)| k != other);
                     s.dock_lines.push((other.to_string(), v.to_string()));
                 }
+                other if other.starts_with("key.") => {
+                    s.key_lines.retain(|(k, _)| k != other);
+                    if s.key_lines.len() < PANEL_LINES_MAX {
+                        s.key_lines.push((other.to_string(), v.to_string()));
+                    }
+                }
                 other if eh3d_attachpanel::PanelLimits::is_key(other) => {
                     s.panel_lines.retain(|(k, _)| k != other);
                     if s.panel_lines.len() < PANEL_LINES_MAX {
@@ -601,7 +610,8 @@ impl Settings {
         out.push_str(&self.profiles_text());
         out.push_str(&format!("material = {}\n", one_line(&self.material)));
         out.push_str(&self.tuning.to_text());
-        for (k, v) in self.dock_lines.iter().chain(&self.panel_lines) {
+        let kept = self.dock_lines.iter().chain(&self.panel_lines);
+        for (k, v) in kept.chain(&self.key_lines) {
             out.push_str(&format!("{k} = {v}\n"));
         }
         out
@@ -1010,6 +1020,7 @@ mod tests {
             material: String::new(),
             dock_lines: Vec::new(),
             panel_lines: vec![("attachments.max_mb".into(), "64".into())],
+            key_lines: vec![("key.start".into(), "F9".into())],
         };
         s.save_profile("Small mill");
         s.spindle_rpm = 21_000.0;

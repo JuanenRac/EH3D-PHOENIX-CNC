@@ -201,9 +201,14 @@ impl App {
             let why = crate::suitetext::S::NotOverProject.tr(self.lang.code());
             return Err(format!("{}: {why}", path.display()));
         }
+        // a file that another program saved since it was read is not written over by the first order
+        if self.outside.borrow_mut().refuse_once(path) {
+            return Err(crate::outside::refusal(path, self.lang.code()));
+        }
         let mut text = self.session.program.join("\n");
         text.push('\n');
         std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        self.outside.borrow_mut().remember(path);
         self.path = path.display().to_string();
         self.remember(path);
         Ok(())
@@ -222,11 +227,34 @@ impl App {
     pub(super) fn save_settings(&self) {
         // a settings file that was refused when it was read (UTF-16, a zero byte) is copied to a .bak before it is written over, and the log says so
         // the token of the server goes to the keychain of the system and stays out of the file (unless there is none or the switch is off)
-        let to_file = self.settings.for_file(Settings::window_vault().as_deref());
-        if let Ok(Some(copy)) = to_file.save_keeping_refused(&self.settings_path) {
-            let said = crate::problem::backup_note(&self.settings_path, &copy, self.lang.code());
-            self.settings_notes.borrow_mut().push(said);
+        let mut to_file = self.settings.for_file(Settings::window_vault().as_deref());
+        // the program never changes the lines of the keys: what was written there while the window was open stays
+        if let Ok(on_disk) = Settings::read(&self.settings_path) {
+            if self.settings_path.is_file() {
+                to_file.key_lines = on_disk.key_lines;
+            }
         }
+        if self.outside.borrow().changed(&self.settings_path) {
+            let mut name = self.settings_path.clone().into_os_string();
+            name.push(".outside-bak");
+            let copy = PathBuf::from(name);
+            if std::fs::copy(&self.settings_path, &copy).is_ok() {
+                let _ = eh3d_serverclient::restrict_file(&copy);
+                let said =
+                    crate::outside::settings_note(&self.settings_path, &copy, self.lang.code());
+                self.settings_notes.borrow_mut().push(said);
+            }
+        }
+        match to_file.save_keeping_refused(&self.settings_path) {
+            Ok(Some(copy)) => {
+                let said =
+                    crate::problem::backup_note(&self.settings_path, &copy, self.lang.code());
+                self.settings_notes.borrow_mut().push(said);
+            }
+            Ok(None) => {}
+            Err(_) => return,
+        }
+        self.outside.borrow_mut().remember(&self.settings_path);
     }
 
     /// Puts what the saving of the settings had to say in the log of the session.
@@ -1169,6 +1197,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_program_changed_outside_is_not_written_over_without_a_second_order() {
+        let d = work_folder("outside");
+        let path = d.join("a.nc");
+        std::fs::write(&path, "G21 G90\nG0 X10\n").unwrap();
+        let mut a = app();
+        a.open(&path);
+        a.save_program(&path).unwrap();
+        a.save_program(&path).unwrap();
+        std::fs::write(&path, "G0 X99\n").unwrap();
+        let said = a.save_program(&path).unwrap_err();
+        assert!(said.contains("a.nc"), "{said}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "G0 X99\n");
+        a.save_program(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("X10"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_settings_file_changed_outside_keeps_a_copy_and_the_keys_written_by_hand() {
+        let d = work_folder("outside-settings");
+        let mut a = app();
+        a.settings_path = d.join("cnc.cfg");
+        a.save_settings();
+        let mut text = std::fs::read_to_string(&a.settings_path).unwrap();
+        text.push_str("key.start = F9\n");
+        std::fs::write(&a.settings_path, &text).unwrap();
+        a.save_settings();
+        let now = std::fs::read_to_string(&a.settings_path).unwrap();
+        assert!(now.contains("key.start = F9"), "{now}");
+        let copy = d.join("cnc.cfg.outside-bak");
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), text);
+        assert_eq!(a.settings_notes.borrow().len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

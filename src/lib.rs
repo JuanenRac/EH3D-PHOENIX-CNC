@@ -52,6 +52,7 @@ pub mod materials;
 pub mod motioncfg;
 pub mod notes;
 pub mod offsets;
+pub mod outside;
 pub mod panels;
 pub mod paneltext;
 pub mod params;
