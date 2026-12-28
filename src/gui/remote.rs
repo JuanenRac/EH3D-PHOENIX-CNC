@@ -122,7 +122,8 @@ impl App {
         if self.server_busy() {
             return self.server_going();
         }
-        self.session.running && !self.session.paused
+        // a second press while the moves are being finished for a lift holds the feed at once
+        self.session.running && (!self.session.paused || self.session.lift_draining())
     }
 
     pub(super) fn can_stop(&self) -> bool {
@@ -139,7 +140,17 @@ impl App {
     pub(super) fn program_pause(&mut self) {
         match (&self.server, self.server_busy()) {
             (Some(f), true) => f.pause(),
-            _ => self.session.pause(),
+            _ => {
+                // read at each pause, so that the setting counts as soon as it is saved
+                self.session.lift_on_pause =
+                    self.settings
+                        .grbl_lift_on_pause
+                        .then_some(crate::session::LiftCfg {
+                            safe_z_mm: self.settings.resume_safe_z_mm,
+                            spindle_wait_s: self.settings.resume_spindle_wait_s,
+                        });
+                self.session.pause()
+            }
         }
     }
 

@@ -29,6 +29,10 @@ use crate::logwords::{self, Lg};
 use crate::motioncfg::{AutolevelCfg, SetterCfg};
 use crate::probe::{grid_script, z_touch_off_lines, z_touch_off_lines_marlin, Act, ProbeCfg};
 
+#[path = "session_lift.rs"]
+mod lift;
+pub use lift::LiftCfg;
+
 /// The jog steps offered, in mm.
 pub const STEPS: [f64; 5] = [0.01, 0.1, 1.0, 10.0, 100.0];
 
@@ -69,7 +73,9 @@ struct Outcome {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Then {
     /// Lines of the program: `ends` is that the program has no more lines after them.
-    Program { ends: bool },
+    Program {
+        ends: bool,
+    },
     /// The controller is back in the state of the program and goes on.
     Resumed,
     /// The controller is back in the state of the program and waits for the operator to lower the tool.
@@ -83,7 +89,14 @@ enum Then {
         ny: usize,
     },
     /// The touch on the tool setter: when it ends well the length of the tool is worked out from the height read.
-    Setter { cfg: SetterCfg },
+    Setter {
+        cfg: SetterCfg,
+    },
+    /// The lift pause (see `session_lift.rs`): the moves already sent ended, the tool went up, the spindle runs again, the tool is down.
+    Drained,
+    Lifted,
+    Spun,
+    Lowered,
 }
 
 /// A batch the emitter is working on.
@@ -122,6 +135,10 @@ pub struct Session {
     live_asked: Option<Instant>,
     /// The controller was opened with the pause that also stops the spindle and the coolant (the safety door of GRBL).
     pub spindle_stop_on_pause: bool,
+    /// The pause lifts the tool and stops the spindle (`grbl_lift_on_pause`); `None`, the default, is the ordinary pause.
+    pub lift_on_pause: Option<LiftCfg>,
+    /// Where the lift pause is, while there is one.
+    lift: Option<lift::Lift>,
     /// A pause sent out of turn asked for the spindle to stop: the controller has until then to say that it is in its door state.
     door_due: Option<Instant>,
     /// A stop or an emergency stop was asked while a batch was in flight: the line it cuts short is not a failure.
@@ -290,6 +307,8 @@ impl Session {
             inflight: None,
             live_asked: None,
             spindle_stop_on_pause: false,
+            lift_on_pause: None,
+            lift: None,
             door_due: None,
             aborted: false,
             halts: 0,
@@ -379,6 +398,7 @@ impl Session {
         self.say(format!("{what}: {text}"));
         self.running = false;
         self.paused = false;
+        self.lift = None;
     }
 
     /// The language of the log (the code of the window; English for one the tables do not have).
@@ -743,6 +763,7 @@ impl Session {
     pub fn rewind(&mut self) {
         self.running = false;
         self.paused = false;
+        self.lift = None;
         self.next = 0;
     }
 
@@ -814,6 +835,7 @@ impl Session {
         self.lose_homing();
         self.running = false;
         self.paused = false;
+        self.lift = None;
         self.door_due = None;
         self.resume_preamble.clear();
         self.resume_descent = None;
@@ -868,6 +890,7 @@ impl Session {
     pub fn load(&mut self, text: &str) {
         self.running = false;
         self.paused = false;
+        self.lift = None;
         self.program = text.lines().map(|l| l.trim_end().to_string()).collect();
         self.uncorrected = None;
         self.next = 0;
@@ -1190,6 +1213,18 @@ impl Session {
                             };
                             logwords::say(&self.lang, Lg::LineWhat, &[n.to_string(), line])
                         }
+                        Then::Drained | Then::Lifted | Then::Spun | Then::Lowered => {
+                            let line = match f.steps.get(f.applied) {
+                                Some(Step::Line(l)) => l.clone(),
+                                _ => String::new(),
+                            };
+                            self.note(Lg::LiftFailed);
+                            let what = match f.then {
+                                Then::Drained | Then::Lifted => "pause",
+                                _ => "resume",
+                            };
+                            format!("{} ({line})", logwords::what(&self.lang, what))
+                        }
                         Then::Resumed | Then::Positioned => {
                             let line = match f.steps.get(f.applied) {
                                 Some(Step::Line(l)) => l.clone(),
@@ -1220,9 +1255,14 @@ impl Session {
                             if ends && self.running {
                                 self.running = false;
                                 self.paused = false;
+                                self.lift = None;
                                 self.note(Lg::ProgramDone);
                             }
                         }
+                        Then::Drained => self.lift_up(),
+                        Then::Lifted => self.lift_done(),
+                        Then::Spun => self.lift_spun(),
+                        Then::Lowered => self.lift_lowered(),
                         Then::Resumed => self.paused = false,
                         Then::Positioned => {
                             if let Some(d) = &self.resume_descent {
@@ -1238,6 +1278,11 @@ impl Session {
             }
         }
         self.refresh();
+        // a pause asked while a line was waiting for its answer: now that the emitter is free the moves are waited for
+        let program = matches!(f.then, Then::Program { .. });
+        if program && self.lift_draining() && self.inflight.is_none() && self.running {
+            self.lift_drain();
+        }
     }
 
     /// Whether a probe cannot start now (and why, in the log). A probe moves the machine, so it is only made when the operator confirmed it.
@@ -1516,12 +1561,20 @@ impl Session {
 
     /// Starts the program from its first line, or goes on if it was paused.
     pub fn start(&mut self) {
+        let waited = self.paused;
         self.collect();
+        // the batch that ends a resume ended just now: this Start was for the pause and must not start the program from the top
+        if waited && !self.paused && self.running {
+            return;
+        }
         if self.alarm() {
             self.tell_about(Lg::InAlarm, "start");
             return;
         }
         self.door_due = None;
+        if self.lift_start() {
+            return;
+        }
         if self.held_at_door() {
             if self.inflight.is_some() {
                 self.send_urgent("resume", Urgent::Resume);
@@ -1592,24 +1645,36 @@ impl Session {
         self.next = next;
         self.running = true;
         self.paused = true;
+        self.lift = None;
         self.tell(Lg::ResumedAt, &[(next + 1).to_string()]);
     }
 
     /// Holds the program. While a line waits for its `ok` the hold goes to the controller out of turn.
+    ///
+    /// With `lift_on_pause` the tool is lifted and the spindle stopped once the moves already sent end (see `session_lift.rs`); a second
+    /// press meanwhile holds the feed at once.
     pub fn pause(&mut self) {
-        if self.running && !self.paused {
-            self.paused = true;
-            self.halt.store(true, Ordering::SeqCst);
-            if self.inflight.is_some() {
-                // out of turn the controller cannot wait for the door state: the reports are looked at (see `check_door`)
-                if self.send_urgent("pause", Urgent::Hold) && self.spindle_stop_on_pause {
-                    self.door_due = Some(Instant::now() + DOOR_WAIT);
-                }
-            } else if self.spindle_stop_on_pause {
-                self.pause_with_door();
-            } else {
-                self.order("pause", Command::Pause);
+        if self.running && self.lift_draining() {
+            self.lift = None;
+            self.hold_now();
+        } else if self.running && !self.paused && !self.lift_pause() {
+            self.hold_now();
+        }
+    }
+
+    /// The ordinary pause: the feed hold, with the safety door when the spindle stop is on.
+    fn hold_now(&mut self) {
+        self.paused = true;
+        self.halt.store(true, Ordering::SeqCst);
+        if self.inflight.is_some() {
+            // out of turn the controller cannot wait for the door state: the reports are looked at (see `check_door`)
+            if self.send_urgent("pause", Urgent::Hold) && self.spindle_stop_on_pause {
+                self.door_due = Some(Instant::now() + DOOR_WAIT);
             }
+        } else if self.spindle_stop_on_pause {
+            self.pause_with_door();
+        } else {
+            self.order("pause", Command::Pause);
         }
     }
 
@@ -1636,6 +1701,7 @@ impl Session {
         self.lose_homing();
         self.running = false;
         self.paused = false;
+        self.lift = None;
         self.door_due = None;
         self.resume_preamble.clear();
         self.resume_descent = None;
@@ -1722,6 +1788,10 @@ impl Session {
         self.refresh();
     }
 }
+
+#[cfg(test)]
+#[path = "session_lift_tests.rs"]
+mod lift_tests;
 
 #[cfg(test)]
 mod tests {

@@ -75,6 +75,19 @@
           }
         },
         {
+          "name": "session_lift.rs",
+          "desc": {
+            "en": "the pause that lifts the tool and stops the spindle, and the two Starts that bring it back",
+            "es": "la pausa que sube la herramienta y para el husillo, y los dos Inicio que la devuelven",
+            "de": "die Pause, die das Werkzeug anhebt und die Spindel stoppt, und die zwei Starts zurück",
+            "fr": "la pause qui relève l'outil et arrête la broche, et les deux Démarrer pour reprendre",
+            "it": "la pausa che solleva l'utensile e ferma il mandrino, e i due Avvia per riprendere",
+            "ja": "工具を上げてスピンドルを止める一時停止と、戻るための 2 回の「開始」",
+            "zh": "抬刀并停主轴的暂停，以及恢复所需的两次“开始”",
+            "pt": "a pausa que sobe a ferramenta e para o fuso, e os dois Iniciar que a retomam"
+          }
+        },
+        {
           "name": "queue.rs",
           "desc": {
             "en": "the queue: order, state, runs, skip, remove, reorder, stop on failure, state file",

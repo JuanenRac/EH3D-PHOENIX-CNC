@@ -1003,6 +1003,11 @@ impl App {
                                     self.w(crate::words::Msg::SpindleStopPause),
                                 )
                                 .on_hover_text(self.w(crate::words::Msg::SpindleStopPauseHelp));
+                                ui.checkbox(
+                                    &mut d.s.grbl_lift_on_pause,
+                                    self.w(crate::words::Msg::LiftOnPause),
+                                )
+                                .on_hover_text(self.w(crate::words::Msg::LiftOnPauseHelp));
                                 ui.add_space(8.0);
                                 ui.horizontal(|ui| {
                                     ui.label(self.t(Text::McRapidFeed));

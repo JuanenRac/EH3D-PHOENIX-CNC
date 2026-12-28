@@ -109,6 +109,10 @@ pub struct Settings {
     /// A pause of a GRBL or grblHAL controller also stops the spindle and the coolant (the safety door of the firmware, `0x84`), which
     /// start again when the program goes on. Off by default; read when the controller is opened. Not tried on a real machine.
     pub grbl_spindle_stop_on_pause: bool,
+    /// The pause of a GRBL or grblHAL program finishes the moves already sent, lifts the tool to `resume_safe_z` and stops the spindle;
+    /// the first Start starts the spindle again and the second lowers the tool. Off by default, and only after a homing. Not tried on a
+    /// real machine.
+    pub grbl_lift_on_pause: bool,
     /// When a program goes on after a failure and the program had set no feed: the feed (mm/min) the tool is lowered to its depth with.
     pub resume_plunge_feed_mm_min: f64,
     /// When a program goes on after a failure it is taken up this many lines before the last one that was sent, because the controller keeps
@@ -189,6 +193,7 @@ impl Default for Settings {
             read_controller_travel: true,
             busy_wait_s: 4.0 * 3600.0,
             grbl_spindle_stop_on_pause: false,
+            grbl_lift_on_pause: false,
             resume_plunge_feed_mm_min: 100.0,
             resume_backoff_lines: 16,
             // a step past the travel is refused once the machine was homed; `always` and `no` are the choice of the operator
@@ -468,6 +473,7 @@ impl Settings {
                 "view_3d" => s.view_3d = on(v),
                 "read_controller_travel" => s.read_controller_travel = on(v),
                 "grbl_spindle_stop_on_pause" => s.grbl_spindle_stop_on_pause = on(v),
+                "grbl_lift_on_pause" => s.grbl_lift_on_pause = on(v),
                 "recent" => {
                     s.recent = v
                         .split('|')
@@ -565,7 +571,8 @@ impl Settings {
             yes(self.grbl_spindle_stop_on_pause)
         );
         out.push_str(&format!(
-            "server_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\nserver_token_keychain = {}\n",
+            "grbl_lift_on_pause = {}\nserver_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\nserver_token_keychain = {}\n",
+            yes(self.grbl_lift_on_pause),
             one_line(&self.server_station_key),
             yes(self.server_plain_any_host),
             one_line(&self.server_tls_pin),
@@ -967,6 +974,7 @@ mod tests {
             read_controller_travel: false,
             busy_wait_s: 600.0,
             grbl_spindle_stop_on_pause: true,
+            grbl_lift_on_pause: true,
             resume_plunge_feed_mm_min: 60.0,
             resume_backoff_lines: 4,
             jog_soft_limits: JogMode::Off,
@@ -1352,6 +1360,8 @@ server_jog_confirm_mm = 0
             "the pause that stops the spindle starts off"
         );
         assert!(Settings::parse("grbl_spindle_stop_on_pause = yes\n").grbl_spindle_stop_on_pause);
+        assert!(!d.grbl_lift_on_pause);
+        assert!(Settings::parse("grbl_lift_on_pause = yes\n").grbl_lift_on_pause);
         let s = Settings::parse(
             "rapid = 0\nsummary_far = -3\nsummary_margin = lots\nconfirm_start = no\n",
         );
