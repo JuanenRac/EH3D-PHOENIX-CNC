@@ -203,6 +203,8 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 `build.bat` / `build.sh` bauen das Programm, `test.bat` / `test.sh` führen die Tests aus und `run.bat` / `run.sh` öffnen das Fenster mit einem Beispielprogramm. Die Skripte warten am Ende auf eine Taste, außer `NOPAUSE` ist gesetzt.
 
+**Hilfe > Über neue Versionen informieren** (aus, bis Sie es einschalten) fragt höchstens einmal am Tag bei GitHub nach der neuesten Veröffentlichung und prüft deren signierten Datensatz; es lädt und installiert nichts und sendet nichts über Sie oder Ihre Dateien.
+
 ## 🧪 Tests
 
 `cargo test --features gui` führt 1633 Tests aus: die Sitzung (Jog und Nullpunkt, ein Programm Zeile für Zeile, Pause und Weiter, eine abgelehnte Zeile, der Not-Halt und der Alarm, das Protokoll der Befehle, die Referenz), die Bahn eines Programms und die Befehlszeile; die Ansicht und die simulierte Steuerung werden in EH3D-COMMON getestet. Die CI führt außerdem `cargo fmt --check` und `cargo clippy` mit Warnungen als Fehlern aus, und `python -I tools/ci_validate.py` prüft Manifest, Versionen, Changelog und die acht READMEs.
@@ -326,6 +328,7 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/probe.rs                             der Taster im Fenster: Rückfragen vor dem Fahren und Höhenkarten-Wörter
 │   ├── gui/simchoice.rs                         Wahl der Steuerung des Fensters, simuliert oder echt
 │   ├── gui/numfield.rs                          eine Zahl, die mit den Tasten Minus und Plus oder durch Eintippen gesetzt wird
+│   ├── gui/notice.rs                            der Schalter und die Zeile des Hinweises auf neue Versionen
 │   ├── gui/keys.rs                              die Tasten der Tastatur und die Tabelle, die die Tastenliste liest
 │   ├── gui/queue.rs                             die Warteschlange im Fenster: Durchläufe, Wiederholungen, Rückfrage oder Wartezeit dazwischen
 │   ├── gui/check.rs                             das Prüffenster: was die Prüfungen finden, Zeile für Zeile

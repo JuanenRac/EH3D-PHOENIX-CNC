@@ -203,6 +203,8 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 `build.bat` / `build.sh` compilent le programme, `test.bat` / `test.sh` lancent les tests et `run.bat` / `run.sh` ouvrent la fenêtre sur un programme d'exemple. Les scripts attendent une touche à la fin sauf si `NOPAUSE` est défini.
 
+**Aide > M'informer des nouvelles versions** (désactivé tant que vous ne l'activez pas) demande à GitHub, au plus une fois par jour, la dernière publication et vérifie son enregistrement signé ; rien n'est téléchargé ni installé et rien sur vous ni sur vos fichiers n'est envoyé.
+
 ## 🧪 Tests
 
 `cargo test --features gui` lance 1633 tests : la session (jog et zéro, un programme ligne par ligne, pause et reprise, une ligne refusée, l'arrêt d'urgence et l'alarme, le journal des commandes, la prise d'origine), la trajectoire d'un programme et la ligne de commande ; la vue et le contrôleur simulé sont testés dans EH3D-COMMON. La CI lance aussi `cargo fmt --check` et `cargo clippy` avec les avertissements en erreurs, et `python -I tools/ci_validate.py` vérifie le manifeste, les versions, le changelog et les huit README.
@@ -326,6 +328,7 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/probe.rs                             la sonde dans la fenêtre : questions avant de bouger et mots de la carte
 │   ├── gui/simchoice.rs                         choix du contrôleur de la fenêtre, simulé ou réel
 │   ├── gui/numfield.rs                          un nombre réglé avec les boutons moins et plus ou en l'écrivant
+│   ├── gui/notice.rs                            l'interrupteur et la ligne de l'avis de nouvelles versions
 │   ├── gui/keys.rs                              les touches du clavier et le tableau que lit la liste des touches
 │   ├── gui/queue.rs                             la file dans la fenêtre : passes, répétitions, une question ou une attente entre passes
 │   ├── gui/check.rs                             la fenêtre de vérification : ce que trouvent les vérifications, ligne par ligne

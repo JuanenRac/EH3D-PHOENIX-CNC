@@ -79,11 +79,13 @@ impl Shell {
                 a.ribbon.view = ribbon::View::of_workspace(&last_workspace);
             }
         }
+        let mut bar = panels::menu_bar();
+        notice::add_entry(&mut bar, Cmd::UpdateNotice);
         Shell {
             app,
             last_workspace,
             dock,
-            bar: panels::menu_bar(),
+            bar,
             watch,
             ticks: 0,
         }
@@ -103,8 +105,10 @@ impl Shell {
             (app.lang, app.menu_facts())
         };
         self.dock.set_language(lang);
+        let mut ticked = panels::checks(&facts);
+        ticked.push((notice::ENTRY.to_string(), self.app.borrow().notice.on()));
         self.dock
-            .set_menu_state(panels::disabled_entries(&facts), panels::checks(&facts));
+            .set_menu_state(panels::disabled_entries(&facts), ticked);
         let mut chosen = None;
         egui::Panel::top("menu").show(ui, |ui| {
             chosen = self.dock.menu_bar(ui, &self.bar);
@@ -114,6 +118,8 @@ impl Shell {
             app.ribbon_bar(ui);
             app.suite_bar(ui);
             app.status_bar(ui);
+            let code = app.lang.code();
+            app.notice.strip(ui, code);
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -349,6 +355,7 @@ impl App {
             }
             Cmd::Shortcuts => self.open_window("keys"),
             Cmd::About => self.open_window("about"),
+            Cmd::UpdateNotice => self.notice.turn(),
         }
     }
 

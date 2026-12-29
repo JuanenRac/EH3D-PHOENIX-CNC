@@ -203,6 +203,8 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 `build.bat` / `build.sh` compilam o programa, `test.bat` / `test.sh` executam os testes e `run.bat` / `run.sh` abrem a janela com um programa de exemplo. Os scripts esperam uma tecla no fim, a menos que `NOPAUSE` esteja definido.
 
+**Ajuda > Avisar-me de novas versões** (desligado até o ligar) pergunta ao GitHub, no máximo uma vez por dia, qual é a última release e verifica o seu registo assinado; não transfere nem instala nada e não envia nada sobre si nem sobre os seus ficheiros.
+
 ## 🧪 Testes
 
 `cargo test --features gui` executa 1633 testes: a sessão (jog e zero, um programa linha a linha, pausa e continuar, uma linha recusada, a paragem de emergência e o alarme, o registo dos comandos, a referência), a trajetória de um programa e a linha de comandos; a vista e o controlador simulado são testados no EH3D-COMMON. A CI também executa `cargo fmt --check` e `cargo clippy` com avisos como erros, e `python -I tools/ci_validate.py` verifica o manifesto, as versões, o changelog e os oito README.
@@ -326,6 +328,7 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/probe.rs                             a sonda na janela: perguntas antes de mover e palavras do mapa de alturas
 │   ├── gui/simchoice.rs                         escolher o controlador da janela, simulado ou real
 │   ├── gui/numfield.rs                          um número definido com os botões menos e mais ou escrevendo-o
+│   ├── gui/notice.rs                            o interruptor e a linha do aviso de novas versões
 │   ├── gui/keys.rs                              as teclas do teclado e a tabela que a lista de teclas lê
 │   ├── gui/queue.rs                             a fila na janela: passagens, repetições, uma pergunta ou uma espera entre passagens
 │   ├── gui/check.rs                             a janela de verificação: o que as verificações encontram, linha a linha
