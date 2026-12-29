@@ -13,12 +13,12 @@ use std::path::Path;
 
 use eh3d_project::appbranch::{
     self, counted, extension_of, file_name, read_bounded, BranchError, BranchKit, BranchResult,
-    Conversion, Notice,
+    Conversion, Notice, WorkingCopy,
 };
 use eh3d_project::meta::ConversionReport;
 use eh3d_project::Project;
 
-use crate::import::{self, Format};
+use crate::import::{self, FillChoices, Format};
 use crate::motioncfg::{ImportCfg, MotionCfg};
 use crate::tools::ToolTable;
 
@@ -34,6 +34,8 @@ pub const MANIFEST: &str = "cnc.json";
 const MAX_PROGRAM_BYTES: u64 = 64 << 20;
 const PROGRAM_DIR: &str = "programs/";
 const DRAWING_DIR: &str = "drawing/";
+/// The entry of the record that keeps the choice of the figures of the drawing (an older program leaves it as it is).
+const FIGURES: &str = "figures";
 
 const KIT: BranchKit<'static> = BranchKit::new(BRANCH, FORMAT, MANIFEST, env!("CARGO_PKG_VERSION"));
 
@@ -59,6 +61,8 @@ pub struct Opened {
     pub moves: Option<(usize, usize)>,
     /// The drawing.
     pub drawing: Option<String>,
+    /// The choice made for single figures of the drawing (empty when none was made: they all do what `import_fill` says).
+    pub figures: FillChoices,
     /// The table of tools.
     pub tools: Option<String>,
     /// The motion file.
@@ -89,6 +93,8 @@ pub struct Contents {
     pub program: Option<Held>,
     /// The drawing, under the name of its file.
     pub drawing: Option<Held>,
+    /// The choice made for single figures of that drawing; it goes in with the drawing.
+    pub figures: FillChoices,
     /// The table of tools.
     pub tools: Option<Held>,
     /// The motion file.
@@ -216,6 +222,8 @@ pub fn save(path: &Path, inputs: &Inputs, identity: &Identity) -> Result<Vec<Str
             Some(file) => Some(held(file, named(file)?, motion.import.max_bytes)?),
             None => None,
         },
+        // the command line chooses no figure by itself
+        figures: FillChoices::new(),
         tools: match &inputs.tools {
             Some(file) => Some(held(file, file.clone(), small)?),
             None => None,
@@ -291,6 +299,7 @@ pub fn save_contents(
             if let Some((rel, bytes)) = drawing {
                 copy.put(&rel, bytes)?;
                 copy.choose("drawing", DRAWING_DIR, &rel);
+                set_figures(copy, &contents.figures);
             }
             if let Some(held) = &contents.tools {
                 copy.put("settings/tools.txt", held.bytes.clone())?;
@@ -304,6 +313,14 @@ pub fn save_contents(
         })
         .map_err(describe)?;
     Ok(said(notices))
+}
+
+/// Writes the choice of the figures of the drawing that is put in; those of the drawing of before never stay.
+fn set_figures(copy: &mut WorkingCopy, choices: &FillChoices) {
+    // a record that never had a choice is left as it was
+    if !choices.is_empty() || copy.text(FIGURES).is_some() {
+        copy.set(FIGURES, &import::choices_text(choices));
+    }
 }
 
 /// The report of an import and, for a drawing, the name and the bytes of the program made from it.
@@ -397,6 +414,7 @@ pub fn import_file(
             match program {
                 Some((rel, made)) => {
                     copy.choose("drawing", DRAWING_DIR, original);
+                    set_figures(copy, &FillChoices::new());
                     copy.put(&rel, made)?;
                     copy.choose("program", PROGRAM_DIR, &rel);
                 }
@@ -436,7 +454,10 @@ pub fn take(
             artifact,
             check,
             |copy, target| match artifact {
-                "outline2d" => copy.choose("drawing", DRAWING_DIR, target),
+                "outline2d" => {
+                    copy.choose("drawing", DRAWING_DIR, target);
+                    set_figures(copy, &FillChoices::new());
+                }
                 "toolpath" => copy.choose("program", PROGRAM_DIR, target),
                 _ => {}
             },
@@ -455,6 +476,7 @@ fn read_branch(path: &Path) -> Result<(Project, Opened), String> {
     let opened = Opened {
         program: copy.text("program"),
         drawing: copy.text("drawing"),
+        figures: import::choices_from(&copy.text(FIGURES).unwrap_or_default()),
         tools: copy.text("tools"),
         motion: copy.text("motion"),
         warnings,

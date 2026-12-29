@@ -8,6 +8,8 @@
 //! there; here are only the widgets.
 
 use super::*;
+use crate::eh3dfile::Held;
+use crate::import::FillChoices;
 use crate::notes::Label;
 use crate::paneltext::{fill, text, Pt};
 use crate::progcheck::Level;
@@ -45,6 +47,20 @@ pub(super) struct ImportUi {
     pub(super) mirror: bool,
     /// What reading the drawing gave: the program that cuts along it, or why it could not be read.
     pub(super) result: Option<Result<Imported, String>>,
+    /// The drawing that was read last (not a board layer) and the choice made for single figures of it.
+    pub(super) read: Option<Held>,
+    pub(super) choices: FillChoices,
+    /// The drawing a project came with: it is read from here when the path names it and no file does.
+    pub(super) held: Option<Held>,
+    /// The drawing the program of the window was made from, for the project.
+    pub(super) used: Option<Used>,
+}
+
+/// A drawing that was used as the program: the number of that program, the drawing and the choice of its figures.
+pub(super) struct Used {
+    pub(super) program: u64,
+    pub(super) drawing: Held,
+    pub(super) figures: FillChoices,
 }
 
 /// The program, the map, the limits and the language a preview of the autolevel was made with.
@@ -779,6 +795,7 @@ impl App {
                         }
                     }
                 }
+                self.figure_choices(ui);
                 let ready = matches!(&self.import_ui.result, Some(Ok(_)));
                 if ui
                     .add_enabled(
@@ -792,8 +809,75 @@ impl App {
             });
     }
 
+    /// The closed shapes of the drawing that was read, each with its choice: the outline only, or the inside cleared too. A change
+    /// makes the program again.
+    fn figure_choices(&mut self, ui: &mut egui::Ui) {
+        let Some(Ok(got)) = &self.import_ui.result else {
+            return;
+        };
+        if got.figures.is_empty() {
+            return;
+        }
+        let lang = self.lang.code();
+        ui.separator();
+        ui.label(self.pt(Pt::ImportFigures));
+        let (outline, inside) = (self.pt(Pt::ImportOutline), self.pt(Pt::ImportClear));
+        let mut changed = None;
+        let row = ui.spacing().interact_size.y;
+        egui::ScrollArea::vertical()
+            .id_salt("importfigures")
+            .max_height(180.0)
+            .show_rows(ui, row, got.figures.len(), |ui, shown| {
+                for n in shown {
+                    let (figure, clear) = got.figures[n];
+                    ui.horizontal(|ui| {
+                        ui.label(fill(
+                            lang,
+                            Pt::ImportFigure,
+                            &[
+                                (n + 1).to_string(),
+                                format!("{:.2}", figure.width_mm),
+                                format!("{:.2}", figure.height_mm),
+                            ],
+                        ));
+                        if ui.selectable_label(!clear, outline).clicked() && clear {
+                            changed = Some((n + 1, false));
+                        }
+                        if ui.selectable_label(clear, inside).clicked() && !clear {
+                            changed = Some((n + 1, true));
+                        }
+                    });
+                }
+            });
+        if let Some((number, clear)) = changed {
+            self.import_ui.choices.insert(number, clear);
+            self.read_drawing();
+        }
+    }
+
+    /// Takes the drawing a project came with and the choice of its figures (or forgets the one of the project of before).
+    pub(super) fn restore_drawing(&mut self, drawing: Option<(Held, FillChoices)>) {
+        self.import_ui.used = None;
+        match drawing {
+            Some((held, choices)) => {
+                self.import_ui.path.clone_from(&held.name);
+                self.import_ui.read = Some(held.clone());
+                self.import_ui.held = Some(held);
+                self.import_ui.choices = choices;
+                self.read_drawing();
+            }
+            None => {
+                if self.import_ui.held.take().is_some() {
+                    self.import_ui.read = None;
+                    self.import_ui.result = None;
+                    self.import_ui.choices.clear();
+                }
+            }
+        }
+    }
+
     /// Reads the drawing of the panel with the post-processor it names.
-    fn read_drawing(&mut self) {
+    pub(super) fn read_drawing(&mut self) {
         let lang = self.lang.code();
         let path = self.import_ui.path.trim().to_string();
         if path.is_empty() {
@@ -820,17 +904,58 @@ impl App {
             ][self.import_ui.layer.min(3)],
             mirror: self.import_ui.mirror,
         };
-        self.import_ui.result = Some(workflow::import_file_with(
-            Path::new(&path),
+        let file = Path::new(&path);
+        let held = self
+            .import_ui
+            .held
+            .as_ref()
+            .filter(|held| held.name == path && !file.is_file())
+            .cloned();
+        if held.is_none() && crate::pcb::detect_path(file).is_some() {
+            self.import_ui.read = None;
+            self.import_ui.result = Some(workflow::import_file_with(
+                file,
+                &self.motion,
+                post.as_ref(),
+                lang,
+                &ask,
+            ));
+            return;
+        }
+        let drawing = match held {
+            Some(held) => Ok(held),
+            None => crate::import::read_bytes(file, &self.motion.import).map(|bytes| Held {
+                name: file
+                    .file_name()
+                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned()),
+                bytes,
+            }),
+        };
+        let drawing = match drawing {
+            Ok(drawing) => drawing,
+            Err(e) => {
+                self.import_ui.read = None;
+                self.import_ui.result = Some(Err(e.text(lang).to_string()));
+                return;
+            }
+        };
+        // the choices are of one drawing: another one starts with none
+        if self.import_ui.read.as_ref() != Some(&drawing) {
+            self.import_ui.choices.clear();
+        }
+        self.import_ui.result = Some(workflow::import_drawing(
+            &drawing.name,
+            &drawing.bytes,
             &self.motion,
             post.as_ref(),
             lang,
-            &ask,
+            &self.import_ui.choices,
         ));
+        self.import_ui.read = Some(drawing);
     }
 
     /// The drawing that was read becomes the program (a queue that was there is dropped, as when a file is opened).
-    fn use_drawing(&mut self) {
+    pub(super) fn use_drawing(&mut self) {
         let Some(Ok(got)) = self.import_ui.result.as_ref() else {
             return;
         };
@@ -843,6 +968,12 @@ impl App {
         self.focus_line = None;
         self.refresh_path();
         self.path.clear();
+        let program = workflow::program_key(&self.session.program);
+        self.import_ui.used = self.import_ui.read.as_ref().map(|drawing| Used {
+            program,
+            drawing: drawing.clone(),
+            figures: self.import_ui.choices.clone(),
+        });
         let said = fill(self.lang.code(), Pt::ImportUsed, &[n.to_string()]);
         self.session.log.push(said);
     }
