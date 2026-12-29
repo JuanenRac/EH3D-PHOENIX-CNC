@@ -30,6 +30,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- The workflows build against EH3D-COMMON 0.5.6 and EH3D-CORE-LIBS 0.2.4, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
+
 - **The soft limits of the jog now hold only after the homing (changes behaviour):** the default of `jog_soft_limits` goes from `always` to `homing`, so before the machine is homed a jog is no longer refused for leaving the travel. A reset, an alarm, a stop, an emergency stop, a lost link or a failed homing take the homing away and the jog is free again until the next one; the log and the settings window say so. `$H` (or a bare `G28` on Marlin and Klipper) typed by hand counts as a homing. A settings file that already has `jog_soft_limits = always` keeps it (the program writes the line when it saves its settings): choose "only after homing" in the settings window to change it. Nothing was moved on a real machine.
 
 ## [0.3.7] - Stricter reading of .eh3d project files
