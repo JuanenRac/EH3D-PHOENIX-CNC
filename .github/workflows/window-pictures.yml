@@ -67,7 +67,7 @@ jobs:
             # the workspace Run of the window: the state of the machine and the hand control beside the path
             printf '%s\n' 'dock.version = 1' 'dock.current = 0' 'dock.ws.0.name = Run' \
               'dock.ws.0.tree = H300(V500(T0(position),T0(jog)),H700(V740(T0(viewer),T0(console)),T0(job,files)))' \
-              'dock.ws.0.hidden = tool_table,toolsetter,probe,import,plan,report,attachments' \
+              'dock.ws.0.hidden = tool_table,toolsetter,probe,import,wizards,plan,report,stock,flatten,attachments' \
               > /tmp/pictures/config/eh3d/phoenix-cnc.cfg
             HOME=/tmp/pictures/home XDG_CONFIG_HOME=/tmp/pictures/config xvfb-run -a -s "-screen 0 1920x1080x24" timeout 180 "$exe" "$@" --shot "$out/phoenix-cnc-$name.png"
             test -s "$out/phoenix-cnc-$name.png"
