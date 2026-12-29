@@ -40,6 +40,7 @@ mod keys;
 mod lines;
 mod machine;
 mod macros;
+mod notice;
 mod numfield;
 #[cfg(test)]
 mod paneltests;
@@ -351,6 +352,8 @@ pub struct App {
     settings_notes: std::cell::RefCell<Vec<String>>,
     /// The files the window has read or written, to notice that one was changed outside.
     outside: std::cell::RefCell<crate::outside::Seen>,
+    /// The notice of a new version: only in the window a person runs, never in the picture mode.
+    notice: notice::Notice,
 }
 
 impl App {
@@ -521,6 +524,7 @@ impl App {
             wizard_ui: dockpanels::WizardUi::default(),
             settings_notes: std::cell::RefCell::new(Vec::new()),
             outside: std::cell::RefCell::new(outside),
+            notice: notice::Notice::default(),
             shot: o.shot.clone().map(|file| Shot {
                 file,
                 wait: o.wait,
@@ -1235,6 +1239,10 @@ pub fn run(o: &Options) -> eframe::Result {
         .real_link()
         .map(|(_, port)| port.to_string())
         .or_else(|| o.klipper.clone());
+    // nothing is asked while the notice is off, and a picture asks nothing
+    if !picture {
+        app.notice.start();
+    }
     let size = match o.size {
         Some((w, h)) => Vec2::new(w, h),
         None if o.shot.is_some() => Vec2::new(1400.0, 800.0),

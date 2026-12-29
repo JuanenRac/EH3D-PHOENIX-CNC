@@ -203,6 +203,8 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 `build.bat` / `build.sh` build the program, `test.bat` / `test.sh` run the tests and `run.bat` / `run.sh` open the window on a sample program. The scripts wait for a key at the end unless `NOPAUSE` is set.
 
+**Help > Tell me about new versions** (off until you turn it on) asks GitHub at most once a day for the latest release and checks its signed record; it downloads and installs nothing and sends nothing about you or your files.
+
 ## 🧪 Testing
 
 `cargo test --features gui` runs 1645 tests: the session (jog and zero, a program run line by line, pause and go on, a refused line, the emergency stop and the alarm, the log of the commands, homing), the path of a program and the command line; the view and the simulated controller are tested in EH3D-COMMON. The CI also runs `cargo fmt --check` and `cargo clippy` with warnings as errors, and `python -I tools/ci_validate.py` checks the manifest, the versions, the changelog and the eight READMEs.
@@ -326,6 +328,7 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/probe.rs                             the probe in the window: the questions before it moves and the height-map words
 │   ├── gui/simchoice.rs                         choosing the controller of the window, simulated or real
 │   ├── gui/numfield.rs                          a number set with the minus and plus buttons or by writing it
+│   ├── gui/notice.rs                            the switch and the line of the notice of new versions
 │   ├── gui/keys.rs                              the keys of the keyboard and the table the list of keys reads
 │   ├── gui/queue.rs                             the queue in the window: runs, repeats, a question or a wait between runs
 │   ├── gui/check.rs                             the Check window: what the checkers find, line by line

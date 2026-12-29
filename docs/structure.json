@@ -1375,6 +1375,19 @@
           }
         },
         {
+          "name": "gui/notice.rs",
+          "desc": {
+            "en": "the switch and the line of the notice of new versions",
+            "es": "el interruptor y la línea del aviso de versiones nuevas",
+            "de": "der Schalter und die Zeile des Hinweises auf neue Versionen",
+            "fr": "l'interrupteur et la ligne de l'avis de nouvelles versions",
+            "it": "l'interruttore e la riga dell'avviso di nuove versioni",
+            "ja": "新しいバージョンの通知の切り替えと表示行",
+            "zh": "新版本通知的开关和提示行",
+            "pt": "o interruptor e a linha do aviso de novas versões"
+          }
+        },
+        {
           "name": "gui/keys.rs",
           "desc": {
             "en": "the keys of the keyboard and the table the list of keys reads",

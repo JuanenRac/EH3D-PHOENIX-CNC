@@ -203,6 +203,8 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 `build.bat` / `build.sh` compilan el programa, `test.bat` / `test.sh` ejecutan las pruebas y `run.bat` / `run.sh` abren la ventana con un programa de ejemplo. Los scripts esperan una tecla al final salvo que se defina `NOPAUSE`.
 
+**Ayuda > Avisarme de versiones nuevas** (apagado hasta que lo active) pregunta a GitHub como mucho una vez al día por la última release y comprueba su registro firmado; no descarga ni instala nada y no envía nada sobre usted ni sobre sus archivos.
+
 ## 🧪 Pruebas
 
 `cargo test --features gui` ejecuta 1645 pruebas: la sesión (jog y cero, un programa línea a línea, pausa y continuar, una línea rechazada, la parada de emergencia y la alarma, el registro de las órdenes, la referencia), la trayectoria de un programa y la línea de comandos; la vista y el controlador simulado se prueban en EH3D-COMMON. El CI también ejecuta `cargo fmt --check` y `cargo clippy` con avisos como errores, y `python -I tools/ci_validate.py` comprueba el manifiesto, las versiones, el changelog y los ocho README.
@@ -326,6 +328,7 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/probe.rs                             la sonda en la ventana: las preguntas antes de moverse y las palabras del mapa
 │   ├── gui/simchoice.rs                         elegir el controlador de la ventana, simulado o real
 │   ├── gui/numfield.rs                          un número que se fija con los botones menos y más o escribiéndolo
+│   ├── gui/notice.rs                            el interruptor y la línea del aviso de versiones nuevas
 │   ├── gui/keys.rs                              las teclas del teclado y la tabla que lee la lista de teclas
 │   ├── gui/queue.rs                             la cola en la ventana: pasadas, repeticiones, una pregunta o una espera entre pasadas
 │   ├── gui/check.rs                             la ventana de comprobación: lo que encuentran las comprobaciones, línea por línea
