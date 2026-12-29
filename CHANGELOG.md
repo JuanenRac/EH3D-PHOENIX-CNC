@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The number of tests in the eight READMEs and the status page was behind the code; a test now counts them and fails when a document is left behind.
+
 ### Added
 
 - **The fill is chosen for each closed shape:** the import panel lists them with their size, each as outline only or with the inside cleared; one that is not chosen does what `import_fill` says, so motion files and projects made before still clear the inside. With a choice made, saving the project keeps the drawing and the choices. Tried in tests only; nothing was cut. Tests in `src/import.rs`, `src/workflow.rs`, `src/gui/suite.rs` and `tests/eh3dfile.rs`.
