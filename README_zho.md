@@ -203,6 +203,8 @@ cargo run --release --features gui -- examples/02_frame_and_pocket.nc
 
 `build.bat` / `build.sh` 构建程序，`test.bat` / `test.sh` 运行测试，`run.bat` / `run.sh` 用示例程序打开窗口。除非设置了 `NOPAUSE`，脚本结束时会等待按键。
 
+**帮助 > 有新版本时通知我**（开启之前一直关闭）最多每天一次向 GitHub 查询最新发布版本并校验其签名记录；不下载、不安装任何内容，也不发送任何关于您或您的文件的信息。
+
 ## 🧪 测试
 
 `cargo test --features gui` 运行 1633 个测试：会话（点动和清零、逐行运行程序、暂停和继续、被拒绝的行、急停和报警、命令日志、回零）、程序路径和命令行；视图和模拟控制器在 EH3D-COMMON 中测试。CI 还会运行 `cargo fmt --check` 和把警告当作错误的 `cargo clippy`，`python -I tools/ci_validate.py` 检查清单、版本、更新日志和八个 README。
@@ -326,6 +328,7 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/probe.rs                             窗口中的探针：移动前的询问与高度图文字
 │   ├── gui/simchoice.rs                         选择窗口的控制器（模拟或真实）
 │   ├── gui/numfield.rs                          用减号和加号按钮或直接输入设置的数值
+│   ├── gui/notice.rs                            新版本通知的开关和提示行
 │   ├── gui/keys.rs                              键盘按键以及按键列表所读取的表
 │   ├── gui/queue.rs                             窗口中的队列：运行、重复，两次运行之间询问或等待
 │   ├── gui/check.rs                             检查窗口：按行显示检查发现的问题
