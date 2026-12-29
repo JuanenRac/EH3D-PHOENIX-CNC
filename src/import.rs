@@ -137,8 +137,72 @@ impl<'a> Sink<'a> {
     }
 }
 
+/// The choice made for single figures: by the number of the closed shape (from 1, in the order of the file), `true` to clear its inside and
+/// `false` to cut its outline only. A shape that is not named here does what `import_fill` says.
+pub type FillChoices = std::collections::BTreeMap<usize, bool>;
+
+/// The choices as one line of text (`1=inside,2=outline`), as a project keeps them.
+pub fn choices_text(choices: &FillChoices) -> String {
+    let each: Vec<String> = choices
+        .iter()
+        .map(|(n, clear)| format!("{n}={}", if *clear { "inside" } else { "outline" }))
+        .collect();
+    each.join(",")
+}
+
+/// Reads [`choices_text`] back. What is not understood is left out, so that shape does what `import_fill` says.
+pub fn choices_from(text: &str) -> FillChoices {
+    text.split(',')
+        .filter_map(|one| {
+            let (n, word) = one.trim().split_once('=')?;
+            let clear = match word.trim() {
+                "inside" => true,
+                "outline" => false,
+                _ => return None,
+            };
+            Some((n.trim().parse().ok().filter(|n| *n > 0)?, clear))
+        })
+        .collect()
+}
+
+/// A closed shape of a drawing, the ones that can be filled: its size in mm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Figure {
+    pub width_mm: f64,
+    pub height_mm: f64,
+}
+
+/// The closed shapes of a drawing, in the order of their numbers. The cuts of a fill are open paths, so they are never counted.
+pub fn figures(d: &Drawing) -> Vec<Figure> {
+    d.paths
+        .iter()
+        .filter(|p| p.closed && p.points.len() > 2)
+        .map(|p| {
+            let (mut x0, mut y0) = p.points[0];
+            let (mut x1, mut y1) = p.points[0];
+            for &(x, y) in &p.points {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+            Figure {
+                width_mm: x1 - x0,
+                height_mm: y1 - y0,
+            }
+        })
+        .collect()
+}
+
 /// Reads a drawing from the bytes of a file.
 pub fn read(format: Format, bytes: &[u8], cfg: &ImportCfg) -> Result<Drawing, Fail> {
+    read_choosing(format, bytes, cfg, &FillChoices::new())
+}
+
+/// As [`read`], with the choice made for single figures.
+pub fn read_choosing(
+    format: Format,
+    bytes: &[u8],
+    cfg: &ImportCfg,
+    choices: &FillChoices,
+) -> Result<Drawing, Fail> {
     if bytes.len() as u64 > cfg.max_bytes {
         return Err(Fail::TooBig);
     }
@@ -150,23 +214,27 @@ pub fn read(format: Format, bytes: &[u8], cfg: &ImportCfg) -> Result<Drawing, Fa
         Format::Dxf => read_dxf(text, cfg),
         Format::Svg => read_svg(text, cfg),
     }?;
-    if cfg.fill {
-        add_fill(&mut drawing, cfg)?;
-    }
+    add_fill(&mut drawing, cfg, choices)?;
     Ok(drawing)
 }
 
 /// Reads a drawing from a file, looking at no more than `cfg.max_bytes` of it.
 pub fn read_file(path: &std::path::Path, cfg: &ImportCfg) -> Result<Drawing, Fail> {
-    use std::io::Read;
     let name = path.to_string_lossy();
+    let bytes = read_bytes(path, cfg)?;
+    let format = Format::detect(&name, &bytes).ok_or(Fail::NotRecognised)?;
+    read(format, &bytes, cfg)
+}
+
+/// The bytes of a drawing: one more than `cfg.max_bytes` at the most, so that a longer file is still refused by its size.
+pub fn read_bytes(path: &std::path::Path, cfg: &ImportCfg) -> Result<Vec<u8>, Fail> {
+    use std::io::Read;
     let f = std::fs::File::open(path).map_err(|_| Fail::Unreadable)?;
     let mut bytes = Vec::new();
     f.take(cfg.max_bytes + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| Fail::Unreadable)?;
-    let format = Format::detect(&name, &bytes).ok_or(Fail::NotRecognised)?;
-    read(format, &bytes, cfg)
+    Ok(bytes)
 }
 
 // ---------------------------------------------------------------- the fill
@@ -214,11 +282,23 @@ fn near(a: (f64, f64), b: (f64, f64), y: f64, r: f64) -> Option<(f64, f64)> {
     run
 }
 
-/// The straight cuts that fill the closed shapes of a drawing (a shape inside another one is left standing), with a tool of diameter `tool`
-/// and no more than `step` between two lines. The centre of the tool stays at least the radius of the tool away from every outline; each
-/// cut goes from the left to the right and stands on its own. `limit` is the most cuts that are made.
+/// The area inside a ring, in mm².
+fn area(ring: &[(f64, f64)]) -> f64 {
+    let mut twice = 0.0;
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+        twice += a.0 * b.1 - b.0 * a.1;
+    }
+    twice.abs() / 2.0
+}
+
+/// The straight cuts that clear the inside of the closed shapes whose `clear` is true, with a tool of diameter `tool` and no more than
+/// `step` between two lines. A shape inside one that is cleared is left standing; a shape that is not cleared is never cut into by the
+/// shapes around it. The centre of the tool stays at least the radius of the tool away from every outline, cleared or not; each cut goes
+/// from the left to the right and stands on its own. `limit` is the most cuts that are made.
 fn fill_lines(
     rings: &[&[(f64, f64)]],
+    clear: &[bool],
     tool: f64,
     step: f64,
     limit: usize,
@@ -227,15 +307,19 @@ fn fill_lines(
         .iter()
         .flat_map(|ring| (0..ring.len()).map(move |i| (ring[i], ring[(i + 1) % ring.len()])))
         .collect();
-    let (low, high) = sides
+    // the lines run over the height of the shapes that are cleared
+    let (low, high) = rings
         .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (a, _)| {
+        .zip(clear)
+        .filter(|(_, wanted)| **wanted)
+        .flat_map(|(ring, _)| ring.iter())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), a| {
             (l.min(a.1), h.max(a.1))
         });
     let radius = tool / 2.0;
     let span = high - low - tool;
     let mut out = Vec::new();
-    if sides.is_empty() || span < -1e-9 {
+    if low > high || span < -1e-9 {
         return Ok(out);
     }
     let gaps = (span.max(0.0) / step.min(tool) - 1e-9).ceil().max(0.0);
@@ -243,22 +327,51 @@ fn fill_lines(
         return Err(Fail::TooManyPoints);
     }
     // a cut may touch the outline: what is refused is coming closer than the radius
-    let clear = radius - 1e-7;
+    let keep_off = radius - 1e-7;
+    // the shapes from the biggest to the smallest, so that the ones around a point are met from the outside in
+    let mut by_size: Vec<usize> = (0..rings.len()).collect();
+    let areas: Vec<f64> = rings.iter().map(|ring| area(ring)).collect();
+    by_size.sort_by(|&a, &b| areas[b].total_cmp(&areas[a]));
+    let mut rank = vec![0usize; rings.len()];
+    for (place, &ring) in by_size.iter().enumerate() {
+        rank[ring] = place;
+    }
     for line in 0..=gaps as usize {
         let part = if gaps > 0.0 { line as f64 / gaps } else { 0.0 };
         let y = low + radius + span.max(0.0) * part;
-        let mut crossings: Vec<f64> = sides
+        let mut crossings: Vec<(f64, usize)> = rings
             .iter()
-            .filter(|(a, b)| (a.1 <= y) != (b.1 <= y))
-            .map(|(a, b)| a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1))
+            .enumerate()
+            .flat_map(|(n, ring)| {
+                let place = rank[n];
+                (0..ring.len())
+                    .map(move |i| (ring[i], ring[(i + 1) % ring.len()]))
+                    .filter(move |(a, b)| (a.1 <= y) != (b.1 <= y))
+                    .map(move |(a, b)| (a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1), place))
+            })
             .collect();
-        crossings.sort_by(f64::total_cmp);
+        crossings.sort_by(|p, q| p.0.total_cmp(&q.0));
         let mut banned: Vec<(f64, f64)> = sides
             .iter()
-            .filter_map(|&(a, b)| near(a, b, y, clear))
+            .filter_map(|&(a, b)| near(a, b, y, keep_off))
             .collect();
         banned.sort_by(|p, q| p.0.total_cmp(&q.0));
-        for inside in crossings.as_chunks::<2>().0 {
+        // the places (by size) of the shapes around the stretch being looked at
+        let mut around = std::collections::BTreeSet::new();
+        for pair in crossings.windows(2) {
+            if !around.remove(&pair[0].1) {
+                around.insert(pair[0].1);
+            }
+            // each cleared shape turns the cut on or off (as a shape inside another one does), one that is not cleared turns it off
+            let turns = around
+                .iter()
+                .rev()
+                .take_while(|&&place| clear[by_size[place]])
+                .count();
+            if turns % 2 == 0 {
+                continue;
+            }
+            let inside = [pair[0].0, pair[1].0];
             let mut from = inside[0];
             let end = (f64::INFINITY, f64::INFINITY);
             for &(lo, hi) in banned.iter().chain([&end]) {
@@ -283,15 +396,22 @@ fn fill_lines(
 }
 
 /// Puts the cuts of the fill before the paths of the drawing, so that the inside is cleared while the outlines still hold the piece.
-fn add_fill(d: &mut Drawing, cfg: &ImportCfg) -> Result<(), Fail> {
+fn add_fill(d: &mut Drawing, cfg: &ImportCfg, choices: &FillChoices) -> Result<(), Fail> {
     let rings: Vec<&[(f64, f64)]> = d
         .paths
         .iter()
         .filter(|p| p.closed && p.points.len() > 2)
         .map(|p| p.points.as_slice())
         .collect();
+    let clear: Vec<bool> = (1..=rings.len())
+        .map(|n| choices.get(&n).copied().unwrap_or(cfg.fill))
+        .collect();
+    if !clear.contains(&true) {
+        return Ok(());
+    }
     let mut fill = fill_lines(
         &rings,
+        &clear,
         cfg.fill_tool_mm,
         cfg.fill_step_mm,
         cfg.max_points / 2,
@@ -1658,7 +1778,7 @@ mod tests {
             (3.0, 21.0),
         ];
         for tool in [0.3, 1.0, 3.0] {
-            let cuts = fill_lines(&[&ring], tool, tool, 100_000).unwrap();
+            let cuts = fill_lines(&[&ring], &[true], tool, tool, 100_000).unwrap();
             assert!(!cuts.is_empty());
             for c in cuts {
                 let (a, b) = (c.points[0], c.points[1]);
@@ -1676,18 +1796,77 @@ mod tests {
     #[test]
     fn a_fill_that_cannot_be_made_is_nothing_or_is_refused() {
         let small = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
-        assert!(fill_lines(&[&small], 5.0, 1.0, 10).unwrap().is_empty());
-        assert!(fill_lines(&[], 1.0, 1.0, 10).unwrap().is_empty());
+        assert!(fill_lines(&[&small], &[true], 5.0, 1.0, 10)
+            .unwrap()
+            .is_empty());
+        assert!(fill_lines(&[], &[], 1.0, 1.0, 10).unwrap().is_empty());
         let big = [(0.0, 0.0), (900_000.0, 0.0), (900_000.0, 900_000.0)];
         assert_eq!(
-            fill_lines(&[&big], 0.02, 0.01, 100).err(),
+            fill_lines(&[&big], &[true], 0.02, 0.01, 100).err(),
             Some(Fail::TooManyPoints)
         );
         let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
         assert_eq!(
-            fill_lines(&[&square], 1.0, 0.5, 3).err(),
+            fill_lines(&[&square], &[true], 1.0, 0.5, 3).err(),
             Some(Fail::TooManyPoints)
         );
+    }
+
+    /// The stretches the fill cuts on the line `y`, as (from, to) in thousandths.
+    fn cuts_at(d: &Drawing, y: f64) -> Vec<(i64, i64)> {
+        let at = |v: f64| (v * 1000.0).round() as i64;
+        d.paths
+            .iter()
+            .filter(|p| !p.closed && p.points.len() == 2 && at(p.points[0].1) == at(y))
+            .map(|p| (at(p.points[0].0), at(p.points[1].0)))
+            .collect()
+    }
+
+    #[test]
+    fn each_figure_is_chosen_on_its_own_and_one_that_is_not_named_does_what_the_file_says() {
+        // figure 1 is the square of 20 mm, figure 2 the square of 10 mm in its middle
+        let mut on = cfg();
+        on.fill = true;
+        on.fill_tool_mm = 2.0;
+        on.fill_step_mm = 1.0;
+        let mut off = on.clone();
+        off.fill = false;
+        let with = |cfg: &ImportCfg, choices: &[(usize, bool)]| {
+            let choices: FillChoices = choices.iter().copied().collect();
+            read_choosing(Format::Hpgl, COMMON_PLOT.as_bytes(), cfg, &choices).unwrap()
+        };
+        // nothing chosen is what was done before there was a choice
+        let before = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &on).unwrap();
+        assert_eq!(with(&on, &[]), before);
+        assert_eq!(with(&off, &[(1, true), (2, true)]), before);
+        // outline only for both: no fill, whatever the file says
+        let none = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &off).unwrap();
+        assert_eq!(with(&on, &[(1, false), (2, false)]), none);
+        // the outer one cleared: the inner one stands
+        assert_eq!(
+            cuts_at(&with(&off, &[(1, true)]), 20.0),
+            [(11000, 14000), (26000, 29000)]
+        );
+        // the inner one only: its inside is cleared and nothing outside it
+        let inner = with(&off, &[(2, true)]);
+        assert_eq!(cuts_at(&inner, 20.0), [(16000, 24000)]);
+        assert!(inner
+            .paths
+            .iter()
+            .filter(|p| !p.closed && p.points.len() == 2 && p.points[0].1 > 1.0)
+            .all(|p| p.points[0].1 >= 16.0 - 1e-6 && p.points[0].1 <= 24.0 + 1e-6));
+        let sizes = figures(&before);
+        assert_eq!(sizes.len(), 2);
+        assert_eq!((sizes[0].width_mm, sizes[1].height_mm), (20.0, 10.0));
+    }
+
+    #[test]
+    fn the_choices_are_written_as_text_and_read_back() {
+        let choices: FillChoices = [(1, true), (3, false)].into_iter().collect();
+        assert_eq!(choices_text(&choices), "1=inside,3=outline");
+        assert_eq!(choices_from(&choices_text(&choices)), choices);
+        assert!(choices_from("").is_empty());
+        assert!(choices_from("0=inside,x=outline,2=maybe,4").is_empty());
     }
 
     #[test]

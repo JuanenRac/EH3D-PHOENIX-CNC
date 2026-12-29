@@ -107,3 +107,57 @@ fn the_scripts_wait_for_a_key_unless_nopause_is_set() {
     assert!(read("run.sh").contains("NOPAUSE"));
     assert!(read("run.bat").contains("NOPAUSE"));
 }
+
+/// The number of tests that the eight READMEs and the status page state is the number of tests written in `src/`, `tests/`.
+#[test]
+fn the_documents_state_the_number_of_tests_that_exist() {
+    fn count(dir: &std::path::Path, marker: &str, total: &mut usize) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n != "target") {
+                    count(&path, marker, total);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                *total += text.lines().filter(|l| l.trim() == marker).count();
+            }
+        }
+    }
+    // the marker is built here so that this line is not counted
+    let marker = format!("#[{}]", "test");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut total = 0;
+    for dir in ["src", "tests"] {
+        count(&root.join(dir), &marker, &mut total);
+    }
+    let read = |name: &str| {
+        std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    for name in [
+        "README.md",
+        "README_spa.md",
+        "README_deu.md",
+        "README_fra.md",
+        "README_ita.md",
+        "README_jpn.md",
+        "README_zho.md",
+        "README_por.md",
+    ] {
+        let text = read(name);
+        assert!(
+            text.contains(&format!("| {total} |")),
+            "{name} does not say {total} tests in At a glance"
+        );
+        assert!(
+            text.matches(&total.to_string()).count() >= 3,
+            "{name} does not say {total} tests in each of its places"
+        );
+    }
+    assert!(
+        read("docs/STATUS.md").contains(&format!("* {total} tests ")),
+        "docs/STATUS.md does not say {total} tests"
+    );
+}

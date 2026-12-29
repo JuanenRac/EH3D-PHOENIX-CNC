@@ -102,6 +102,14 @@ fn same_lines(bytes: &[u8], lines: &[String]) -> bool {
 /// Leaves out what the branch already holds, so a file taken from another branch stays where it is with its reference.
 fn drop_unchanged(contents: &mut Contents, held: &Opened, lines: &[String]) {
     let file = |rel: &Option<String>| rel.as_ref().and_then(|r| held.files.get(r));
+    if contents
+        .drawing
+        .as_ref()
+        .is_some_and(|h| file(&held.drawing) == Some(&h.bytes))
+        && contents.figures == held.figures
+    {
+        contents.drawing = None;
+    }
     if contents.program.is_some() && file(&held.program).is_some_and(|b| same_lines(b, lines)) {
         contents.program = None;
     }
@@ -203,6 +211,20 @@ impl App {
             self.suite_fail(e);
             return false;
         }
+        let drawing = held
+            .drawing
+            .as_ref()
+            .filter(|_| !held.figures.is_empty())
+            .and_then(|rel| {
+                Some((
+                    Held {
+                        name: name_of(Path::new(rel)),
+                        bytes: held.files.get(rel)?.clone(),
+                    },
+                    held.figures.clone(),
+                ))
+            });
+        self.restore_drawing(drawing);
         let mut notes = Vec::new();
         if held.tools.is_some() || held.motion.is_some() {
             notes.push(Said::plain(S::MachineFilesNotApplied));
@@ -319,9 +341,15 @@ impl App {
             motion = None;
             notes.push(Said::plain(S::MotionWithCredential));
         }
+        // the drawing goes in only when the operator chose something for its figures, and while its program is the one of the window
+        let chosen = self.import_ui.used.as_ref().filter(|used| {
+            !used.figures.is_empty()
+                && used.program == crate::workflow::program_key(&self.session.program)
+        });
         let contents = Contents {
             program,
-            drawing: None,
+            drawing: chosen.map(|used| used.drawing.clone()),
+            figures: chosen.map(|used| used.figures.clone()).unwrap_or_default(),
             tools,
             motion,
         };
@@ -993,6 +1021,46 @@ mod tests {
         let mut a = App::isolated();
         a.lang = Lang::En;
         a
+    }
+
+    #[test]
+    fn the_choice_of_each_figure_is_saved_with_the_project_and_comes_back() {
+        let d = folder("figures");
+        let svg = file(
+            &d,
+            "part.svg",
+            r#"<svg width="40mm" height="40mm" viewBox="0 0 40 40"><rect x="5" y="5" width="30" height="30"/></svg>"#,
+        );
+        let mut a = window();
+        a.import_ui.path = svg.display().to_string();
+        a.read_drawing();
+        a.import_ui.choices.insert(1, true);
+        a.read_drawing();
+        a.use_drawing();
+        let filled = a.session.program.clone();
+        let project = d.join("job.eh3d");
+        assert_eq!(a.suite_save_as(&project), Step::Done);
+        let held = eh3dfile::held(&project).unwrap();
+        assert_eq!(held.figures, a.import_ui.choices);
+        assert_eq!(held.drawing.as_deref(), Some("drawing/part.svg"));
+        // nothing new to write the second time
+        assert_eq!(a.suite_save(), Step::Done);
+        fs::remove_file(&svg).unwrap();
+        let mut b = window();
+        assert!(b.suite_open(&project));
+        assert_eq!(b.session.program, filled);
+        assert_eq!(b.import_ui.choices, a.import_ui.choices);
+        // the drawing is read from the project, and another choice makes another program
+        b.import_ui.choices.insert(1, false);
+        b.read_drawing();
+        b.use_drawing();
+        assert!(b.session.program.len() < filled.len());
+        assert_eq!(b.suite_save(), Step::Done);
+        assert_eq!(
+            eh3dfile::held(&project).unwrap().figures.get(&1),
+            Some(&false)
+        );
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

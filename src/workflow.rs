@@ -297,6 +297,8 @@ pub struct Imported {
     pub notes: Vec<String>,
     /// What the file was cut as, when it is a board layer (Gerber or Excellon).
     pub board: Option<BoardInfo>,
+    /// The closed shapes of a drawing, in the order of their numbers, and whether the inside of each one is cleared.
+    pub figures: Vec<(crate::import::Figure, bool)>,
 }
 
 /// Reads a drawing (HPGL, DXF or SVG) or a board layer (Gerber or Excellon) within the limits of the motion file and turns it into the program
@@ -340,10 +342,50 @@ pub fn import_file_with(
                 cuts: job.cuts,
                 tools: job.tools,
             }),
+            figures: Vec::new(),
         });
     }
-    let mut drawing =
+    let drawing =
         crate::import::read_file(path, &cfg.import).map_err(|e| e.text(lang).to_string())?;
+    Ok(program_of(
+        drawing,
+        cfg,
+        post,
+        lang,
+        &crate::import::FillChoices::new(),
+    ))
+}
+
+/// A drawing already read from its bytes (the name says its format) and turned into the program that cuts along it, with the choice
+/// made for single figures.
+pub fn import_drawing(
+    name: &str,
+    bytes: &[u8],
+    cfg: &MotionCfg,
+    post: Option<&LoadedPost>,
+    lang: &str,
+    choices: &crate::import::FillChoices,
+) -> Result<Imported, String> {
+    let fail = |e: crate::notes::Fail| e.text(lang).to_string();
+    let format = crate::import::Format::detect(name, bytes)
+        .ok_or_else(|| fail(crate::notes::Fail::NotRecognised))?;
+    let drawing =
+        crate::import::read_choosing(format, bytes, &cfg.import, choices).map_err(fail)?;
+    Ok(program_of(drawing, cfg, post, lang, choices))
+}
+
+fn program_of(
+    mut drawing: crate::import::Drawing,
+    cfg: &MotionCfg,
+    post: Option<&LoadedPost>,
+    lang: &str,
+    choices: &crate::import::FillChoices,
+) -> Imported {
+    let figures = crate::import::figures(&drawing)
+        .into_iter()
+        .enumerate()
+        .map(|(n, f)| (f, choices.get(&(n + 1)).copied().unwrap_or(cfg.import.fill)))
+        .collect();
     let size_mm =
         crate::import::bounds(&drawing).map_or((0.0, 0.0), |(x0, y0, x1, y1)| (x1 - x0, y1 - y0));
     crate::import::to_origin(&mut drawing);
@@ -359,13 +401,14 @@ pub fn import_file_with(
         notes.extend(said);
         lines = out;
     }
-    Ok(Imported {
+    Imported {
         lines,
         paths: drawing.paths.len(),
         size_mm,
         notes,
         board: None,
-    })
+        figures,
+    }
 }
 
 /// Whether the machine may be sent to the tool setter now: the machine is free, it has a probe input, the numbers of the setter are sound, and
@@ -564,6 +607,23 @@ mod tests {
             with.lines
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_drawing_read_from_its_bytes_takes_the_choice_of_each_figure() {
+        let cfg = MotionCfg::default();
+        let none = crate::import::FillChoices::new();
+        let plain =
+            import_drawing("part.svg", SQUARE_SVG.as_bytes(), &cfg, None, "en", &none).unwrap();
+        assert_eq!(plain.figures.len(), 1);
+        assert!(!plain.figures[0].1, "the fill starts off");
+        assert!((plain.figures[0].0.width_mm - 20.0).abs() < 0.01);
+        let clear: crate::import::FillChoices = [(1, true)].into_iter().collect();
+        let filled =
+            import_drawing("part.svg", SQUARE_SVG.as_bytes(), &cfg, None, "en", &clear).unwrap();
+        assert!(filled.figures[0].1);
+        assert!(filled.paths > plain.paths);
+        assert!(import_drawing("a.bin", &[0, 1, 2], &cfg, None, "es", &none).is_err());
     }
 
     #[test]

@@ -6,11 +6,12 @@
 //! The keys of the keyboard: open, save, edit, settings, start (F5), pause (Space), stop (Esc), quit, the list of the keys and the view. Esc also closes a
 //! window that is open (it never stops the job then), and with the keyboard in a box of text Space and Esc belong to the box.
 //! The table is the one the menus and the list of keys read, so what is written beside a menu entry is what the key does. They can be turned
-//! off in the settings (only the mouse then).
+//! off in the settings (only the mouse then), and all but the stop can be changed there (see `userkeys`).
 
 use super::*;
 use crate::words::Msg;
 use dialogs::Draft;
+use std::borrow::Cow;
 
 /// What a key asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,11 +37,12 @@ pub(super) enum Shortcut {
 }
 
 /// A key, the words it is shown with and the text of what it does.
+#[derive(Clone)]
 pub(super) struct Binding {
     pub shortcut: Shortcut,
     pub modifiers: egui::Modifiers,
     pub key: egui::Key,
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub text: Text,
     /// The words of a key that has none in the shared list of texts (they are shown instead of `text`).
     pub msg: Option<Msg>,
@@ -54,7 +56,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Open,
         modifiers: CMD,
         key: egui::Key::O,
-        label: "Ctrl+O",
+        label: Cow::Borrowed("Ctrl+O"),
         text: Text::McOpenGcode,
         msg: None,
     },
@@ -62,7 +64,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Save,
         modifiers: CMD,
         key: egui::Key::S,
-        label: "Ctrl+S",
+        label: Cow::Borrowed("Ctrl+S"),
         text: Text::McSaveGcode,
         msg: None,
     },
@@ -70,7 +72,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Edit,
         modifiers: CMD,
         key: egui::Key::E,
-        label: "Ctrl+E",
+        label: Cow::Borrowed("Ctrl+E"),
         text: Text::McEditProgram,
         msg: None,
     },
@@ -78,7 +80,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Settings,
         modifiers: CMD,
         key: egui::Key::Comma,
-        label: "Ctrl+,",
+        label: Cow::Borrowed("Ctrl+,"),
         text: Text::SettingsTitle,
         msg: None,
     },
@@ -86,7 +88,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Start,
         modifiers: NONE,
         key: egui::Key::F5,
-        label: "F5",
+        label: Cow::Borrowed("F5"),
         text: Text::Start,
         msg: None,
     },
@@ -94,7 +96,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Pause,
         modifiers: NONE,
         key: egui::Key::Space,
-        label: "Space",
+        label: Cow::Borrowed("Space"),
         text: Text::Pause,
         msg: None,
     },
@@ -102,7 +104,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Stop,
         modifiers: NONE,
         key: egui::Key::Escape,
-        label: "Esc",
+        label: Cow::Borrowed("Esc"),
         text: Text::Stop,
         msg: None,
     },
@@ -110,7 +112,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Quit,
         modifiers: CMD,
         key: egui::Key::Q,
-        label: "Ctrl+Q",
+        label: Cow::Borrowed("Ctrl+Q"),
         text: Text::MenuExit,
         msg: None,
     },
@@ -118,7 +120,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::Help,
         modifiers: NONE,
         key: egui::Key::F1,
-        label: "F1",
+        label: Cow::Borrowed("F1"),
         text: Text::McShortcuts,
         msg: None,
     },
@@ -126,7 +128,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::ResetView,
         modifiers: CMD,
         key: egui::Key::Num0,
-        label: "Ctrl+0",
+        label: Cow::Borrowed("Ctrl+0"),
         text: Text::ResetView,
         msg: None,
     },
@@ -134,7 +136,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::ToggleView,
         modifiers: NONE,
         key: egui::Key::F3,
-        label: "F3",
+        label: Cow::Borrowed("F3"),
         text: Text::ViewMachine,
         msg: None,
     },
@@ -142,7 +144,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::ViewTop,
         modifiers: CMD,
         key: egui::Key::Num1,
-        label: "Ctrl+1",
+        label: Cow::Borrowed("Ctrl+1"),
         text: Text::ViewPlan,
         msg: Some(Msg::ViewTop),
     },
@@ -150,7 +152,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::ViewFront,
         modifiers: CMD,
         key: egui::Key::Num2,
-        label: "Ctrl+2",
+        label: Cow::Borrowed("Ctrl+2"),
         text: Text::ViewMachine,
         msg: Some(Msg::ViewFront),
     },
@@ -158,7 +160,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::ViewSide,
         modifiers: CMD,
         key: egui::Key::Num3,
-        label: "Ctrl+3",
+        label: Cow::Borrowed("Ctrl+3"),
         text: Text::ViewMachine,
         msg: Some(Msg::ViewSide),
     },
@@ -166,7 +168,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::ViewIso,
         modifiers: CMD,
         key: egui::Key::Num4,
-        label: "Ctrl+4",
+        label: Cow::Borrowed("Ctrl+4"),
         text: Text::ViewMachine,
         msg: Some(Msg::ViewIso),
     },
@@ -174,7 +176,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::BookmarkToggle,
         modifiers: CMD,
         key: egui::Key::B,
-        label: "Ctrl+B",
+        label: Cow::Borrowed("Ctrl+B"),
         text: Text::ViewMachine,
         msg: Some(Msg::MenuBookmarkToggle),
     },
@@ -183,7 +185,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::BookmarkPrev,
         modifiers: CMD,
         key: egui::Key::F2,
-        label: "Ctrl+F2",
+        label: Cow::Borrowed("Ctrl+F2"),
         text: Text::ViewMachine,
         msg: Some(Msg::MenuBookmarkPrev),
     },
@@ -191,7 +193,7 @@ pub(super) const BINDINGS: [Binding; 18] = [
         shortcut: Shortcut::BookmarkNext,
         modifiers: NONE,
         key: egui::Key::F2,
-        label: "F2",
+        label: Cow::Borrowed("F2"),
         text: Text::ViewMachine,
         msg: Some(Msg::MenuBookmarkNext),
     },
@@ -203,7 +205,10 @@ pub(super) fn label_of(s: Shortcut) -> &'static str {
     BINDINGS
         .iter()
         .find(|b| b.shortcut == s)
-        .map_or("", |b| b.label)
+        .map_or("", |b| match b.label {
+            Cow::Borrowed(words) => words,
+            Cow::Owned(_) => "",
+        })
 }
 
 /// What a key asks for, or nothing when it is not one of ours.
@@ -224,8 +229,9 @@ impl App {
         let typing_text = ctx.text_edit_focused() || self.typing_prev;
         let focused = ctx.memory(|m| m.focused().is_some()) || self.focus_prev;
         let window = self.win.is_some();
+        let (table, _) = userkeys::bound(&self.settings.key_lines, &self.settings.dock_lines);
         ctx.input_mut(|i| {
-            BINDINGS
+            table
                 .iter()
                 .filter(|b| {
                     let job_key = matches!(b.shortcut, Shortcut::Pause | Shortcut::Stop);

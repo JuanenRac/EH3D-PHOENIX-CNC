@@ -40,7 +40,10 @@ mod keys;
 mod lines;
 mod machine;
 mod macros;
+mod notice;
 mod numfield;
+#[cfg(test)]
+mod paneltests;
 mod pathview;
 mod prefs;
 mod probe;
@@ -54,6 +57,7 @@ mod sim;
 mod simchoice;
 mod suite;
 mod summary;
+mod userkeys;
 mod views;
 mod xform;
 use crate::gcode::{self, Segment};
@@ -346,6 +350,10 @@ pub struct App {
     wizard_ui: dockpanels::WizardUi,
     /// What the saving of the settings has to say in the log (the copy of a refused file), until the frame puts it there.
     settings_notes: std::cell::RefCell<Vec<String>>,
+    /// The files the window has read or written, to notice that one was changed outside.
+    outside: std::cell::RefCell<crate::outside::Seen>,
+    /// The notice of a new version: only in the window a person runs, never in the picture mode.
+    notice: notice::Notice,
 }
 
 impl App {
@@ -430,6 +438,12 @@ impl App {
         if settings.read_controller_travel {
             session.read_controller_travel();
         }
+        for (line, why) in userkeys::bound(&settings.key_lines, &settings.dock_lines).1 {
+            let said = userkeys::message(&line, why, settings.lang.code());
+            session.log.push(said);
+        }
+        let mut outside = crate::outside::Seen::default();
+        outside.remember(&path);
         let panel_limits = settings.panel_limits();
         let mut app = App {
             session,
@@ -509,6 +523,8 @@ impl App {
             autolevel_seen: None,
             wizard_ui: dockpanels::WizardUi::default(),
             settings_notes: std::cell::RefCell::new(Vec::new()),
+            outside: std::cell::RefCell::new(outside),
+            notice: notice::Notice::default(),
             shot: o.shot.clone().map(|file| Shot {
                 file,
                 wait: o.wait,
@@ -676,6 +692,7 @@ impl App {
                 self.focus_line = None;
                 self.refresh_path();
                 self.path = path.display().to_string();
+                self.outside.borrow_mut().remember(path);
                 self.remember(path);
                 self.load_marks_for(path);
                 true
@@ -1222,6 +1239,10 @@ pub fn run(o: &Options) -> eframe::Result {
         .real_link()
         .map(|(_, port)| port.to_string())
         .or_else(|| o.klipper.clone());
+    // nothing is asked while the notice is off, and a picture asks nothing
+    if !picture {
+        app.notice.start();
+    }
     let size = match o.size {
         Some((w, h)) => Vec2::new(w, h),
         None if o.shot.is_some() => Vec2::new(1400.0, 800.0),

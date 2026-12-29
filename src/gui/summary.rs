@@ -176,9 +176,11 @@ impl App {
                 .num_columns(2)
                 .spacing([16.0, 4.0])
                 .show(ui, |ui| {
-                    for b in &keys::BINDINGS {
+                    let (table, _) =
+                        userkeys::bound(&self.settings.key_lines, &self.settings.dock_lines);
+                    for b in &table {
                         ui.label(
-                            RichText::new(b.label)
+                            RichText::new(b.label.as_ref())
                                 .monospace()
                                 .color(col(self.theme.accent)),
                         );
@@ -187,7 +189,7 @@ impl App {
                         if b.shortcut == keys::Shortcut::Stop {
                             // the same key closes a window that is open
                             ui.label(
-                                RichText::new(b.label)
+                                RichText::new(b.label.as_ref())
                                     .monospace()
                                     .color(col(self.theme.accent)),
                             );

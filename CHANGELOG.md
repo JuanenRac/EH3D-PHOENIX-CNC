@@ -4,8 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The number of tests in the eight READMEs and the status page was behind the code; a test now counts them and fails when a document is left behind.
+
 ### Added
 
+- **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
+- **The fill is chosen for each closed shape:** the import panel lists them with their size, each as outline only or with the inside cleared; one that is not chosen does what `import_fill` says, so motion files and projects made before still clear the inside. With a choice made, saving the project keeps the drawing and the choices. Tried in tests only; nothing was cut. Tests in `src/import.rs`, `src/workflow.rs`, `src/gui/suite.rs` and `tests/eh3dfile.rs`.
+- **Your own keys, and files changed outside:** `key.<name> = <shortcut|none>` in the settings file changes the key of an action (refused, with the reason in the log, if it needs no modifier and is no function key, takes the key of another action or of the frame, is used by the boxes of text or touches the stop, which stays on Esc); the list of keys shows what is in force; a program that another program saved since it was read is not written over by the first order to save; a settings file changed outside is copied to `.outside-bak` before the settings are saved, and the key lines written by hand are kept. Tests in `src/gui/userkeys.rs` and `src/gui/dialogs.rs`.
+- **Tests of the panels and windows drawn with no screen:** in the eight languages no panel or window cuts a word at the sides, the warning of a real controller is whole and its button answers only once the box is ticked, the buttons that close the windows stay inside the smallest window, and no two widgets share an identity. Simulator only. Tests in `src/gui/paneltests.rs`.
 - **The release packages can open a serial port (changes behaviour; not tried on a machine):** they are built with the `serial` feature besides `gui`, so GRBL, grblHAL and Marlin can be connected. Nothing opens by itself: a real controller still asks for the warning to be accepted and Connect to be pressed, or is named on the command line. The CI links that build on the three platforms of the release.
 
 - **A real controller can be chosen in the window (changes behaviour; not tried on a machine):** GRBL, grblHAL, Marlin and Klipper are offered as real next to the simulated ones. Choosing one connects and moves nothing: a warning, a box for the port or the address and Connect come first. The blocks of the simulated choice stay (running, paused, queue or server job pending, height map applied), and a connected controller is left only while it rests. A serial port needs a build with the `serial` feature. Tried only in tests, with no controller at the other end. Tests in `src/gui/simchoice.rs`.

@@ -172,6 +172,38 @@ fn a_saved_branch_comes_back_byte_for_byte() {
 }
 
 #[test]
+fn the_choice_of_the_figures_is_saved_with_the_drawing_and_goes_with_it() {
+    let dir = folder("figures");
+    let file = dir.join("job.eh3d");
+    let held = |name: &str| eh3dfile::Contents {
+        drawing: Some(eh3dfile::Held {
+            name: name.to_string(),
+            bytes: DXF.as_bytes().to_vec(),
+        }),
+        ..eh3dfile::Contents::default()
+    };
+    let save = |contents: &eh3dfile::Contents| {
+        eh3dfile::save_contents(&file, contents, &Identity::default(), &motion()).unwrap();
+        eh3dfile::held(&file).unwrap().figures
+    };
+    // a drawing with no choice leaves none
+    assert!(save(&held("a.dxf")).is_empty());
+    let mut chosen = held("a.dxf");
+    chosen.figures = [(1, true)].into_iter().collect();
+    assert_eq!(save(&chosen), chosen.figures);
+    // another file put in keeps the choice; another drawing does not inherit it
+    let program = eh3dfile::Contents {
+        program: Some(eh3dfile::Held {
+            name: "p.nc".to_string(),
+            bytes: b"G0 X1\n".to_vec(),
+        }),
+        ..eh3dfile::Contents::default()
+    };
+    assert_eq!(save(&program), chosen.figures);
+    assert!(save(&held("b.dxf")).is_empty());
+}
+
+#[test]
 fn a_new_program_replaces_the_old_one_and_the_rest_stays() {
     let dir = folder("replace");
     let file = dir.join("job.eh3d");

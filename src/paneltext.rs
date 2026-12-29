@@ -52,6 +52,10 @@ pub enum Pt {
     ImportLayerDrill,
     ImportMirror,
     ImportBoard,
+    ImportFigures,
+    ImportFigure,
+    ImportOutline,
+    ImportClear,
     // the panel of the tool setter
     SetterTool,
     SetterMeasure,
@@ -103,7 +107,7 @@ pub enum Pt {
 }
 
 /// All of them, for the tests and for anything that has to go through them.
-pub const ALL: [Pt; 78] = [
+pub const ALL: [Pt; 82] = [
     Pt::PanelProgram,
     Pt::PanelMachineState,
     Pt::PanelToolSetter,
@@ -140,6 +144,10 @@ pub const ALL: [Pt; 78] = [
     Pt::ImportLayerDrill,
     Pt::ImportMirror,
     Pt::ImportBoard,
+    Pt::ImportFigures,
+    Pt::ImportFigure,
+    Pt::ImportOutline,
+    Pt::ImportClear,
     Pt::SetterTool,
     Pt::SetterMeasure,
     Pt::SetterConfirm,
@@ -466,6 +474,46 @@ pub fn text8(w: Pt) -> Text8 {
             "A profundidade, as passagens, os avanços e os limites de tamanho estão no ficheiro de movimento.",
             "深度、道次、进给和大小限制都在运动文件中。",
             "深さ、パス、送り、サイズの上限はモーションファイルにあります。",
+        ],
+        Pt::ImportFigures => [
+            "Closed shapes: choose what each one does.",
+            "Figuras cerradas: elige qué hace cada una.",
+            "Figure chiuse: scegli cosa fa ciascuna.",
+            "Geschlossene Formen: für jede wählen, was geschieht.",
+            "Formes fermées : choisissez ce que fait chacune.",
+            "Figuras fechadas: escolha o que faz cada uma.",
+            "封闭图形：为每个图形选择处理方式。",
+            "閉じた形：形ごとに加工方法を選びます。",
+        ],
+        Pt::ImportFigure => [
+            "Shape {0}: {1} x {2} mm",
+            "Figura {0}: {1} x {2} mm",
+            "Figura {0}: {1} x {2} mm",
+            "Form {0}: {1} x {2} mm",
+            "Forme {0} : {1} x {2} mm",
+            "Figura {0}: {1} x {2} mm",
+            "图形 {0}：{1} x {2} mm",
+            "形 {0}：{1} x {2} mm",
+        ],
+        Pt::ImportOutline => [
+            "Outline only",
+            "Solo el contorno",
+            "Solo il contorno",
+            "Nur die Kontur",
+            "Le contour seulement",
+            "Só o contorno",
+            "仅轮廓",
+            "輪郭のみ",
+        ],
+        Pt::ImportClear => [
+            "Clear the inside",
+            "Vaciar el interior",
+            "Svuota l'interno",
+            "Inneres ausräumen",
+            "Vider l'intérieur",
+            "Esvaziar o interior",
+            "清空内部",
+            "内側を削る",
         ],
         Pt::ImportUsed => [
             "The drawing is now the program: {0} lines.",
@@ -1024,8 +1072,8 @@ mod tests {
             assert!(seen.insert(w), "{w:?} twice");
         }
         // the number is the number of variants: a variant that is not in the list is not tested
-        assert_eq!(ALL.len(), 78);
-        assert_eq!(seen.len(), 78);
+        assert_eq!(ALL.len(), 82);
+        assert_eq!(seen.len(), 82);
     }
 
     #[test]

@@ -351,6 +351,8 @@ pub enum Cmd {
     /// The window of the keyboard shortcuts, and the window about the program.
     Shortcuts,
     About,
+    /// Turn the notice of a new version on or off (the window only; its entry is added by the window).
+    UpdateNotice,
 }
 
 impl From<StdAction> for Cmd {
