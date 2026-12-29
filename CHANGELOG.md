@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The number of tests in the eight READMEs and the status page was behind the code; a test now counts them and fails when a document is left behind.
+
 ### Added
 
 - **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
