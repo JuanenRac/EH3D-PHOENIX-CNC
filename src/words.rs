@@ -563,10 +563,11 @@ pub enum Msg {
     LeaveUnsure,
     LeaveRetry,
     LeaveAnyway,
+    SetLeaveWait,
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 546] = [
+pub const ALL: [Msg; 547] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -1113,6 +1114,7 @@ pub const ALL: [Msg; 546] = [
     Msg::LeaveUnsure,
     Msg::LeaveRetry,
     Msg::LeaveAnyway,
+    Msg::SetLeaveWait,
 ];
 
 /// The eight texts of a message, in the order of `LANGS`.
@@ -6578,6 +6580,16 @@ fn table(m: Msg) -> [&'static str; 8] {
             "不经确认退出",
             "Sair sem confirmação",
         ],
+        Msg::SetLeaveWait => [
+            "Wait for the stop when closing",
+            "Espera de la parada al cerrar",
+            "Warten auf den Stopp beim Schließen",
+            "Attente de l'arrêt à la fermeture",
+            "Attesa dell'arresto alla chiusura",
+            "終了時の停止の待ち時間",
+            "关闭时等待停止",
+            "Espera pela paragem ao fechar",
+        ],
     }
 }
 
@@ -6641,7 +6653,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 546);
+        assert_eq!(seen.len(), 547);
     }
 
     #[test]

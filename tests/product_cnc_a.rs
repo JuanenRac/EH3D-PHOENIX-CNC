@@ -1180,8 +1180,8 @@ fn any_program_made_of_cycle_words_is_expanded_without_a_panic() {
 // ---------------------------------------------------------------- the settings ranges
 
 #[test]
-fn the_table_of_ranges_has_nineteen_keys_that_are_all_different() {
-    assert_eq!(RANGES.len(), 19);
+fn the_table_of_ranges_has_twenty_keys_that_are_all_different() {
+    assert_eq!(RANGES.len(), 20);
     let mut seen = std::collections::HashSet::new();
     for r in &RANGES {
         assert!(seen.insert(r.key), "{} twice", r.key);

@@ -1190,9 +1190,7 @@ impl App {
         self.suite_windows(&ctx);
         self.note_focus(&ctx);
         self.flush_settings_notes();
-        if self.quit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
+        self.leave_tick(&ctx);
         let shot = self
             .shot
             .as_ref()
