@@ -555,10 +555,19 @@ pub enum Msg {
     /// The setting of the zero of the machine in the settings window, and its help.
     SetMachineZero,
     SetMachineZeroHelp,
+    LeaveTitle,
+    LeaveAsk,
+    LeaveStop,
+    LeaveStay,
+    LeaveStopping,
+    LeaveUnsure,
+    LeaveRetry,
+    LeaveAnyway,
+    SetLeaveWait,
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 538] = [
+pub const ALL: [Msg; 547] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -1097,6 +1106,15 @@ pub const ALL: [Msg; 538] = [
     Msg::G53Left,
     Msg::SetMachineZero,
     Msg::SetMachineZeroHelp,
+    Msg::LeaveTitle,
+    Msg::LeaveAsk,
+    Msg::LeaveStop,
+    Msg::LeaveStay,
+    Msg::LeaveStopping,
+    Msg::LeaveUnsure,
+    Msg::LeaveRetry,
+    Msg::LeaveAnyway,
+    Msg::SetLeaveWait,
 ];
 
 /// The eight texts of a message, in the order of `LANGS`.
@@ -6482,6 +6500,96 @@ fn table(m: Msg) -> [&'static str; 8] {
             "以 mm 为单位的 X、Y、Z。设置后 G53 移动会在其实际位置绘制、计时和检查。关闭时将其排除并给出提示。适用于程序开始时的工件零点。",
             "X, Y e Z em mm. Os movimentos G53 são então desenhados, cronometrados e verificados no seu lugar. Desligado: ficam de fora e o programa avisa. Vale para o zero da peça com que o programa começa.",
         ],
+        Msg::LeaveTitle => [
+            "The machine is working",
+            "La máquina está trabajando",
+            "Die Maschine arbeitet",
+            "La machine travaille",
+            "La macchina sta lavorando",
+            "機械が動作中です",
+            "机器正在工作",
+            "A máquina está a trabalhar",
+        ],
+        Msg::LeaveAsk => [
+            "A program runs or waits, an axis moves or the spindle is on. Closing the window does not stop the machine by itself.",
+            "Hay un programa en marcha o en pausa, un eje en movimiento o el husillo encendido. Cerrar la ventana no para la máquina por sí solo.",
+            "Ein Programm läuft oder wartet, eine Achse bewegt sich oder die Spindel ist an. Das Schließen des Fensters hält die Maschine nicht von selbst an.",
+            "Un programme tourne ou attend, un axe se déplace ou la broche est en marche. Fermer la fenêtre n'arrête pas la machine à elle seule.",
+            "Un programma è in esecuzione o in pausa, un asse si muove o il mandrino è acceso. Chiudere la finestra non ferma da solo la macchina.",
+            "プログラムが実行中または一時停止中か、軸が移動中か、主軸が回転中です。ウィンドウを閉じるだけでは機械は停止しません。",
+            "有程序正在运行或暂停、某个轴正在移动或主轴已开启。仅关闭窗口不会使机器停止。",
+            "Há um programa em execução ou em pausa, um eixo em movimento ou o mandril ligado. Fechar a janela não pára a máquina por si só.",
+        ],
+        Msg::LeaveStop => [
+            "Stop and leave",
+            "Parar y salir",
+            "Anhalten und beenden",
+            "Arrêter et quitter",
+            "Ferma ed esci",
+            "停止して終了",
+            "停止并退出",
+            "Parar e sair",
+        ],
+        Msg::LeaveStay => [
+            "Keep working",
+            "Seguir trabajando",
+            "Weiterarbeiten",
+            "Continuer à travailler",
+            "Continua a lavorare",
+            "作業を続ける",
+            "继续工作",
+            "Continuar a trabalhar",
+        ],
+        Msg::LeaveStopping => [
+            "Stopping. The window closes once the controller says that the machine is at rest.",
+            "Parando. La ventana se cierra cuando el controlador diga que la máquina está en reposo.",
+            "Wird angehalten. Das Fenster schließt sich, sobald die Steuerung meldet, dass die Maschine steht.",
+            "Arrêt en cours. La fenêtre se ferme dès que le contrôleur indique que la machine est au repos.",
+            "Arresto in corso. La finestra si chiude quando il controller dice che la macchina è ferma.",
+            "停止しています。コントローラが機械の静止を報告すると、ウィンドウが閉じます。",
+            "正在停止。控制器报告机器已静止后，窗口将关闭。",
+            "A parar. A janela fecha-se quando o controlador disser que a máquina está em repouso.",
+        ],
+        Msg::LeaveUnsure => [
+            "The controller has not confirmed that the machine is at rest. Check the machine.",
+            "El controlador no ha confirmado que la máquina esté en reposo. Compruebe la máquina.",
+            "Die Steuerung hat nicht bestätigt, dass die Maschine steht. Prüfen Sie die Maschine.",
+            "Le contrôleur n'a pas confirmé que la machine est au repos. Vérifiez la machine.",
+            "Il controller non ha confermato che la macchina è ferma. Controllare la macchina.",
+            "コントローラは機械の静止を確認していません。機械を確認してください。",
+            "控制器未确认机器已静止。请检查机器。",
+            "O controlador não confirmou que a máquina está em repouso. Verifique a máquina.",
+        ],
+        Msg::LeaveRetry => [
+            "Try the stop again",
+            "Intentar parar otra vez",
+            "Erneut anhalten",
+            "Réessayer l'arrêt",
+            "Riprova a fermare",
+            "もう一度停止する",
+            "再次尝试停止",
+            "Tentar parar outra vez",
+        ],
+        Msg::LeaveAnyway => [
+            "Leave without confirmation",
+            "Salir sin confirmación",
+            "Ohne Bestätigung beenden",
+            "Quitter sans confirmation",
+            "Esci senza conferma",
+            "確認なしで終了",
+            "不经确认退出",
+            "Sair sem confirmação",
+        ],
+        Msg::SetLeaveWait => [
+            "Wait for the stop when closing",
+            "Espera de la parada al cerrar",
+            "Warten auf den Stopp beim Schließen",
+            "Attente de l'arrêt à la fermeture",
+            "Attesa dell'arresto alla chiusura",
+            "終了時の停止の待ち時間",
+            "关闭时等待停止",
+            "Espera pela paragem ao fechar",
+        ],
     }
 }
 
@@ -6545,7 +6653,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 538);
+        assert_eq!(seen.len(), 547);
     }
 
     #[test]

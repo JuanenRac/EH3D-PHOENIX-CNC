@@ -37,6 +37,7 @@ mod files;
 mod glyphs;
 mod keepout;
 mod keys;
+mod leave;
 mod lines;
 mod machine;
 mod macros;
@@ -254,6 +255,9 @@ pub struct App {
     win: Option<Win>,
     fit_program: bool,
     quit: bool,
+    /// The question asked before the window closes while the machine works, and whether it was settled that it closes.
+    leave: Option<leave::Leave>,
+    leaving: bool,
     dialog_error: Option<&'static str>,
     mdi: String,
     /// The codes that fit what was typed in the command box when Tab found several (shown beside the box).
@@ -458,6 +462,8 @@ impl App {
             win: None,
             fit_program: false,
             quit: false,
+            leave: None,
+            leaving: false,
             dialog_error: None,
             mdi: String::new(),
             mdi_options: Vec::new(),
@@ -1184,9 +1190,7 @@ impl App {
         self.suite_windows(&ctx);
         self.note_focus(&ctx);
         self.flush_settings_notes();
-        if self.quit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
+        self.leave_tick(&ctx);
         let shot = self
             .shot
             .as_ref()

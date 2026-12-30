@@ -796,6 +796,15 @@ impl App {
                     50.0,
                     "mm/s2",
                 );
+                self.set_row(
+                    ui,
+                    "leave-wait",
+                    Msg::SetLeaveWait,
+                    "leave_stop_wait",
+                    &mut d.s.tuning.leave_wait_s,
+                    1.0,
+                    "s",
+                );
             });
     }
 }

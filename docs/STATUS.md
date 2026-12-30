@@ -22,7 +22,7 @@ The editor colours the G-code, the window chooses among simulated controllers an
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 236 requirements: 228 implemented, 2 prototype, 6 planned and 0 validated. By progress: 228 done, 2 partial, 0 pending and 6 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 237 requirements: 229 implemented, 2 prototype, 6 planned and 0 validated. By progress: 229 done, 2 partial, 0 pending and 6 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -38,7 +38,7 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## Known technical debt and omitted tests
 
-* 1645 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true); all of them run on a computer against simulated machines, with fixed seeds where chance is involved.
+* 1653 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true); all of them run on a computer against simulated machines, with fixed seeds where chance is involved.
 * No test has driven a real controller: the serial port is a build feature (`serial`) that the release packages include and it has never been opened on a machine.
 * The look of the window has been seen on a computer by its pictures only; no operator has used it at a machine.
 * The look-ahead and the time estimates are checked for consistency, never against the time a real machine takes.

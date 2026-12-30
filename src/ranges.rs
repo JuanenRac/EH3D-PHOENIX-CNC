@@ -14,7 +14,7 @@ pub struct Range {
     pub hi: f64,
 }
 
-pub const RANGES: [Range; 19] = [
+pub const RANGES: [Range; 20] = [
     Range {
         key: "lint_rapid_floor",
         lo: -500.0,
@@ -109,6 +109,11 @@ pub const RANGES: [Range; 19] = [
         key: "accel",
         lo: 0.0,
         hi: 100_000.0,
+    },
+    Range {
+        key: "leave_stop_wait",
+        lo: 1.0,
+        hi: 600.0,
     },
 ];
 

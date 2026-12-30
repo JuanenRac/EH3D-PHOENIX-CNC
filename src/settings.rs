@@ -706,6 +706,7 @@ impl Settings {
         t.bookmarks_load = d.bookmarks_load;
         t.bookmarks_confirm_replace = d.bookmarks_confirm_replace;
         t.editor_colours = d.editor_colours;
+        t.leave_wait_s = d.leave_wait_s;
     }
 
     /// The tool changer goes back to its defaults (off); the table of slots lives in its own file and stays.

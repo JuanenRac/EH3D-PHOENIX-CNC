@@ -61,6 +61,8 @@ pub struct Tuning {
     pub bookmarks_confirm_replace: bool,
     /// The editor colours the words of the G-code (`editor_colours`); it changes only how the text is drawn.
     pub editor_colours: bool,
+    /// How long the stop asked on closing the window is waited for, in seconds (`leave_stop_wait`, 1 to 600).
+    pub leave_wait_s: f64,
     /// The automatic tool changer worked out in simulation (`atc`): off unless the line says `on`.
     pub atc: AtcCfg,
     /// The table of tools (name, diameter, length, flutes), from its file next to the settings; empty when there is no file.
@@ -94,6 +96,7 @@ impl Default for Tuning {
             bookmarks_load: true,
             bookmarks_confirm_replace: true,
             editor_colours: true,
+            leave_wait_s: 10.0,
             atc: AtcCfg::default(),
             tools: crate::tools::ToolTable::default(),
             material: String::new(),
@@ -200,6 +203,11 @@ impl Tuning {
                 "startline_confirm" => t.startline_confirm = on(v),
                 "bookmarks_load" => t.bookmarks_load = on(v),
                 "editor_colours" => t.editor_colours = on(v),
+                "leave_stop_wait" => {
+                    t.leave_wait_s = num(v)
+                        .filter(|x| (1.0..=600.0).contains(x))
+                        .unwrap_or(t.leave_wait_s)
+                }
                 "bookmarks_confirm_replace" => t.bookmarks_confirm_replace = on(v),
                 "atc" => {
                     if let Some(c) = AtcCfg::parse(v) {
@@ -277,6 +285,7 @@ impl Tuning {
         );
         put("bookmarks_load", yes_no(self.bookmarks_load).to_string());
         put("editor_colours", yes_no(self.editor_colours).to_string());
+        put("leave_stop_wait", self.leave_wait_s.to_string());
         put(
             "bookmarks_confirm_replace",
             yes_no(self.bookmarks_confirm_replace).to_string(),
