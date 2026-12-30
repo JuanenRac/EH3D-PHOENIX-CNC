@@ -566,7 +566,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 538] = [
+pub const ALL: [Msg; 546] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
