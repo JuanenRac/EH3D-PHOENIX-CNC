@@ -38,8 +38,14 @@ impl App {
         if (close_box || quit) && !self.leaving {
             if self.leave.is_none() {
                 self.session.collect();
-                self.session.confirm_status();
-                if self.session.at_rest() {
+                // a controller that does not answer ends the program of the session, not the movement: then what was known before stands
+                let was_at_rest = self.session.at_rest();
+                let at_rest = if self.session.confirm_status() {
+                    self.session.at_rest()
+                } else {
+                    was_at_rest
+                };
+                if at_rest {
                     self.leaving = true;
                     if !close_box {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
