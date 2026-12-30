@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Closing the window while the machine works asks first (changes behaviour):** the close box and Quit no longer close with a program running or paused, an axis moving or the spindle on. You choose to stop and leave (the program, the spindle and the coolant are stopped and the window closes once the controller confirms that the machine is at rest, waited for `leave_stop_wait` seconds, 10 by default) or to keep working. A job on the EH3D server goes on, as before. Tried against simulated controllers only. Tests in `src/gui/leave.rs`.
 - The number of tests in the eight READMEs and the status page was behind the code; a test now counts them and fails when a document is left behind.
 
 ### Added

@@ -262,6 +262,17 @@ impl App {
     /// Does what a key asks for. While a window is open only Esc (closes it), the list of the keys and the exit work, so that a key does not start
     /// a program behind the window the operator is looking at.
     pub(super) fn shortcut(&mut self, s: Shortcut) {
+        // behind the question about closing nothing is started: Esc stops first and then puts the question away
+        if self.leave.is_some() {
+            if s == Shortcut::Stop {
+                if self.can_stop() {
+                    self.program_stop();
+                } else {
+                    self.leave_stay();
+                }
+            }
+            return;
+        }
         // the question before a project is written is a window too: Esc says no and nothing is started behind it. While something
         // runs the keys do what they always do, so that Esc still stops it.
         // the notice of a project saved by another program is such a window as well

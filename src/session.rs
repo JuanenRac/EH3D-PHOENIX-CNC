@@ -431,14 +431,45 @@ impl Session {
             self.live_status();
             return;
         }
+        self.confirm_status();
+    }
+
+    /// Asks the controller how it is and says whether it answered; while the emitter works it is not asked and the answer is `false`.
+    pub fn confirm_status(&mut self) -> bool {
+        if self.inflight.is_some() {
+            return false;
+        }
         let r = self.ctl().status();
         match r {
-            Ok(s) => self.take_status(s),
+            Ok(s) => {
+                self.take_status(s);
+                true
+            }
             Err(e) => {
                 self.lose_homing();
-                self.failed("status", e)
+                self.failed("status", e);
+                false
             }
         }
+    }
+
+    /// Whether the spindle may be turning: the controller reports a speed, or it is a family whose report does not say what a typed or a
+    /// program line did and the last spindle code taken turns it on.
+    pub fn spindle_may_turn(&self) -> bool {
+        self.status.spindle_rpm > 0.0
+            || (matches!(self.family, Family::Marlin | Family::Klipper) && self.modal.spindle != 5)
+    }
+
+    /// Nothing runs or waits, nothing is being sent, no axis moves and the spindle is off (a controller in alarm was stopped).
+    pub fn at_rest(&self) -> bool {
+        !self.running
+            && !self.paused
+            && !self.busy()
+            && (self.status.state == State::Alarm
+                || (!matches!(
+                    self.status.state,
+                    State::Run | State::Jog | State::Hold | State::Home | State::Door
+                ) && !self.spindle_may_turn()))
     }
 
     /// Keeps a status the controller gave.
