@@ -9,8 +9,9 @@
 //! the settings file with the other values of the tools.
 
 use super::*;
-use crate::boxes::{hits_curved, KeepOut};
+use crate::boxes::{hits_placed, KeepOut};
 use crate::heightmap::num;
+use crate::plan::Followed;
 use crate::words::Msg;
 
 /// The most boxes the settings keep (the same limit as the reading of the file).
@@ -64,30 +65,43 @@ impl App {
     /// The reason the start is refused when a move of the program enters a box (and the settings say to refuse), with the first line it happens at.
     pub(super) fn keepout_refusal(&self) -> Option<String> {
         let t = &self.settings.tuning;
-        if !t.keepout_reject || t.keepouts.is_empty() {
+        if !t.keepout_reject {
+            return None;
+        }
+        // a box that could not be read is not a box that is not there
+        if let Some(line) = t.bad_keepouts.first() {
+            return Some(self.ws(Msg::KeepBadLine, &[line.clone()]));
+        }
+        if t.keepouts.is_empty() {
             return None;
         }
         let offset = self.work_offset();
-        // past the limit of points the arcs cannot be tested along their curve: the start is refused, never let through untested
+        let followed = Followed::of(&self.session.program);
+        // a place that cannot be worked out cannot be tested: the start is refused, never let through untested
+        if let Some(line) = followed.unplaced() {
+            return Some(self.ws(Msg::KeepUnplaced, &[(line + 1).to_string()]));
+        }
+        // past the limit of points the arcs cannot be tested along their curve: the start is refused too
         let curves = match crate::gcode::arc_curves_capped(
-            &self.session.program,
+            &followed.lines,
             crate::report::KEEPOUT_STEP_MM,
             t.arc_points_max,
         ) {
             Ok(c) => c,
             Err(e) => return Some(e.text(self.settings.lang.code())),
         };
-        let path = hits_curved(
-            &self.path_toolpath,
+        let path = hits_placed(
+            &followed.path,
             &curves,
             offset,
             &t.keepouts,
             t.keepout_margin,
+            &followed.places,
         );
         if let Some(first) = path.into_iter().next() {
             return Some(self.ws(
                 Msg::KeepRefused,
-                &[(first.line + 1).to_string(), first.name],
+                &[(followed.original(first.line) + 1).to_string(), first.name],
             ));
         }
         // then the moves of the tool changes, when the changer is on

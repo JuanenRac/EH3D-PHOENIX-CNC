@@ -120,10 +120,41 @@ pub fn hits_curved(
     boxes: &[KeepOut],
     margin: f64,
 ) -> Vec<Hit> {
+    hits_placed(
+        segs,
+        curves,
+        offset,
+        boxes,
+        margin,
+        &MachinePlaces::default(),
+    )
+}
+
+/// As [`hits_curved`], for a path with `G53` or `G92`: the places of the machine are taken from `places`.
+pub fn hits_placed(
+    segs: &[Segment],
+    curves: &[(usize, Vec<Point>)],
+    offset: [f64; 3],
+    boxes: &[KeepOut],
+    margin: f64,
+    places: &MachinePlaces,
+) -> Vec<Hit> {
     let grown: Vec<KeepOut> = boxes.iter().map(|b| b.grown(margin)).collect();
-    let shifted = |p: Point| [p.0 + offset[0], p.1 + offset[1], p.2 + offset[2]];
+    let array = |p: Point| [p.0, p.1, p.2];
     let mut out: Vec<Hit> = Vec::new();
+    let mut before: Option<&Segment> = None;
     for s in segs {
+        // the start of a move is where the one before it ended
+        let start = match before {
+            Some(p) if p.to == s.from => places.machine(p.line, array(p.to), offset),
+            _ => {
+                let shift = places.shift_at(s.line);
+                let from = array(s.from);
+                std::array::from_fn(|i| from[i] + offset[i] - shift[i])
+            }
+        };
+        before = Some(s);
+        let shifted = |p: Point| places.machine(s.line, array(p), offset);
         let curve = if s.arc {
             curves.iter().find(|(l, _)| *l == s.line).map(|(_, p)| p)
         } else {
@@ -134,7 +165,7 @@ pub fn hits_curved(
                 Some(pts) => pts
                     .windows(2)
                     .any(|w| g.crossed_by(shifted(w[0]), shifted(w[1]))),
-                None => g.crossed_by(shifted(s.from), shifted(s.to)),
+                None => g.crossed_by(start, shifted(s.to)),
             };
             if crossed && !out.iter().any(|h| h.line == s.line && h.name == g.name) {
                 out.push(Hit {
@@ -182,9 +213,7 @@ pub fn travel_excess_placed(
 ) -> Vec<Excess> {
     let mut out: Vec<Excess> = Vec::new();
     for s in segs {
-        let held = places.at(s.line);
-        let at = [s.to.0, s.to.1, s.to.2];
-        let to: [f64; 3] = std::array::from_fn(|i| held[i].unwrap_or(at[i] + offset[i]));
+        let to = places.machine(s.line, [s.to.0, s.to.1, s.to.2], offset);
         for (i, axis) in ['X', 'Y', 'Z'].into_iter().enumerate() {
             let (lo, hi) = travel[i];
             if (to[i] < lo - 1e-9 || to[i] > hi + 1e-9)

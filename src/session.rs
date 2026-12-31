@@ -216,6 +216,8 @@ pub struct Session {
     prelude_due: bool,
     /// A stop of a Marlin still has to turn the spindle and the coolant off.
     off_due: bool,
+    /// The program stopped at a line it could not go past: the spindle is stopped once the lines before it have ended.
+    leave_due: bool,
 }
 
 /// The travel the summary and the refusal use: where the settings put it, shortened to the longest travel the controller reports when that is
@@ -368,6 +370,7 @@ impl Session {
             poll_dead: false,
             prelude_due: false,
             off_due: false,
+            leave_due: false,
         };
         s.refresh();
         s
@@ -1414,6 +1417,11 @@ impl Session {
                         }
                     };
                     self.failed(&what, e);
+                    // no more lines go out: the tool must not be left turning in the work
+                    if matches!(f.then, Then::Program { .. }) {
+                        self.leave_due = false;
+                        self.leave_the_cut();
+                    }
                 }
             }
             Some(o) => {
@@ -1425,6 +1433,9 @@ impl Session {
                             }
                         }
                         Then::Program { ends } => {
+                            if std::mem::take(&mut self.leave_due) {
+                                self.leave_the_cut();
+                            }
                             if ends && self.running {
                                 self.running = false;
                                 self.paused = false;
@@ -1805,9 +1816,23 @@ impl Session {
             self.tell(Lg::SpindleCycle, &[(n + 1).to_string(), code.to_string()]);
             return;
         }
+        // a line the program would be stopped at is looked for before the first one is sent, not found with the work half done
+        if !self.allow_system_lines {
+            let system = self.program.iter().enumerate().find(|(_, l)| {
+                crate::gcode::code_of(l.trim())
+                    .trim_start()
+                    .starts_with('$')
+            });
+            if let Some((n, line)) = system {
+                let line = line.trim().to_string();
+                self.tell(Lg::SystemLine, &[(n + 1).to_string(), line]);
+                return;
+            }
+        }
         self.next = 0;
         self.running = true;
         self.prelude_due = true;
+        self.leave_due = false;
     }
 
     /// Marlin and Klipper cannot hold a line in progress and go on with it: their quick stop empties the queue. A pause of theirs only
@@ -1887,6 +1912,7 @@ impl Session {
     /// Stops the program. While a line waits for its `ok` the stop goes to the controller out of turn (a hold, and a reset once the machine stands still).
     pub fn stop(&mut self) {
         self.halts += 1;
+        self.leave_due = false;
         // a stop may reset the controller, so the homing is not counted on after it
         self.lose_homing();
         self.running = false;
@@ -1987,7 +2013,14 @@ impl Session {
             });
             at += 1;
         }
+        if stopped_here && (self.next > 0 || !steps.is_empty()) {
+            // once the lines before it have ended
+            self.leave_due = true;
+        }
         if steps.is_empty() {
+            if std::mem::take(&mut self.leave_due) {
+                self.leave_the_cut();
+            }
             if ends && !stopped_here {
                 self.running = false;
                 self.note(Lg::ProgramDone);
@@ -3162,6 +3195,32 @@ G0 X2",
     }
 
     /// Whether a line of the log says (in English) what the text of `needle` says.
+    #[test]
+    fn a_program_with_a_system_line_is_not_started() {
+        let (mut s, told, ..) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        s.load("M3 S1000\nG1 Z-1 F100\n$H");
+        s.start();
+        assert!(!s.running, "{:?}", s.log);
+        s.pump(8);
+        assert!(told.lock().unwrap().iter().all(|l| l != "M3 S1000"));
+    }
+
+    #[test]
+    fn a_program_cut_short_by_a_line_it_cannot_send_leaves_the_spindle_stopped() {
+        let (mut s, told, ..) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        s.load("M3 S1000\nG1 Z-1 F100\n$H");
+        // gone on with in the middle, past what the start looks for
+        s.resume_at(0);
+        s.start();
+        for _ in 0..4 {
+            s.pump(8);
+        }
+        assert!(!s.running, "{:?}", s.log);
+        let told = told.lock().unwrap().clone();
+        let at = |w: &str| told.iter().rposition(|l| l == w);
+        assert!(at("M5") > at("G1 Z-1 F100"), "{told:?}");
+    }
+
     fn told(s: &Session, needle: &str) -> usize {
         s.log.iter().filter(|l| l.contains(needle)).count()
     }

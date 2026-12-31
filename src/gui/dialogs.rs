@@ -209,7 +209,8 @@ impl App {
         }
         let mut text = self.session.program.join("\n");
         text.push('\n');
-        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        crate::workflow::write_whole(path, text.as_bytes())
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         self.outside.borrow_mut().remember(path);
         self.mark_kept();
         self.path = path.display().to_string();

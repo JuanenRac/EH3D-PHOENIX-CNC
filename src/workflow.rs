@@ -432,6 +432,21 @@ pub enum WriteError {
     Other(String),
 }
 
+/// Writes a file of the person as a whole: the new text goes to a file of its own beside it and takes its place only when it is complete, so
+/// a failure or a power cut in the middle leaves the old file as it was. A link is followed: the file it points at is the one replaced.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let target = match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path)?,
+        _ => path.to_path_buf(),
+    };
+    eh3d_container::atomic::write_atomic(&target, &Default::default(), |f| {
+        f.write_all(bytes)?;
+        Ok(())
+    })
+    .map_err(|e| std::io::Error::other(e.to_string()))
+}
+
 /// Writes the length of tool `number` into the table of tools beside the settings: only the `length=` part of its line changes. The table is
 /// written to a file of its own and put in place, so a failure in the middle never leaves half a table.
 pub fn write_tool_length(

@@ -215,11 +215,18 @@ impl Default for Settings {
     }
 }
 
-fn on(v: &str) -> bool {
+/// A yes/no value of the settings: `yes`, `on`, `true`, `1`, `y` or `no`, `off`, `false`, `0`, `n`, in any case. Anything else
+/// keeps the value there was, so that a typing mistake never turns a check off or an output on. One rule for every key of the file.
+pub(crate) fn switch(v: &str, now: bool) -> bool {
     let v = v.trim();
-    !["no", "off", "false", "0"]
-        .iter()
-        .any(|off| v.eq_ignore_ascii_case(off))
+    let is = |words: [&str; 5]| words.iter().any(|w| v.eq_ignore_ascii_case(w));
+    if is(["yes", "on", "true", "1", "y"]) {
+        true
+    } else if is(["no", "off", "false", "0", "n"]) {
+        false
+    } else {
+        now
+    }
 }
 
 /// A value on one line: a line break in it could add keys to the file.
@@ -282,10 +289,10 @@ impl Settings {
                         .filter(|x| (0.0..=1_000_000.0).contains(x))
                         .unwrap_or(s.spindle_rpm)
                 }
-                "show_buttons" => s.show_buttons = on(v),
-                "show_program" => s.show_program = on(v),
-                "show_log" => s.show_log = on(v),
-                "show_rapids" => s.show_rapids = on(v),
+                "show_buttons" => s.show_buttons = switch(v, s.show_buttons),
+                "show_program" => s.show_program = switch(v, s.show_program),
+                "show_log" => s.show_log = switch(v, s.show_log),
+                "show_rapids" => s.show_rapids = switch(v, s.show_rapids),
                 "last_dir" => s.last_dir = v.to_string(),
                 "server_address" => s.server_address = v.to_string(),
                 "server_token" => s.server_token = v.to_string(),
@@ -320,9 +327,11 @@ impl Settings {
                         .unwrap_or(s.server_max_answer_mib)
                 }
                 "server_station_key" => s.server_station_key = v.trim().to_string(),
-                "server_plain_any_host" => s.server_plain_any_host = on(v),
+                "server_plain_any_host" => {
+                    s.server_plain_any_host = switch(v, s.server_plain_any_host)
+                }
                 "server_tls_pin" => s.server_tls_pin = v.trim().to_string(),
-                "server_tls_pinning" => s.server_tls_pinning = on(v),
+                "server_tls_pinning" => s.server_tls_pinning = switch(v, s.server_tls_pinning),
                 // the one switch of the keychain of the client of the suite, read with its rules (a value it refuses keeps the default)
                 eh3d_serverclient::KEYCHAIN_KEY => {
                     let mut link = eh3d_serverclient::Settings::default();
@@ -330,7 +339,9 @@ impl Settings {
                         s.server_token_keychain = link.server_token_keychain;
                     }
                 }
-                "server_restore_outputs" => s.server_restore_outputs = on(v),
+                "server_restore_outputs" => {
+                    s.server_restore_outputs = switch(v, s.server_restore_outputs)
+                }
                 "server_jog_max_mm" => {
                     s.server_jog_max_mm = num(v)
                         .filter(|x| {
@@ -368,9 +379,13 @@ impl Settings {
                         .filter(|x| (0.0..=120.0).contains(x))
                         .unwrap_or(s.resume_spindle_wait_s)
                 }
-                "confirm_start" => s.confirm_start = on(v),
-                "reject_out_of_travel" => s.reject_out_of_travel = on(v),
-                "program_system_commands" => s.program_system_commands = on(v),
+                "confirm_start" => s.confirm_start = switch(v, s.confirm_start),
+                "reject_out_of_travel" => {
+                    s.reject_out_of_travel = switch(v, s.reject_out_of_travel)
+                }
+                "program_system_commands" => {
+                    s.program_system_commands = switch(v, s.program_system_commands)
+                }
                 "rapid" => {
                     s.rapid_mm_min = num(v)
                         .filter(|x| (1.0..=1_000_000.0).contains(x))
@@ -411,7 +426,7 @@ impl Settings {
                 "jog_soft_limits" => {
                     s.jog_soft_limits = JogMode::from_key(v).unwrap_or(s.jog_soft_limits)
                 }
-                "lint" => s.lint.enabled = on(v),
+                "lint" => s.lint.enabled = switch(v, s.lint.enabled),
                 "lint_rapid_floor" => {
                     s.lint.rapid_floor_mm = num(v)
                         .filter(|x| (-500.0..=500.0).contains(x))
@@ -427,14 +442,14 @@ impl Settings {
                         .filter(|x| (0.0..=1_000_000.0).contains(x))
                         .unwrap_or(s.lint.max_rpm)
                 }
-                "lint_arcs" => s.lint.arcs = on(v),
+                "lint_arcs" => s.lint.arcs = switch(v, s.lint.arcs),
                 "lint_arc_gap" => {
                     s.lint.arc_gap_mm = num(v)
                         .filter(|x| (0.0001..=0.5).contains(x))
                         .unwrap_or(s.lint.arc_gap_mm)
                 }
-                "lint_reversal" => s.lint.reversal = on(v),
-                "lint_zero_feed" => s.lint.zero_feed = on(v),
+                "lint_reversal" => s.lint.reversal = switch(v, s.lint.reversal),
+                "lint_zero_feed" => s.lint.zero_feed = switch(v, s.lint.zero_feed),
                 "probe_feed" => {
                     s.probe.feed_mm_min = num(v)
                         .filter(|x| (1.0..=1000.0).contains(x))
@@ -470,13 +485,17 @@ impl Settings {
                         .filter(|x| (0.05..=100.0).contains(x))
                         .unwrap_or(s.heightmap_segment_mm)
                 }
-                "shortcuts" => s.shortcuts = on(v),
-                "show_toolbar" => s.show_toolbar = on(v),
-                "open_preview" => s.open_preview = on(v),
-                "view_3d" => s.view_3d = on(v),
-                "read_controller_travel" => s.read_controller_travel = on(v),
-                "grbl_spindle_stop_on_pause" => s.grbl_spindle_stop_on_pause = on(v),
-                "grbl_lift_on_pause" => s.grbl_lift_on_pause = on(v),
+                "shortcuts" => s.shortcuts = switch(v, s.shortcuts),
+                "show_toolbar" => s.show_toolbar = switch(v, s.show_toolbar),
+                "open_preview" => s.open_preview = switch(v, s.open_preview),
+                "view_3d" => s.view_3d = switch(v, s.view_3d),
+                "read_controller_travel" => {
+                    s.read_controller_travel = switch(v, s.read_controller_travel)
+                }
+                "grbl_spindle_stop_on_pause" => {
+                    s.grbl_spindle_stop_on_pause = switch(v, s.grbl_spindle_stop_on_pause)
+                }
+                "grbl_lift_on_pause" => s.grbl_lift_on_pause = switch(v, s.grbl_lift_on_pause),
                 "recent" => {
                     s.recent = v
                         .split('|')
@@ -792,7 +811,9 @@ impl Settings {
     pub fn read(path: &Path) -> Result<Settings, &'static str> {
         match std::fs::read(path) {
             Ok(bytes) => crate::gcode::config_text(&bytes).map(|text| Settings::parse(&text)),
-            Err(_) => Ok(Settings::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+            // a file that is there and could not be read is not an empty one: saving over it would lose what it holds
+            Err(_) => Err("unreadable"),
         }
     }
 
@@ -800,7 +821,7 @@ impl Settings {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, self.to_text())
+        crate::workflow::write_whole(path, self.to_text().as_bytes())
     }
 
     /// As [`Settings::save`], but a file on disk that is refused when read (text in UTF-16, a zero byte: see `gcode::config_text`) is copied first to
@@ -808,7 +829,12 @@ impl Settings {
     /// under the usual values. Gives the path of the copy when one was made. When the copy cannot be made the file is left as it is and the error is given.
     pub fn save_keeping_refused(&self, path: &Path) -> std::io::Result<Option<PathBuf>> {
         let mut copy = None;
-        if let Ok(bytes) = std::fs::read(path) {
+        let found = match std::fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        if let Some(bytes) = found {
             if crate::gcode::config_text(&bytes).is_err() {
                 let Some(to) = backup_path(path) else {
                     return Err(std::io::Error::new(
@@ -1039,6 +1065,35 @@ mod tests {
             Settings::default()
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_word_that_is_neither_yes_nor_no_keeps_the_value_there_was() {
+        let d = Settings::default();
+        let s = Settings::parse(
+            "confirm_start = nope\nkeepout_reject = si\nprogcheck = \nshow_log = off\n",
+        );
+        assert_eq!(s.confirm_start, d.confirm_start);
+        assert_eq!(s.tuning.keepout_reject, d.tuning.keepout_reject);
+        assert_eq!(s.tuning.progcheck, d.tuning.progcheck);
+        assert!(!s.show_log);
+    }
+
+    #[test]
+    fn a_keep_out_line_that_is_not_a_box_is_kept_and_saved_back() {
+        let s = Settings::parse("keepout = vise 0 0 0 10 10\n");
+        assert!(s.tuning.keepouts.is_empty());
+        assert_eq!(s.tuning.bad_keepouts, ["vise 0 0 0 10 10"]);
+        assert_eq!(Settings::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_read_is_not_taken_for_an_empty_one() {
+        // a folder where the file should be: it is there and cannot be read
+        let dir = scratch("unreadable");
+        assert!(Settings::read(&dir).is_err());
+        assert!(Settings::default().save_keeping_refused(&dir).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

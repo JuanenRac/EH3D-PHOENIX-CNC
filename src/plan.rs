@@ -15,8 +15,10 @@ use eh3d_summary::dryrun::{Axis, Course, DryRun, Violation};
 use eh3d_summary::summary::{bounds_of, check_work, clock, Limits, Summary, Warning};
 use eh3d_view::texts::{tr, Lang, Text};
 
-use crate::gcode::{arc_moves, toolpath};
+use crate::cycles::{expand, has_cycles};
+use crate::gcode::{arc_moves, toolpath, MachinePlaces, Segment};
 use crate::lint::{lint, Finding, LintCfg};
+use crate::params::Effective;
 use crate::sim::{Extras, Rates, Timeline};
 use crate::words::{say, Msg};
 
@@ -62,13 +64,15 @@ fn axis_of(i: usize) -> Axis {
 
 /// Follows the program and measures it.
 pub fn analyse(lines: &[String], c: &Checks) -> Report {
+    // the parameters, subprograms and canned cycles are worked out first: the machine goes where they say, not where their words are
+    let followed = Followed::of(lines);
+    let path = &followed.path;
+    // a `G53` move gives the place in the machine itself, and `G92` renumbers the places
+    let places = &followed.places;
     // an arc is as long as its curve when that can be worked out (its chord otherwise), and a tool change adds its time
-    let path = toolpath(lines);
-    // a `G53` move gives the place in the machine itself: the zero of the work is not added to it
-    let places = crate::gcode::machine_places(lines);
-    let extras = Extras::of(lines);
+    let extras = Extras::of(&followed.lines);
     let timeline = Timeline::build_with(
-        &path,
+        path,
         Rates {
             rapid: c.rapid_mm_min,
             default_feed: c.default_feed,
@@ -82,7 +86,7 @@ pub fn analyse(lines: &[String], c: &Checks) -> Report {
     let mut max = [f64::NEG_INFINITY; 3];
     let mut violations: Vec<Violation> = Vec::new();
     let mut end = (0.0, 0.0, 0.0);
-    for s in &path {
+    for s in path {
         let chord = ((s.to.0 - s.from.0).powi(2)
             + (s.to.1 - s.from.1).powi(2)
             + (s.to.2 - s.from.2).powi(2))
@@ -106,7 +110,7 @@ pub fn analyse(lines: &[String], c: &Checks) -> Report {
             min[i] = min[i].min(to[i]).min([s.from.0, s.from.1, s.from.2][i]);
             max[i] = max[i].max(to[i]).max([s.from.0, s.from.1, s.from.2][i]);
             // in the machine, with the margin of the play
-            let at = places.at(s.line)[i].unwrap_or(to[i] + c.offset[i]);
+            let at = places.machine(s.line, to, c.offset)[i];
             let (lo, hi) = c.travel[i];
             let (limit, past) = if at < lo - c.limits.margin_mm {
                 (lo, true)
@@ -124,7 +128,7 @@ pub fn analyse(lines: &[String], c: &Checks) -> Report {
                         }
                     }
                     None => violations.push(Violation {
-                        item: s.line,
+                        item: followed.original(s.line),
                         axis: axis_of(i),
                         at_mm: at,
                         limit_mm: limit,
@@ -188,6 +192,77 @@ pub fn analyse(lines: &[String], c: &Checks) -> Report {
         limits: c.limits,
         findings: lint(lines, &c.lint),
     }
+}
+
+/// The path of a program as the machine runs it.
+#[derive(Debug, Clone)]
+pub struct Followed {
+    /// The lines with the parameters, subprograms and canned cycles worked out.
+    pub lines: Vec<String>,
+    origin: Vec<usize>,
+    /// The moves of `lines`, each with its line in `lines`.
+    pub path: Vec<Segment>,
+    pub places: MachinePlaces,
+    /// Why the parameters or subprograms could not be worked out, when the program has them: the path is then only part of it.
+    pub failed: Option<crate::progcheck::Finding>,
+}
+
+impl Followed {
+    pub fn of(program: &[String]) -> Followed {
+        let effective = Effective::of(program);
+        let base = effective.lines();
+        let (lines, origin) = if has_cycles(base) {
+            let e = expand(base);
+            let origin = e.origin.iter().map(|&n| effective.origin(n)).collect();
+            (e.lines, origin)
+        } else {
+            let origin = (0..base.len()).map(|n| effective.origin(n)).collect();
+            (base.to_vec(), origin)
+        };
+        Followed {
+            path: toolpath(&lines),
+            places: crate::gcode::machine_places(&lines),
+            failed: effective.failed.clone(),
+            lines,
+            origin,
+        }
+    }
+
+    /// The line of the program (from 0) that a line of `lines` comes from.
+    pub fn original(&self, line: usize) -> usize {
+        self.origin.get(line).copied().unwrap_or(line)
+    }
+
+    /// The first line of the program (from 0) whose place in the machine cannot be worked out: parameters that could not be read, a `G53`
+    /// with no known zero of the machine, or a change of the work zero that is not followed (`G10`, `G52`, `G92.3`, `G55` to `G59`).
+    pub fn unplaced(&self) -> Option<usize> {
+        if let Some(why) = &self.failed {
+            return Some(why.line.unwrap_or(0));
+        }
+        let moved_zero = self.lines.iter().position(|l| moves_the_zero(l));
+        moved_zero
+            .into_iter()
+            .chain(self.places.unplaced.first().copied())
+            .min()
+            .map(|n| self.original(n))
+    }
+}
+
+/// Whether a line changes where the numbers of the program are counted from in a way the path does not follow.
+fn moves_the_zero(line: &str) -> bool {
+    let words = crate::gcode::words(line);
+    let has = |letter: char, value: f64| {
+        words
+            .iter()
+            .any(|&(c, v)| c == letter && (v - value).abs() < 1e-6)
+    };
+    let other_system = words
+        .iter()
+        .any(|&(c, v)| c == 'G' && (55.0..60.0).contains(&v));
+    other_system
+        || has('G', 52.0)
+        || has('G', 92.3)
+        || (has('G', 10.0) && (has('L', 2.0) || has('L', 20.0)))
 }
 
 /// Replaces the first `{}` of a text.
@@ -314,6 +389,28 @@ mod tests {
             },
             lint: LintCfg::default(),
         }
+    }
+
+    #[test]
+    fn the_start_check_follows_parameters_cycles_and_g92() {
+        // after `G92 X0` at X200, X250 is X450 of the machine: past the 400 of the travel
+        let r = analyse(&lines("G0 X200\nG92 X0\nG1 X250 F600\nM30"), &checks());
+        assert!(!r.within_travel());
+        // a move written with a parameter is read
+        let r = analyse(&lines("#1=450\nG0 X#1\nM30"), &checks());
+        assert!(!r.within_travel());
+        // the holes of a canned cycle are joined above the work, not at the bottom of the hole
+        let f = Followed::of(&lines("G0 Z5\nG81 X10 Y10 Z-2 R5 F100\nX50\nG80"));
+        assert!(f
+            .path
+            .iter()
+            .all(|s| s.from.0 == s.to.0 || (s.from.2 >= 0.0 && s.to.2 >= 0.0)));
+        assert_eq!(f.unplaced(), None);
+        assert_eq!(
+            Followed::of(&lines("G0 X1\nG55\nG0 X2")).unplaced(),
+            Some(1)
+        );
+        assert_eq!(Followed::of(&lines("G54\nG0 X1")).unplaced(), None);
     }
 
     #[test]

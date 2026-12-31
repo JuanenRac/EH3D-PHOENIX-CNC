@@ -107,6 +107,9 @@ pub struct MachinePlaces {
     pub unplaced: Vec<usize>,
     /// How many later moves are left out because they start or end with an axis whose place is not known.
     pub left_out: usize,
+    /// The lines of the moves made while `G92` has added something to the numbers of the program, with what it has added in mm: the
+    /// place of the tool is the number of the program less this, plus the zero of the work.
+    pub shifts: Vec<(usize, [f64; 3])>,
 }
 
 impl MachinePlaces {
@@ -115,6 +118,19 @@ impl MachinePlaces {
         self.held
             .binary_search_by_key(&line, |h| h.0)
             .map_or([None; 3], |i| self.held[i].1)
+    }
+
+    /// What `G92` has added to the numbers of the move of a line.
+    pub fn shift_at(&self, line: usize) -> [f64; 3] {
+        self.shifts
+            .binary_search_by_key(&line, |h| h.0)
+            .map_or([0.0; 3], |i| self.shifts[i].1)
+    }
+
+    /// Where in the machine a point of the move of a line is, with the zero of the work at `offset`.
+    pub fn machine(&self, line: usize, point: [f64; 3], offset: [f64; 3]) -> [f64; 3] {
+        let (held, shift) = (self.at(line), self.shift_at(line));
+        std::array::from_fn(|i| held[i].unwrap_or(point[i] + offset[i] - shift[i]))
     }
 }
 
@@ -684,6 +700,9 @@ fn trace_with(lines: &[String], zero: Option<[f64; 3]>) -> Trace {
                     }
                     if held.iter().any(Option::is_some) {
                         places.held.push((n, held));
+                    }
+                    if shift.iter().any(|v| v.abs() > 1e-9) {
+                        places.shifts.push((n, shift));
                     }
                     out.push(Segment {
                         from: pos,

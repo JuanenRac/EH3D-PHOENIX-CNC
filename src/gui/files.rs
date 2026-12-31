@@ -105,7 +105,7 @@ impl App {
             self.session.log.push(said);
             return;
         };
-        match std::fs::write(path, map.to_text()) {
+        match crate::workflow::write_whole(path, map.to_text().as_bytes()) {
             Ok(()) => {
                 let said = self.ws(Msg::MapSaved, &[path.display().to_string()]);
                 self.session.log.push(said);

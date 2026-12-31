@@ -73,6 +73,32 @@ fn units(inches: bool) -> &'static str {
 }
 
 impl Session {
+    /// A program that stopped at a line it could not go past: the tool goes up to the safe height, when the pause is set to lift it and
+    /// the position is known, and the spindle and the coolant stop.
+    pub(super) fn leave_the_cut(&mut self) {
+        if let Some(cfg) = self.lift_on_pause {
+            if self.lift_family() && self.lift_position_known() {
+                self.lift_settled();
+                let z = self.status.work_mm[2];
+                let rise = cfg.safe_z_mm - z;
+                let past = self
+                    .soft_limits
+                    .is_some_and(|l| self.status.machine_mm[2] + rise > l[2].1 + 1e-6);
+                if rise > 0.0005 && !past {
+                    let up = format!("G0 Z{:.4}", cfg.safe_z_mm);
+                    for line in ["G21", "G90", up.as_str()] {
+                        if let Err(e) = self.ctl().send_line(line) {
+                            self.failed("stop", e);
+                            break;
+                        }
+                        self.modal.apply(line);
+                    }
+                }
+            }
+        }
+        self.send_off();
+    }
+
     /// The moves already sent are being finished before the tool is lifted: a second press of Pause holds the feed at once.
     pub fn lift_draining(&self) -> bool {
         matches!(self.lift, Some(Lift::Draining(_)))
