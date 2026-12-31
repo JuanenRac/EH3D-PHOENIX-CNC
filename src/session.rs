@@ -1359,6 +1359,10 @@ impl Session {
             self.inflight = Some(f);
             return;
         }
+        // a pause before the modes of the check were set: they are still due
+        if f.applied < f.lead {
+            self.prelude_due = true;
+        }
         match outcome {
             None => {
                 self.note(Lg::ThreadStopped);
@@ -2502,6 +2506,8 @@ G0 X2",
         let mut s = Session::new(Box::new(c));
         s.load(program);
         s.start();
+        // these tests look at a line of the program that waits, not at the modes set before it
+        s.prelude_due = false;
         s.pump_async(1);
         assert!(s.busy(), "the line is waiting for its answer");
         // the stop must find the line waiting in the controller, not still on its way there
@@ -2694,7 +2700,11 @@ G0 X2",
             s.pump(8);
             assert!(!s.running, "{family:?}");
             let told = told.lock().unwrap();
-            assert_eq!(told.len(), 5, "{family:?}: {told:?}");
+            let moves = told.iter().filter(|l| l.starts_with("G1 ")).count();
+            assert_eq!(moves, 3, "{family:?}: {told:?}");
+            // the modes a pause cut off are set before the first line all the same
+            let at = |w: &str| told.iter().position(|l| l == w);
+            assert!(at("G90") < at("G1 X1 F100"), "{family:?}: {told:?}");
             assert!(told.iter().all(|l| l != "Pause" && l != "Resume"));
         }
     }

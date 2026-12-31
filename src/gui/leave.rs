@@ -308,6 +308,8 @@ mod tests {
     fn running() -> (Shell, egui::Context) {
         let mut a = App::isolated();
         a.session.load(&long_program());
+        // as if it came from a file: the question about a program no file holds has its own tests
+        a.mark_kept();
         a.session.start();
         let mut s = Shell::new(a);
         let ctx = egui::Context::default();

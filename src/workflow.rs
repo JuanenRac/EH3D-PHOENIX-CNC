@@ -796,7 +796,9 @@ mod tests {
     fn a_board_layer_is_read_into_a_program_with_what_it_was_cut_as_and_a_drawing_is_not_a_board() {
         use crate::pcb::{Ask, Kind};
         let d = dir("board");
-        let cfg = MotionCfg::default();
+        let mut cfg = MotionCfg::default();
+        // a drill program is only made with a speed for the spindle
+        cfg.pcb.rpm = 10_000.0;
         let edge = d.join("edge.gko");
         std::fs::write(&edge, EDGE).unwrap();
         let got = import_file(&edge, &cfg, None, "en").unwrap();

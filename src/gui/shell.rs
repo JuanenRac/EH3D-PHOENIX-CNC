@@ -513,6 +513,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut a = App::isolated();
         a.session.load("G21\nG1 X5 F100\nM30");
+        a.mark_kept();
         a.run_cmd(Cmd::LookAhead, &ctx);
         a.run_cmd(Cmd::ImportDrawing, &ctx);
         a.run_cmd(Cmd::ToolSetter, &ctx);
