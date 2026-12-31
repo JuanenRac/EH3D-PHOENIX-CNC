@@ -127,7 +127,8 @@ impl App {
     }
 
     pub(super) fn can_stop(&self) -> bool {
-        self.server_busy() || self.session.running || self.session.paused
+        // an order in progress (a homing, a typed line) is stopped like a program
+        self.server_busy() || self.session.running || self.session.paused || self.session.busy()
     }
 
     pub(super) fn program_start(&mut self) {
@@ -155,11 +156,15 @@ impl App {
     }
 
     pub(super) fn program_stop(&mut self) {
+        // stopping a single order leaves the program left in the middle by an earlier run to be offered again
+        let program = self.server_busy() || self.session.running || self.session.paused;
         match (&self.server, self.server_busy()) {
             (Some(f), true) => f.cancel(),
             _ => self.session.stop(),
         }
-        self.forget_recovery();
+        if program {
+            self.forget_recovery();
+        }
     }
 
     fn program_name(&self) -> String {

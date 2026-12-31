@@ -432,6 +432,21 @@ pub enum WriteError {
     Other(String),
 }
 
+/// Writes a file of the person as a whole: the new text goes to a file of its own beside it and takes its place only when it is complete, so
+/// a failure or a power cut in the middle leaves the old file as it was. A link is followed: the file it points at is the one replaced.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let target = match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path)?,
+        _ => path.to_path_buf(),
+    };
+    eh3d_container::atomic::write_atomic(&target, &Default::default(), |f| {
+        f.write_all(bytes)?;
+        Ok(())
+    })
+    .map_err(|e| std::io::Error::other(e.to_string()))
+}
+
 /// Writes the length of tool `number` into the table of tools beside the settings: only the `length=` part of its line changes. The table is
 /// written to a file of its own and put in place, so a failure in the middle never leaves half a table.
 pub fn write_tool_length(
@@ -781,7 +796,9 @@ mod tests {
     fn a_board_layer_is_read_into_a_program_with_what_it_was_cut_as_and_a_drawing_is_not_a_board() {
         use crate::pcb::{Ask, Kind};
         let d = dir("board");
-        let cfg = MotionCfg::default();
+        let mut cfg = MotionCfg::default();
+        // a drill program is only made with a speed for the spindle
+        cfg.pcb.rpm = 10_000.0;
         let edge = d.join("edge.gko");
         std::fs::write(&edge, EDGE).unwrap();
         let got = import_file(&edge, &cfg, None, "en").unwrap();

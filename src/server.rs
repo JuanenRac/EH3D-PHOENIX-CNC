@@ -430,7 +430,8 @@ impl Conn {
                 let plain = self
                     .machine_path("/stop")
                     .and_then(|stop| self.json("POST", &stop, None));
-                let notice = if plain.is_ok() {
+                // a 200 that says nothing was stopped is not a stop
+                let notice = if plain.is_ok_and(|v| v["stopped"] != false) {
                     estop_plain_notice(self.lang)
                 } else {
                     estop_lost_notice(self.lang)
@@ -453,7 +454,11 @@ impl Conn {
         if what == Order::Cancel {
             // the stop button reaches the machine at once, without waiting for the line the server is sending; a server that does not have it cancels the job
             let stop = self.machine_path("/stop")?;
-            if self.json("POST", &stop, None).is_ok() {
+            // a server that says it found nothing to stop is asked to cancel the job by its number
+            if self
+                .json("POST", &stop, None)
+                .is_ok_and(|v| v["stopped"] != false)
+            {
                 return Ok(());
             }
         }
@@ -1030,6 +1035,23 @@ mod tests {
         )]);
         assert!(conn(stand).order("j2", Order::Cancel).is_ok());
         assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_server_that_says_it_stopped_nothing_is_asked_to_cancel_the_job() {
+        let (stand, seen) = stand_in(vec![
+            ok(
+                "POST /api/v1/machines/router/stop",
+                r#"{"ok":true,"stopped":false,"job":null}"#,
+            ),
+            ok("POST /api/v1/jobs/j2/cancel", "{}"),
+        ]);
+        assert!(conn(stand).order("j2", Order::Cancel).is_ok());
+        let seen = seen.lock().unwrap().clone();
+        assert!(
+            seen.iter().any(|l| l.contains("/jobs/j2/cancel")),
+            "{seen:?}"
+        );
     }
 
     #[test]

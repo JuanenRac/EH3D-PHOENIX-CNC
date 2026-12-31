@@ -275,6 +275,7 @@ impl App {
         match program {
             Some((name, text)) => {
                 self.session.load(&text);
+                self.mark_kept();
                 self.bookmarks.clear();
                 self.refresh_path();
                 self.path = path.display().to_string();
@@ -614,6 +615,8 @@ impl App {
                 return self.suite_refuse(S::NothingToSave);
             }
             self.suite.notes = notes;
+            // the project has the program already
+            self.mark_kept();
             self.suite_tell(&Said::plain(if nothing_held {
                 S::NothingToSave
             } else {
@@ -654,6 +657,7 @@ impl App {
             self.path = target.display().to_string();
         }
         self.suite_written(target, &said, notes);
+        self.mark_kept();
         self.remember(target);
         self.suite_tell(&Said(S::Saved, vec![BRANCH.to_owned(), name_of(target)]));
         Step::Done

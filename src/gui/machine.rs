@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::cncroutes::{self, Axis, Cmd, Jog, Limits, Watch};
+use crate::logwords::Lg;
 use crate::words::Msg;
 
 /// What the window waits for an answer to.
@@ -32,6 +33,22 @@ pub(super) struct MachineState {
 }
 
 impl App {
+    /// The stop of the machine on the server does not wait behind the question or the jog the watching thread is making: it goes out on a
+    /// thread of its own. Any other order is given back.
+    pub(super) fn stop_apart(&mut self, order: Option<Cmd>) -> Option<Cmd> {
+        match (order, self.server_client()) {
+            (Some(Cmd::Stop), Some(client)) => {
+                self.server_estops.push(crate::server::emergency_now(
+                    client,
+                    self.lang.code().to_string(),
+                ));
+                self.log_note(Lg::SrvEstopSent);
+                None
+            }
+            (order, _) => order,
+        }
+    }
+
     /// The limits of a jog, from the settings.
     pub(super) fn jog_limits(&self) -> Limits {
         Limits {
@@ -236,6 +253,7 @@ impl App {
                     ui.colored_label(col(c), text.as_str());
                 }
             });
+        let order = self.stop_apart(order);
         if let (Some(w), Some(cmd)) = (&st.watch, order) {
             w.send(cmd);
         }
@@ -256,6 +274,17 @@ mod tests {
             Some(Win::Machine(s)) => assert!(s.watch.is_none()),
             _ => panic!("the machine window did not open"),
         }
+    }
+
+    #[test]
+    fn the_stop_of_the_machine_window_does_not_wait_for_the_watching_thread() {
+        let mut a = App::isolated();
+        a.settings.server_address = "127.0.0.1:9".into();
+        a.settings.server_token = "tok".into();
+        a.settings.server_machine = "router".into();
+        a.settings.server_token_keychain = false;
+        assert_eq!(a.stop_apart(Some(Cmd::Stop)), None);
+        assert_eq!(a.server_estops.len(), 1);
     }
 
     #[test]

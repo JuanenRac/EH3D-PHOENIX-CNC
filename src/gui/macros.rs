@@ -62,6 +62,14 @@ impl App {
             return;
         }
         let (macro_name, lines) = (m.name.clone(), m.lines.clone());
+        if self.session.live {
+            // handed over whole: the window stays free and the first line the controller refuses ends it
+            if self.session.mdi_lines(&lines) {
+                let said = self.ws(Msg::MacroSent, &[macro_name, lines.len().to_string()]);
+                self.session.log.push(said);
+            }
+            return;
+        }
         for (n, line) in lines.iter().enumerate() {
             if !self.session.mdi_checked(line) {
                 let said = self.ws(

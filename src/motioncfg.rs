@@ -62,10 +62,12 @@ pub struct GuardCfg {
     pub status_retries: u32,
     /// A controller that falls silent while it may be moving is stopped and the machine is refused until the operator resets.
     pub stop_on_silence: bool,
-    /// A position that is not a number, or that jumps further than `max_jump_mm` between two reads, is not believed: stop.
+    /// A position that is not a number, or that jumps further than `max_jump_mm` plus what `max_speed_mm_min` covers in the time
+    /// between two reads, is not believed: stop.
     pub check_position: bool,
     pub max_jump_mm: f64,
-    /// The jog: one move order at a time (a second one is a stop), and a target not renewed in this many ms leaves the machine still.
+    pub max_speed_mm_min: f64,
+    /// The jog: one move order at a time (a second one is a stop), and a jog still on this many ms after its travel time is stopped.
     pub jog_one_order: bool,
     pub jog_stale_ms: u64,
     /// A jog in another axis or the other way while the last one still moves cancels the move in progress first (off: the order goes as it is,
@@ -85,6 +87,7 @@ impl Default for GuardCfg {
             stop_on_silence: true,
             check_position: true,
             max_jump_mm: 250.0,
+            max_speed_mm_min: 10_000.0,
             jog_one_order: true,
             jog_stale_ms: 300,
             jog_cancel_crossing: true,
@@ -812,6 +815,7 @@ impl MotionCfg {
             "guard_stop_on_silence" => g.stop_on_silence = flag(v)?,
             "guard_check_position" => g.check_position = flag(v)?,
             "guard_max_jump" => g.max_jump_mm = ranged(v, 0.1, 100_000.0)?,
+            "guard_max_speed" => g.max_speed_mm_min = ranged(v, 0.0, 200_000.0)?,
             "jog_one_order" => g.jog_one_order = flag(v)?,
             "jog_stale_ms" => g.jog_stale_ms = ranged(v, 20.0, 60_000.0)? as u64,
             "jog_cancel_crossing" => g.jog_cancel_crossing = flag(v)?,
@@ -995,6 +999,7 @@ impl MotionCfg {
         ));
         t.push_str(&format!("guard_check_position = {}\n", f(g.check_position)));
         t.push_str(&format!("guard_max_jump = {}\n", g.max_jump_mm));
+        t.push_str(&format!("guard_max_speed = {}\n", g.max_speed_mm_min));
         t.push_str(&format!("jog_one_order = {}\n", f(g.jog_one_order)));
         t.push_str(&format!("jog_stale_ms = {}\n", g.jog_stale_ms));
         t.push_str(&format!(

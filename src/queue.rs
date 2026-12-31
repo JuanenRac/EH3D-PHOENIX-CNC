@@ -229,8 +229,10 @@ impl Queue {
             .iter()
             .enumerate()
             .filter_map(|(i, it)| match it.state {
-                State::Waiting => Some((i, it.repeat)),
-                State::Running => Some((i, it.repeat.saturating_sub(it.round - 1).max(1))),
+                // one that was left in the middle of its runs has only the rest of them
+                State::Waiting | State::Running => {
+                    Some((i, it.repeat.saturating_sub(it.round - 1).max(1)))
+                }
                 _ => None,
             })
             .collect()
@@ -510,6 +512,18 @@ mod tests {
         assert!(!b.active && b.items.iter().all(|i| i.state == State::Waiting));
         assert_eq!(b.items[0].path, a.items[1].path);
         assert_eq!((b.items[0].repeat, b.items[1].repeat), (1, 2));
+    }
+
+    #[test]
+    fn a_program_put_back_to_wait_keeps_only_the_runs_it_still_needs() {
+        let mut a = Queue::new(real_files("back", 1));
+        a.set_repeat(0, 4, 100);
+        a.begin_next();
+        a.next_round();
+        a.next_round();
+        a.items[0].state = State::Waiting;
+        let b = Queue::from_state(&a.to_state(), 100).unwrap();
+        assert_eq!(b.items[0].repeat, 2);
     }
 
     #[test]

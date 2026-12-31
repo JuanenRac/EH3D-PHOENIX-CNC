@@ -16,6 +16,7 @@ guard_status_retries = 2
 guard_stop_on_silence = on
 guard_check_position = on
 guard_max_jump = 250
+guard_max_speed = 10000
 jog_one_order = on
 jog_stale_ms = 300
 jog_cancel_crossing = on

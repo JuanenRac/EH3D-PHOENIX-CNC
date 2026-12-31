@@ -6,6 +6,25 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The stop of the Machine window goes out on its own thread, and a server that answers that it stopped nothing is asked to cancel the job.
+- The board outline is not made when the tool cannot be moved by its radius (before it was cut along the line), every board of a panel is cut on its outside, a loop drawn twice is cut once and a hole that shrinks into two keeps both.
+- A Gerber layer with clear polarity, a negative image or step and repeat is not imported.
+- Going back down to go on never plunges faster than the plunge feed, a queue reopened does not repeat the runs already made and `build.bat` reports a failed build.
+- The check before a start (travel and keep-out boxes) follows parameters, subprograms, canned cycles, `G92` and `G53`, and a program whose place in the machine cannot be worked out is not started while boxes are set. A `keepout` line of the settings that is not a box is kept, said and stops the start.
+- A word that is neither yes nor no in the settings keeps the value there was.
+- Programs, height maps, bookmarks and settings are replaced as a whole, so a failure in the middle of a save leaves the old file; a settings file that cannot be read is no longer taken for an empty one.
+- A program with a `$` line is not started, and a program that stops at a line it cannot send or that the controller refuses leaves the spindle and coolant off.
+- **A homing, a typed line or a macro no longer freezes the window:** they go out by the thread that sends the programs, so the emergency stop, Stop and Esc are heard while the controller has not answered. Tried against stand-in controllers only.
+- **A move by hand is no longer cut after 300 ms:** the guard gives it the time its distance takes at its feed (twice that, for speeding up and slowing down) plus `jog_stale_ms`.
+- **An idle controller is asked how it is** (every 300 ms, wider when it answers slowly), so a move by hand, an alarm or the end of the last lines of a program are seen.
+- **Position jumps:** the guard allows what the machine can cover between two reads at `guard_max_speed` (10000 mm/min) over `guard_max_jump`.
+- **Marlin and Klipper (changes behaviour):** Pause only stops sending lines, so the program can be gone on with; Stop on Marlin also sends `M5` and `M9`.
+- **A program no longer inherits units or distance mode (changes behaviour):** `G21` and `G90` are sent before its first line, and the log says so.
+- **Drilling a board (changes behaviour):** a drill file is not turned into a program while `pcb_rpm` is 0; with `pcb_tool_change_m6` the spindle stops before `M6` and starts again after it.
+- **A DXF circle written with two vertices is drawn whole**, not as half of it.
+- **A program that is in no file is not thrown away without a question** (New, Open, Recent, Example, Quit and the close box), and the editor asks before it drops text that was not applied.
+- **Esc stops and Space holds what runs** whatever window is open, and Esc also with the shortcuts off (changes behaviour).
+
 - **Closing the window while the machine works asks first (changes behaviour):** the close box and Quit no longer close with a program running or paused, an axis moving or the spindle on. You choose to stop and leave (the program, the spindle and the coolant are stopped and the window closes once the controller confirms that the machine is at rest, waited for `leave_stop_wait` seconds, 10 by default, also in the settings window) or to keep working. A job on the EH3D server goes on, as before. Tried against simulated controllers only. Tests in `src/gui/leave.rs`.
 - The number of tests in the eight READMEs and the status page was behind the code; a test now counts them and fails when a document is left behind.
 

@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use eh3d_controller::State;
+use eh3d_filedialog::Mode;
 
 use super::*;
 use crate::words::Msg;
@@ -29,7 +30,75 @@ pub(super) enum Leave {
     Unsure,
 }
 
+/// What was asked that would throw the program away.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Throw {
+    Clear,
+    Open(PathBuf),
+    Example(usize),
+    Quit,
+}
+
 impl App {
+    /// The program now in the window is the one of a file (or an example): nothing is lost by leaving it.
+    pub(super) fn mark_kept(&mut self) {
+        self.kept = crate::workflow::program_key(&self.session.program);
+    }
+
+    /// Whether the program has something that no file holds: it was imported, made, transformed or edited since it was read or saved.
+    pub(super) fn unsaved(&self) -> bool {
+        self.session.program.iter().any(|l| !l.trim().is_empty())
+            && self.kept != crate::workflow::program_key(&self.session.program)
+    }
+
+    /// Says whether `what` may go on now; with a program that would be lost the question is asked instead.
+    pub(super) fn may_throw(&mut self, what: Throw) -> bool {
+        if !self.unsaved() {
+            return true;
+        }
+        self.win = Some(Win::Unsaved(what));
+        false
+    }
+
+    pub(super) fn unsaved_window(&mut self, ctx: &egui::Context, what: Throw) -> Option<Win> {
+        let mut discard = false;
+        let mut save = false;
+        let mut cancel = false;
+        self.window(self.w(Msg::UnsavedTitle))
+            .order(egui::Order::Foreground)
+            .resizable(false)
+            .default_width(440.0)
+            .show(ctx, |ui| {
+                ui.label(self.w(Msg::UnsavedAsk));
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    save = ui.button(self.w(Msg::UnsavedSave)).clicked();
+                    discard = ui.button(self.w(Msg::UnsavedDiscard)).clicked();
+                    cancel = ui.button(self.t(Text::McCancel)).clicked();
+                });
+            });
+        if save {
+            self.file_purpose = Purpose::Program;
+            return Some(Win::Save(self.browser(Mode::Save)));
+        }
+        if discard {
+            self.throw_away(what);
+            return None;
+        }
+        (!cancel).then_some(Win::Unsaved(what))
+    }
+
+    /// The person said that the program may be lost: what was asked is done.
+    pub(super) fn throw_away(&mut self, what: Throw) {
+        self.mark_kept();
+        match what {
+            Throw::Clear => self.clear_program(),
+            Throw::Open(path) => self.open(&path),
+            Throw::Example(index) => self.load_example(index),
+            Throw::Quit => self.quit = true,
+        }
+    }
+
     /// Takes the close box and Quit of this frame, goes on with a stop that was asked and draws the question.
     pub(super) fn leave_tick(&mut self, ctx: &egui::Context) {
         // the window of a picture closes by itself
@@ -45,7 +114,11 @@ impl App {
                 } else {
                     was_at_rest
                 };
-                if at_rest {
+                if at_rest && self.unsaved() {
+                    self.win = Some(Win::Unsaved(Throw::Quit));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                } else if at_rest {
                     self.leaving = true;
                     if !close_box {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -92,6 +165,11 @@ impl App {
 
     fn leave_close(&mut self, ctx: &egui::Context) {
         self.leave = None;
+        // the machine is at rest; a program that is in no file is still asked about
+        if self.unsaved() {
+            self.win = Some(Win::Unsaved(Throw::Quit));
+            return;
+        }
         self.leaving = true;
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
@@ -101,15 +179,25 @@ impl App {
             return;
         };
         ctx.request_repaint_after(ASK_EVERY);
+        self.session.collect();
         if !self.session.busy() {
             if !off_sent {
                 // a controller in alarm was reset: it takes no line and its spindle is off
                 if self.session.status.state != State::Alarm {
+                    let mut lines = Vec::new();
                     if self.session.spindle_may_turn() || self.session.modal.spindle != 5 {
-                        self.session.spindle(None);
+                        lines.push("M5".to_string());
                     }
                     if self.session.modal.coolant != 9 {
-                        self.session.coolant(false);
+                        lines.push("M9".to_string());
+                    }
+                    if self.session.live && !lines.is_empty() {
+                        // both in one hand-over: the second would find the controller busy with the first
+                        self.session.mdi_lines(&lines);
+                    } else {
+                        for line in &lines {
+                            self.session.mdi(line);
+                        }
                     }
                 }
                 self.leave = Some(Leave::Stopping {
@@ -117,7 +205,7 @@ impl App {
                     off_sent: true,
                 });
             }
-            if self.session.confirm_status() && self.session.at_rest() {
+            if !self.session.busy() && self.session.confirm_status() && self.session.at_rest() {
                 self.leave_close(ctx);
                 return;
             }
@@ -220,6 +308,8 @@ mod tests {
     fn running() -> (Shell, egui::Context) {
         let mut a = App::isolated();
         a.session.load(&long_program());
+        // as if it came from a file: the question about a program no file holds has its own tests
+        a.mark_kept();
         a.session.start();
         let mut s = Shell::new(a);
         let ctx = egui::Context::default();

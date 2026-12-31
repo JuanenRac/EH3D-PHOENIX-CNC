@@ -171,6 +171,8 @@ pub struct EditState {
     pub select: Option<(usize, usize)>,
     /// The text for which the operator was asked whether the file may be written over (None: no question is open).
     save_asked: Option<u64>,
+    /// Closing was asked with text that is not applied: the question is open.
+    pub closing: bool,
 }
 
 impl EditState {

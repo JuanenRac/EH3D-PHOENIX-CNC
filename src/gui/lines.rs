@@ -439,6 +439,7 @@ mod tests {
         assert_eq!(a.selected_line(), None);
         // the bookmarks belong to the program: another one drops them
         a.bookmarks.toggle(3);
+        a.mark_kept();
         let d = std::env::temp_dir().join(format!("eh3d_lines_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();

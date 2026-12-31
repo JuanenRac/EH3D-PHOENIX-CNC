@@ -854,13 +854,15 @@ fn value(body: &[(i32, &str)], code: i32) -> Result<Option<f64>, Fail> {
 
 fn polyline(verts: &[((f64, f64), f64)], closed: bool, tol: f64) -> Vec<(f64, f64)> {
     let mut out: Vec<(f64, f64)> = Vec::new();
+    // two vertices close a shape too when one of the sides is curved: that is how a circle is often written
+    let closes = verts.len() > 2 || (verts.len() == 2 && verts.iter().any(|v| v.1 != 0.0));
     for (k, &(p, bulge)) in verts.iter().enumerate() {
         if k == 0 {
             out.push(p);
         }
         let next = if k + 1 < verts.len() {
             Some(verts[k + 1].0)
-        } else if closed && verts.len() > 2 {
+        } else if closed && closes {
             Some(verts[0].0)
         } else {
             None
@@ -2036,6 +2038,19 @@ mod tests {
     }
 
     const LINE: &str = "0\nLINE\n10\n0\n20\n0\n11\n1000\n21\n0\n";
+
+    #[test]
+    fn a_circle_written_with_two_curved_vertices_is_drawn_whole() {
+        let ring = "0\nLWPOLYLINE\n90\n2\n70\n1\n10\n0\n20\n0\n42\n1\n10\n10\n20\n0\n42\n1\n";
+        let d = read(Format::Dxf, dxf("4", ring).as_bytes(), &cfg()).unwrap();
+        let ys: Vec<f64> = d.paths[0].points.iter().map(|p| p.1).collect();
+        let low = ys.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            (low + 5.0).abs() < 0.1 && (high - 5.0).abs() < 0.1,
+            "{low} {high}"
+        );
+    }
 
     #[test]
     fn dxf_units_are_taken_as_they_are_said_or_the_file_is_refused() {

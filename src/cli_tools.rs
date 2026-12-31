@@ -2444,7 +2444,18 @@ mod tests {
         assert_eq!(m.code, 1);
         assert!(m.err.contains("mirrored"), "{}", m.err);
         let drill = Temp::new("holes.drl", BOARD_DRILL);
-        let d = run_in(&options(&["--import", &drill.arg()]), &s);
+        // drilling asks for the speed of the spindle
+        let none = run_in(&options(&["--import", &drill.arg()]), &s);
+        assert!(
+            none.code == 1 && none.err.contains("pcb_rpm"),
+            "{}",
+            none.err
+        );
+        let dir = std::env::temp_dir().join(format!("eh3d-cnc-drill-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("phoenix-cnc.cfg");
+        std::fs::write(dir.join("phoenix-cnc-motion.txt"), "pcb_rpm = 10000\n").unwrap();
+        let d = run_with(&options(&["--import", &drill.arg()]), &s, Some(&cfg));
         assert_eq!(d.code, 0, "{}", d.err);
         assert!(
             d.err.contains("Holes and slots: 3") && d.err.contains("Drill sizes: 2"),
@@ -2467,10 +2478,12 @@ mod tests {
         assert_eq!(wrong.code, 1, "{}", wrong.err);
         // the post-processor works on a board too
         let post = Temp::new("board-post.txt", "header = (board)\nreplace = G0 -> G00\n");
-        let with = run_in(
+        let with = run_with(
             &options(&["--import", "--post", &post.arg(), &drill.arg()]),
             &s,
+            Some(&cfg),
         );
+        let _ = std::fs::remove_dir_all(&dir);
         assert!(
             with.out.starts_with("(board)\n") && with.out.contains("G00 X5 Y5"),
             "{}",

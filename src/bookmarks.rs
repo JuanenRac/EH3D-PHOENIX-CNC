@@ -197,17 +197,19 @@ impl Bookmarks {
         if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
             return Ok(Saved::Same);
         }
-        let mut open = std::fs::OpenOptions::new();
-        open.write(true);
         if replace {
-            open.create(true).truncate(true);
-        } else {
-            open.create_new(true);
+            crate::workflow::write_whole(path, text.as_bytes())
+                .map_err(|e| SaveError::Io(e.to_string()))?;
+            return Ok(Saved::Written);
         }
-        let mut f = open.open(path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::AlreadyExists => SaveError::Exists,
-            _ => SaveError::Io(e.to_string()),
-        })?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => SaveError::Exists,
+                _ => SaveError::Io(e.to_string()),
+            })?;
         f.write_all(text.as_bytes())
             .map_err(|e| SaveError::Io(e.to_string()))?;
         Ok(Saved::Written)

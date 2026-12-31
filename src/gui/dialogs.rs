@@ -64,6 +64,8 @@ pub(super) enum Win {
     Lines(Box<lines::LinesState>),
     /// The machine on the EH3D server: its position, a jog, the emergency stop and the release of its latch.
     Machine(Box<machine::MachineState>),
+    /// The question before a program that is in no file is thrown away.
+    Unsaved(super::leave::Throw),
 }
 
 /// The settings as they are being changed; they take effect with Ok.
@@ -207,8 +209,10 @@ impl App {
         }
         let mut text = self.session.program.join("\n");
         text.push('\n');
-        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        crate::workflow::write_whole(path, text.as_bytes())
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         self.outside.borrow_mut().remember(path);
+        self.mark_kept();
         self.path = path.display().to_string();
         self.remember(path);
         Ok(())
@@ -315,6 +319,7 @@ impl App {
             Win::Transform(s) => self.xform_window(ctx, s),
             Win::Lines(s) => self.lines_window(ctx, s),
             Win::Machine(s) => self.machine_window(ctx, s),
+            Win::Unsaved(what) => self.unsaved_window(ctx, what),
         };
         // a window that opened another one while it closed (the end of a run asks for the summary of the next) leaves that one open
         if next.is_some() || self.win.is_none() {
@@ -1132,6 +1137,24 @@ fn about_brand() -> AboutBrand {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_saved_over_a_file_replaces_it_as_a_whole() {
+        let d = std::env::temp_dir().join(format!("cnc_whole_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (file, kept) = (d.join("a.nc"), d.join("kept.nc"));
+        std::fs::write(&file, "G0 X1\n").unwrap();
+        // a second name of the old content: writing into the file would change it, putting a new file in its place does not
+        std::fs::hard_link(&file, &kept).unwrap();
+        let mut a = App::isolated();
+        a.session.load("G0 X2");
+        a.save_program(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "G0 X2\n");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "G0 X1\n");
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
 
     #[test]
     fn the_first_lines_of_the_log_are_in_the_language_the_window_starts_in() {

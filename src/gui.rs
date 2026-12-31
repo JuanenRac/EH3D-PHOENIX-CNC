@@ -255,6 +255,8 @@ pub struct App {
     win: Option<Win>,
     fit_program: bool,
     quit: bool,
+    /// The number of the program as it was last read from or written to a file (see `program_key`).
+    kept: u64,
     /// The question asked before the window closes while the machine works, and whether it was settled that it closes.
     leave: Option<leave::Leave>,
     leaving: bool,
@@ -462,6 +464,7 @@ impl App {
             win: None,
             fit_program: false,
             quit: false,
+            kept: crate::workflow::program_key(&[]),
             leave: None,
             leaving: false,
             dialog_error: None,
@@ -589,6 +592,8 @@ impl App {
             app.open_window(w);
         }
         app.ribbon_from(o);
+        // a window on the screen keeps drawing while an order waits and asks an idle controller how it is
+        app.session.live = !cfg!(test);
         app
     }
 
@@ -671,6 +676,9 @@ impl App {
         if !self.may_change_program() {
             return;
         }
+        if !self.may_throw(leave::Throw::Open(path.to_path_buf())) {
+            return;
+        }
         self.queue = Queue::default();
         self.queue_seen = false;
         self.queue_gate = None;
@@ -701,6 +709,7 @@ impl App {
                 self.outside.borrow_mut().remember(path);
                 self.remember(path);
                 self.load_marks_for(path);
+                self.mark_kept();
                 true
             }
             Err(e) => {
@@ -1169,6 +1178,8 @@ impl App {
         self.session.pump_async(PUMP_BATCH);
         if self.session.running || self.session.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
+        } else if self.session.polls() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }
         self.queue_tick();
         self.queue_persist();

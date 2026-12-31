@@ -9,6 +9,7 @@
 
 use crate::atc::AtcCfg;
 use crate::boxes::KeepOut;
+use crate::settings::switch;
 
 /// The largest value of `program_max_mib`.
 pub const PROGRAM_MAX_MIB_TOP: u64 = 4096;
@@ -21,6 +22,8 @@ pub struct Tuning {
     /// The boxes the tool must not enter and how much bigger they are tested (`keepout`, `keepout_margin`).
     pub keepouts: Vec<KeepOut>,
     pub keepout_margin: f64,
+    /// The `keepout` lines of the settings that are not a box, as written: while there is one, no program is started (with `keepout_reject`).
+    pub bad_keepouts: Vec<String>,
     /// A program with a move that enters a box cannot be started (`keepout_reject`); off: it is only said.
     pub keepout_reject: bool,
     /// The most a program may be repeated in the queue, whether the operator confirms between two runs, and the wait in seconds when
@@ -78,6 +81,7 @@ impl Default for Tuning {
             progcheck: true,
             keepouts: Vec::new(),
             keepout_margin: 1.0,
+            bad_keepouts: Vec::new(),
             keepout_reject: true,
             repeat_max: 100,
             confirm_between: true,
@@ -102,13 +106,6 @@ impl Default for Tuning {
             material: String::new(),
         }
     }
-}
-
-fn on(v: &str) -> bool {
-    matches!(
-        v.to_ascii_lowercase().as_str(),
-        "yes" | "on" | "true" | "1" | "y"
-    )
 }
 
 fn yes_no(b: bool) -> &'static str {
@@ -140,8 +137,12 @@ impl Tuning {
                     .filter(|x| x.is_finite())
             };
             match k.as_str() {
-                "progcheck" => t.progcheck = on(v),
+                "progcheck" => t.progcheck = switch(v, t.progcheck),
                 "keepout" => {
+                    if KeepOut::parse(v).is_none() && t.bad_keepouts.len() < 64 {
+                        // kept as written: it is said at the start of a program and saved back, so that it can be put right
+                        t.bad_keepouts.push(v.to_string());
+                    }
                     if let Some(b) = KeepOut::parse(v) {
                         // a name that comes again replaces the earlier box; there are never more than 64
                         t.keepouts.retain(|k| k.name != b.name);
@@ -155,8 +156,8 @@ impl Tuning {
                         .filter(|x| (0.0..=100.0).contains(x))
                         .unwrap_or(t.keepout_margin)
                 }
-                "keepout_reject" => t.keepout_reject = on(v),
-                "queue_remember" => t.queue_remember = on(v),
+                "keepout_reject" => t.keepout_reject = switch(v, t.keepout_reject),
+                "queue_remember" => t.queue_remember = switch(v, t.queue_remember),
                 "sim_speed" => {
                     t.sim_speed = num(v)
                         .filter(|x| (0.1..=10_000.0).contains(x))
@@ -169,7 +170,7 @@ impl Tuning {
                         .filter(|x| (1..=10_000).contains(x))
                         .unwrap_or(t.repeat_max)
                 }
-                "queue_confirm_between" => t.confirm_between = on(v),
+                "queue_confirm_between" => t.confirm_between = switch(v, t.confirm_between),
                 "queue_pause" => {
                     t.pause_s = num(v)
                         .filter(|x| (0.0..=86_400.0).contains(x))
@@ -182,7 +183,7 @@ impl Tuning {
                         .filter(|x| (10..=1_000_000).contains(x))
                         .unwrap_or(t.log_max)
                 }
-                "macros_confirm" => t.macros_confirm = on(v),
+                "macros_confirm" => t.macros_confirm = switch(v, t.macros_confirm),
                 "macros_max_lines" => {
                     t.macro_max_lines = v
                         .parse::<usize>()
@@ -200,15 +201,17 @@ impl Tuning {
                         t.machine_zero = zero;
                     }
                 }
-                "startline_confirm" => t.startline_confirm = on(v),
-                "bookmarks_load" => t.bookmarks_load = on(v),
-                "editor_colours" => t.editor_colours = on(v),
+                "startline_confirm" => t.startline_confirm = switch(v, t.startline_confirm),
+                "bookmarks_load" => t.bookmarks_load = switch(v, t.bookmarks_load),
+                "editor_colours" => t.editor_colours = switch(v, t.editor_colours),
                 "leave_stop_wait" => {
                     t.leave_wait_s = num(v)
                         .filter(|x| (1.0..=600.0).contains(x))
                         .unwrap_or(t.leave_wait_s)
                 }
-                "bookmarks_confirm_replace" => t.bookmarks_confirm_replace = on(v),
+                "bookmarks_confirm_replace" => {
+                    t.bookmarks_confirm_replace = switch(v, t.bookmarks_confirm_replace)
+                }
                 "atc" => {
                     if let Some(c) = AtcCfg::parse(v) {
                         t.atc = c;
@@ -296,6 +299,9 @@ impl Tuning {
         for b in &self.keepouts {
             s.push_str(&b.to_setting());
             s.push('\n');
+        }
+        for line in &self.bad_keepouts {
+            s.push_str(&format!("keepout = {line}\n"));
         }
         s
     }
@@ -497,7 +503,8 @@ mod tests {
             ("no", false),
             ("off", false),
             ("0", false),
-            ("", false),
+            // neither: the value there was
+            ("", true),
         ] {
             assert_eq!(
                 Tuning::parse(&format!("queue_confirm_between = {w}")).confirm_between,

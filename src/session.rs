@@ -42,6 +42,9 @@ const WAIT_MARK: &str = "@wait ";
 /// How often the report of a controller that is busy with a line is asked for out of turn.
 const LIVE_EVERY: Duration = Duration::from_millis(200);
 
+/// How often a controller with nothing to do is asked how it is while a window looks at the session; a slow answer makes it wider.
+const IDLE_EVERY: Duration = Duration::from_millis(300);
+
 /// How long after a pause that asks for the spindle to stop the controller has to say that it is in its door state.
 const DOOR_WAIT: Duration = Duration::from_secs(3);
 
@@ -61,6 +64,8 @@ enum Step {
     Resume,
     /// Reads the machine Z where the probe stands and keeps it (the height of a contact of a grid).
     Sample,
+    /// An order of the operator (homing, zero, unlock).
+    Order(Command),
 }
 
 /// What a batch of steps came to: how many were done and why it stopped early, if it did.
@@ -97,6 +102,8 @@ enum Then {
     Lifted,
     Spun,
     Lowered,
+    /// An order of the operator (homing, a typed line, a macro, the zero).
+    Order,
 }
 
 /// A batch the emitter is working on.
@@ -110,6 +117,10 @@ struct InFlight {
     then: Then,
     /// The controller was in inches before a probe cycle, which runs in millimetres.
     inches_before: bool,
+    /// How many of the first steps are not lines of the program (the modes set before its first line).
+    lead: usize,
+    /// What was asked, for the log, when the batch is an order of the operator.
+    what: &'static str,
 }
 
 /// The last move of a resumed program: lowering the tool to where the program had it, at a cutting feed, once the operator says so.
@@ -194,6 +205,19 @@ pub struct Session {
     pub hand_shift: bool,
     /// What depends on the machine position is refused while the controller cannot vouch for it (`guard_refuse_untrusted_position`).
     pub refuse_untrusted: bool,
+    /// A window looks at this session: homing, typed lines and the other orders that wait for an answer go out by the thread of the
+    /// emitter, so the stop is heard meanwhile, and a controller with nothing to do is asked how it is every so often.
+    pub live: bool,
+    /// When the idle controller was last asked, and how long to leave it.
+    polled: Option<(Instant, Duration)>,
+    /// The idle controller did not answer: it is not asked again until it answers something else.
+    poll_dead: bool,
+    /// The modes the check of a program supposes are still to be set before its first line.
+    prelude_due: bool,
+    /// A stop of a Marlin still has to turn the spindle and the coolant off.
+    off_due: bool,
+    /// The program stopped at a line it could not go past: the spindle is stopped once the lines before it have ended.
+    leave_due: bool,
 }
 
 /// The travel the summary and the refusal use: where the settings put it, shortened to the longest travel the controller reports when that is
@@ -259,6 +283,7 @@ fn run_steps(
         }
         let result = match step {
             Step::Skip => Ok(()),
+            Step::Order(command) => c.command(command.clone()),
             Step::Line(line) => c.send_line(line),
             Step::Wait(seconds) => {
                 if !wait_unless_halted(*seconds, halt) {
@@ -340,6 +365,12 @@ impl Session {
             setter_length: None,
             hand_shift: false,
             refuse_untrusted: true,
+            live: false,
+            polled: None,
+            poll_dead: false,
+            prelude_due: false,
+            off_due: false,
+            leave_due: false,
         };
         s.refresh();
         s
@@ -481,6 +512,7 @@ impl Session {
         if !matches!(s.state, State::Jog | State::Run) {
             self.last_jog = None;
         }
+        self.poll_dead = false;
         self.status = s;
     }
 
@@ -610,8 +642,12 @@ impl Session {
     }
 
     /// Sends a line of the program's own making (a move to a stored position, to the zero) and keeps what it sets.
-    fn own_line(&mut self, what: &str, line: &str) {
+    fn own_line(&mut self, what: &'static str, line: &str) {
         if self.refuse_busy(what) {
+            return;
+        }
+        if self.live {
+            self.post_order(what, vec![Step::Line(line.to_string())]);
             return;
         }
         let r = self.ctl().send_line(line);
@@ -665,6 +701,12 @@ impl Session {
                 .map(|letter| format!(" {letter}0"))
                 .collect();
             self.own_line("zero", &format!("G10 L20 P0{words}"));
+            return;
+        }
+        if self.live {
+            if !self.refuse_busy("zero") {
+                self.post_order("zero", vec![Step::Order(Command::ZeroWork(axes.to_vec()))]);
+            }
             return;
         }
         if self.order("zero", Command::ZeroWork(axes.to_vec()))
@@ -807,6 +849,10 @@ impl Session {
         if self.refuse_busy("home") {
             return;
         }
+        if self.live {
+            self.post_order("home", vec![Step::Order(Command::Home(Vec::new()))]);
+            return;
+        }
         let r = self.ctl().command(Command::Home(Vec::new()));
         match r {
             Ok(()) => self.homed = true,
@@ -837,7 +883,45 @@ impl Session {
     }
 
     pub fn unlock(&mut self) {
+        if self.live {
+            if !self.refuse_busy("unlock") {
+                self.post_order("unlock", vec![Step::Order(Command::Unlock)]);
+            }
+            return;
+        }
         self.order("unlock", Command::Unlock);
+    }
+
+    /// Hands an order of the operator to the emitter.
+    fn post_order(&mut self, what: &'static str, steps: Vec<Step>) {
+        self.post(steps, false, Then::Order);
+        if let Some(f) = self.inflight.as_mut() {
+            f.what = what;
+        }
+    }
+
+    /// Sends several typed lines one after the other (a macro) by the emitter; the first one the controller refuses ends it. Says whether
+    /// they were handed over.
+    pub fn mdi_lines(&mut self, lines: &[String]) -> bool {
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        for line in &lines {
+            self.say(format!("> {line}"));
+        }
+        if self.refuse_busy("mdi") {
+            return false;
+        }
+        for (n, line) in lines.iter().enumerate() {
+            if let Some(code) = crate::cycles::spindle_cycle(line) {
+                self.tell(Lg::SpindleCycle, &[(n + 1).to_string(), code.to_string()]);
+                return false;
+            }
+        }
+        self.post_order("mdi", lines.into_iter().map(Step::Line).collect());
+        true
     }
 
     /// Puts an urgent byte in the way in of the controller, which sends it without waiting for the line in progress. Says whether it could.
@@ -871,6 +955,7 @@ impl Session {
         self.resume_preamble.clear();
         self.resume_descent = None;
         self.halt.store(true, Ordering::SeqCst);
+        self.off_due = false;
         if self.inflight.is_some() {
             self.aborted = true;
             self.send_urgent("emergency stop", Urgent::Reset);
@@ -899,6 +984,10 @@ impl Session {
         if let Some(code) = crate::cycles::spindle_cycle(line) {
             self.tell(Lg::SpindleCycle, &["1".to_string(), code.to_string()]);
             return false;
+        }
+        if self.live {
+            self.post_order("mdi", vec![Step::Line(line.to_string())]);
+            return true;
         }
         let r = self.ctl().send_line(line);
         let taken = r.is_ok();
@@ -1000,11 +1089,16 @@ impl Session {
         let unit = if m.inches { 25.4 } else { 1.0 };
         let (feed_in_inches, _) = crate::startline::units_of_values(&self.program, next);
         let given = if feed_in_inches { 25.4 } else { 1.0 };
-        let feed = m
-            .feed
-            .map_or(self.resume_plunge_feed_mm_min / unit, |f| f * given / unit);
+        // the way down is a plunge: never faster than the plunge feed, however fast the program cut
+        let plunge = self.resume_plunge_feed_mm_min / unit;
+        let cut = m.feed.map(|f| f * given / unit);
+        let feed = cut.map_or(plunge, |f| f.min(plunge));
         let z_cmd = z / unit;
         let mut lines = vec![format!("G1 Z{z_cmd:.4} F{feed}")];
+        // the cuts that follow go at the feed of the program again
+        if let Some(f) = cut.filter(|f| *f > feed) {
+            lines.push(format!("F{f}"));
+        }
         if m.motion == 0 {
             lines.push("G0".to_string());
         }
@@ -1175,6 +1269,8 @@ impl Session {
             advances,
             then,
             inches_before: false,
+            lead: 0,
+            what: "",
         });
     }
 
@@ -1199,11 +1295,53 @@ impl Session {
             if let Step::Line(line) = &f.steps[f.applied] {
                 self.modal.apply(line);
             }
-            if f.advances {
+            if f.then == Then::Order {
+                self.order_done(&f.steps[f.applied]);
+            }
+            if f.advances && f.applied >= f.lead {
                 self.next += 1;
             }
             f.applied += 1;
         }
+    }
+
+    /// What an order the controller took leaves behind.
+    fn order_done(&mut self, step: &Step) {
+        match step {
+            Step::Line(line) => {
+                self.note_shift(line);
+                if is_homing_line(self.family, line) {
+                    self.homed = true;
+                }
+            }
+            Step::Order(Command::Home(_)) => self.homed = true,
+            Step::Order(Command::ZeroWork(_)) => {
+                if matches!(self.family, Family::Marlin | Family::Klipper) {
+                    self.hand_shift = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Turns the spindle and the coolant of a Marlin off after a stop: its quick stop only halts the motors. A line the quick stop itself
+    /// cuts short is sent once more.
+    fn send_off(&mut self) {
+        for line in ["M5", "M9"] {
+            let mut r = self.ctl().send_line(line);
+            if r.is_err() {
+                r = self.ctl().send_line(line);
+            }
+            match r {
+                Ok(()) => self.modal.apply(line),
+                Err(e) => {
+                    self.failed("stop", e);
+                    self.note(Lg::SpindleNotStopped);
+                    return;
+                }
+            }
+        }
+        self.note(Lg::StopSpindleOff);
     }
 
     /// Looks at what the emitter has done since the last look; when its batch ended, the outcome is dealt with and the controller is asked how it is.
@@ -1226,6 +1364,10 @@ impl Session {
             self.inflight = Some(f);
             return;
         }
+        // a pause before the modes of the check were set: they are still due
+        if f.applied < f.lead {
+            self.prelude_due = true;
+        }
         match outcome {
             None => {
                 self.note(Lg::ThreadStopped);
@@ -1236,6 +1378,13 @@ impl Session {
                 // what a stop cut short is not a failure
                 if !self.aborted {
                     let what = match f.then {
+                        Then::Order => {
+                            if matches!(f.steps.get(f.applied), Some(Step::Order(Command::Home(_))))
+                            {
+                                self.lose_homing();
+                            }
+                            logwords::what(&self.lang, f.what).to_string()
+                        }
                         Then::Program { .. } => {
                             let n = self.next + 1;
                             let line = match f.steps.get(f.applied) {
@@ -1277,12 +1426,25 @@ impl Session {
                         }
                     };
                     self.failed(&what, e);
+                    // no more lines go out: the tool must not be left turning in the work
+                    if matches!(f.then, Then::Program { .. }) {
+                        self.leave_due = false;
+                        self.leave_the_cut();
+                    }
                 }
             }
             Some(o) => {
                 if o.done == f.steps.len() {
                     match f.then {
+                        Then::Order => {
+                            if f.what == "mdi" {
+                                self.say("ok");
+                            }
+                        }
                         Then::Program { ends } => {
+                            if std::mem::take(&mut self.leave_due) {
+                                self.leave_the_cut();
+                            }
                             if ends && self.running {
                                 self.running = false;
                                 self.paused = false;
@@ -1307,6 +1469,9 @@ impl Session {
                     }
                 }
             }
+        }
+        if std::mem::take(&mut self.off_due) {
+            self.send_off();
         }
         self.refresh();
         // a pause asked while a line was waiting for its answer: now that the emitter is free the moves are waited for
@@ -1618,7 +1783,7 @@ impl Session {
             if self.inflight.is_some() {
                 // the pause came while a line was waiting: the controller is only told to go on (out of turn, it is busy with that line)
                 self.halt.store(false, Ordering::SeqCst);
-                if self.send_urgent("resume", Urgent::Resume) {
+                if self.pauses_between_lines() || self.send_urgent("resume", Urgent::Resume) {
                     self.paused = false;
                 }
                 return;
@@ -1643,7 +1808,9 @@ impl Session {
                 self.post(steps, false, Then::Resumed);
                 return;
             }
-            self.order("resume", Command::Resume);
+            if !self.pauses_between_lines() {
+                self.order("resume", Command::Resume);
+            }
             self.paused = false;
             return;
         }
@@ -1658,8 +1825,29 @@ impl Session {
             self.tell(Lg::SpindleCycle, &[(n + 1).to_string(), code.to_string()]);
             return;
         }
+        // a line the program would be stopped at is looked for before the first one is sent, not found with the work half done
+        if !self.allow_system_lines {
+            let system = self.program.iter().enumerate().find(|(_, l)| {
+                crate::gcode::code_of(l.trim())
+                    .trim_start()
+                    .starts_with('$')
+            });
+            if let Some((n, line)) = system {
+                let line = line.trim().to_string();
+                self.tell(Lg::SystemLine, &[(n + 1).to_string(), line]);
+                return;
+            }
+        }
         self.next = 0;
         self.running = true;
+        self.prelude_due = true;
+        self.leave_due = false;
+    }
+
+    /// Marlin and Klipper cannot hold a line in progress and go on with it: their quick stop empties the queue. A pause of theirs only
+    /// stops sending lines.
+    fn pauses_between_lines(&self) -> bool {
+        matches!(self.family, Family::Marlin | Family::Klipper)
     }
 
     /// Goes on with a program that was left in the middle: the codes in force are rebuilt from the lines that were sent, and the program waits paused at `next`,
@@ -1675,6 +1863,7 @@ impl Session {
         }
         self.next = next;
         self.running = true;
+        self.prelude_due = false;
         self.paused = true;
         self.lift = None;
         self.tell(Lg::ResumedAt, &[(next + 1).to_string()]);
@@ -1697,6 +1886,10 @@ impl Session {
     fn hold_now(&mut self) {
         self.paused = true;
         self.halt.store(true, Ordering::SeqCst);
+        if self.pauses_between_lines() {
+            self.note(Lg::PausedBetweenLines);
+            return;
+        }
         if self.inflight.is_some() {
             // out of turn the controller cannot wait for the door state: the reports are looked at (see `check_door`)
             if self.send_urgent("pause", Urgent::Hold) && self.spindle_stop_on_pause {
@@ -1728,6 +1921,7 @@ impl Session {
     /// Stops the program. While a line waits for its `ok` the stop goes to the controller out of turn (a hold, and a reset once the machine stands still).
     pub fn stop(&mut self) {
         self.halts += 1;
+        self.leave_due = false;
         // a stop may reset the controller, so the homing is not counted on after it
         self.lose_homing();
         self.running = false;
@@ -1737,12 +1931,39 @@ impl Session {
         self.resume_preamble.clear();
         self.resume_descent = None;
         self.halt.store(true, Ordering::SeqCst);
+        let marlin = self.family == Family::Marlin;
         if self.inflight.is_some() {
             self.aborted = true;
+            // the spindle is turned off once the line in progress has been cut and the controller is free
+            self.off_due = marlin;
             self.send_urgent("stop", Urgent::StopJob);
         } else {
             self.order("stop", Command::Stop);
+            if marlin {
+                self.send_off();
+            }
         }
+    }
+
+    /// The idle controller is asked every so often, so the window has to draw itself again for it.
+    pub fn polls(&self) -> bool {
+        self.live && !self.poll_dead
+    }
+
+    /// Asks a controller with nothing to do how it is, every so often while a window looks: a move made by hand, an alarm or the end
+    /// of the last lines of a program are only seen this way. A slow answer makes the pause wider, and a controller that did not
+    /// answer is left alone until it answers something else.
+    fn poll_idle(&mut self) {
+        if !self.live || self.poll_dead {
+            return;
+        }
+        if self.polled.is_some_and(|(at, leave)| at.elapsed() < leave) {
+            return;
+        }
+        let began = Instant::now();
+        let answered = self.confirm_status();
+        self.poll_dead = !answered;
+        self.polled = Some((Instant::now(), IDLE_EVERY.max(began.elapsed() * 10)));
     }
 
     /// Hands the emitter the next lines of the running program (at most `max_lines`), the empty ones and the comments counting as sent, and
@@ -1762,6 +1983,7 @@ impl Session {
         }
         self.check_door();
         if !self.running || self.paused {
+            self.poll_idle();
             return;
         }
         let mut steps = Vec::new();
@@ -1800,7 +2022,14 @@ impl Session {
             });
             at += 1;
         }
+        if stopped_here && (self.next > 0 || !steps.is_empty()) {
+            // once the lines before it have ended
+            self.leave_due = true;
+        }
         if steps.is_empty() {
+            if std::mem::take(&mut self.leave_due) {
+                self.leave_the_cut();
+            }
             if ends && !stopped_here {
                 self.running = false;
                 self.note(Lg::ProgramDone);
@@ -1808,7 +2037,18 @@ impl Session {
             self.refresh();
             return;
         }
+        let mut lead = 0;
+        if std::mem::take(&mut self.prelude_due) && self.next == 0 {
+            // what the check of the program supposes: millimetres and absolute distances, whatever the last program left
+            let modes = ["G21", "G90"];
+            self.tell(Lg::ModesSet, &[modes.join(" ")]);
+            lead = modes.len();
+            steps.splice(0..0, modes.iter().map(|m| Step::Line((*m).to_string())));
+        }
         self.post(steps, true, Then::Program { ends });
+        if let Some(f) = self.inflight.as_mut() {
+            f.lead = lead;
+        }
     }
 
     /// Sends the next lines of the running program (at most `max_lines`) and waits until they are sent: like [`Session::pump_async`] for
@@ -1925,8 +2165,8 @@ mod tests {
         s.load("G21\n$130=9999\nG0 X1\n");
         s.start();
         s.pump(10);
-        assert!(!s.running, "the program stops at the line");
-        assert_eq!(s.next, 1, "the line is not sent and not passed");
+        assert!(!s.running, "the program is not started");
+        assert_eq!(s.next, 0, "nothing is sent");
         assert!(
             s.log.iter().any(|l| l.contains("starts with $")),
             "{:?}",
@@ -2271,6 +2511,8 @@ G0 X2",
         let mut s = Session::new(Box::new(c));
         s.load(program);
         s.start();
+        // these tests look at a line of the program that waits, not at the modes set before it
+        s.prelude_due = false;
         s.pump_async(1);
         assert!(s.busy(), "the line is waiting for its answer");
         // the stop must find the line waiting in the controller, not still on its way there
@@ -2290,6 +2532,186 @@ G0 X2",
             t0.elapsed() < Duration::from_secs(5),
             "the window waited for the line"
         );
+    }
+
+    /// A controller that writes down what it is told, answers as late as it is asked to and reports the state it is given.
+    struct Recorder {
+        family: eh3d_controller::Family,
+        told: Arc<Mutex<Vec<String>>>,
+        state: Arc<Mutex<State>>,
+        slow: Duration,
+        urgent: UrgentChannel,
+    }
+
+    type Told = Arc<Mutex<Vec<String>>>;
+
+    fn recorder(
+        family: eh3d_controller::Family,
+        slow: Duration,
+    ) -> (Session, Told, Arc<Mutex<State>>, UrgentChannel) {
+        let told = Told::default();
+        let state = Arc::new(Mutex::new(State::Idle));
+        let urgent = UrgentChannel::new();
+        let c = Recorder {
+            family,
+            told: Arc::clone(&told),
+            state: Arc::clone(&state),
+            slow,
+            urgent: urgent.clone(),
+        };
+        (Session::new(Box::new(c)), told, state, urgent)
+    }
+
+    impl Controller for Recorder {
+        fn family(&self) -> eh3d_controller::Family {
+            self.family
+        }
+        fn capabilities(&self) -> eh3d_controller::Capabilities {
+            SimController::new().capabilities()
+        }
+        fn status(&mut self) -> Result<Status, Error> {
+            Ok(Status {
+                state: *self.state.lock().unwrap(),
+                ..Status::default()
+            })
+        }
+        fn command(&mut self, command: Command) -> Result<(), Error> {
+            std::thread::sleep(self.slow);
+            self.told.lock().unwrap().push(format!("{command:?}"));
+            Ok(())
+        }
+        fn send_line(&mut self, line: &str) -> Result<(), Error> {
+            std::thread::sleep(self.slow);
+            self.told.lock().unwrap().push(line.to_string());
+            Ok(())
+        }
+        fn urgent_channel(&self) -> Option<UrgentChannel> {
+            Some(self.urgent.clone())
+        }
+    }
+
+    #[test]
+    fn with_a_window_a_homing_or_a_typed_line_does_not_hold_it_and_the_stop_is_heard() {
+        for what in 0..3 {
+            let (mut s, _, _, urgent) =
+                recorder(eh3d_controller::Family::Grbl, Duration::from_millis(1500));
+            s.live = true;
+            let t0 = Instant::now();
+            match what {
+                0 => s.home(),
+                1 => s.mdi("G0 X1"),
+                _ => s.go_zero_xy(),
+            }
+            assert!(t0.elapsed() < Duration::from_millis(700), "{what}");
+            assert!(s.busy(), "{what}");
+            s.estop();
+            assert!(t0.elapsed() < Duration::from_millis(700), "{what}");
+            assert!(urgent.take().contains(&Urgent::Reset), "{what}");
+            s.wait_idle();
+        }
+    }
+
+    #[test]
+    fn with_a_window_a_homing_that_ends_counts_and_a_macro_goes_in_order() {
+        let (mut s, told, _, _) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        s.live = true;
+        s.home();
+        s.wait_idle();
+        assert!(s.homed());
+        assert!(s.mdi_lines(&["M3 S100".to_string(), "G0 X1".to_string()]));
+        s.wait_idle();
+        assert_eq!(s.modal.spindle, 3);
+        let told = told.lock().unwrap();
+        assert_eq!(&told[told.len() - 2..], ["M3 S100", "G0 X1"]);
+    }
+
+    #[test]
+    fn with_a_window_an_idle_controller_is_asked_how_it_is() {
+        let (mut s, _, state, _) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        *state.lock().unwrap() = State::Run;
+        s.refresh();
+        assert_eq!(s.status.state, State::Run);
+        s.live = true;
+        // nothing is sent and nothing is asked for: the machine comes to rest by itself
+        *state.lock().unwrap() = State::Idle;
+        let t0 = Instant::now();
+        while s.status.state != State::Idle {
+            assert!(t0.elapsed() < Duration::from_secs(5), "never asked");
+            s.pump_async(8);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_program_is_sent_after_millimetres_and_absolute_distances() {
+        let (mut s, told, _, _) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        s.load("G0 X10");
+        s.start();
+        s.pump(10);
+        assert_eq!(*told.lock().unwrap(), ["G21", "G90", "G0 X10"]);
+        assert_eq!(
+            s.next, 1,
+            "the lines of the modes are not lines of the program"
+        );
+        // and whatever a typed line left behind
+        let mut s = session();
+        s.mdi("G20");
+        s.load("G0 X10");
+        s.start();
+        s.pump(10);
+        assert_eq!(s.status.machine_mm[0], 10.0);
+    }
+
+    #[test]
+    fn a_stop_of_marlin_turns_the_spindle_and_the_coolant_off() {
+        let (mut s, told, _, _) = recorder(eh3d_controller::Family::Marlin, Duration::ZERO);
+        s.load("M3 S1000\nG1 X5 F100\nG1 X9");
+        s.start();
+        s.pump(2);
+        s.stop();
+        assert_eq!(s.modal.spindle, 5);
+        let told = told.lock().unwrap();
+        assert_eq!(&told[told.len() - 3..], ["Stop", "M5", "M9"]);
+        drop(told);
+        // with a line waiting for its answer: once the emitter is free
+        let (mut s, told, _, _) =
+            recorder(eh3d_controller::Family::Marlin, Duration::from_millis(100));
+        s.load("G1 X5 F100\nG1 X9");
+        s.start();
+        s.pump_async(4);
+        s.stop();
+        s.wait_idle();
+        let told = told.lock().unwrap();
+        assert_eq!(&told[told.len() - 2..], ["M5", "M9"]);
+    }
+
+    #[test]
+    fn a_pause_of_marlin_and_klipper_only_stops_sending_and_the_program_goes_on() {
+        for family in [
+            eh3d_controller::Family::Marlin,
+            eh3d_controller::Family::Klipper,
+        ] {
+            let (mut s, told, _, urgent) = recorder(family, Duration::from_millis(100));
+            s.load("G1 X1 F100\nG1 X2\nG1 X3");
+            s.start();
+            s.pump_async(8);
+            s.pause();
+            assert!(urgent.take().is_empty(), "no quick stop");
+            s.wait_idle();
+            assert!(s.paused && s.running, "{family:?}");
+            let at = s.next;
+            assert!(at < 3, "{family:?}");
+            s.start();
+            s.pump(8);
+            assert!(!s.running, "{family:?}");
+            let told = told.lock().unwrap();
+            let moves = told.iter().filter(|l| l.starts_with("G1 ")).count();
+            assert_eq!(moves, 3, "{family:?}: {told:?}");
+            // the modes a pause cut off are set before the first line all the same
+            let at = |w: &str| told.iter().position(|l| l == w);
+            assert!(at("G90") < at("G1 X1 F100"), "{family:?}: {told:?}");
+            assert!(told.iter().all(|l| l != "Pause" && l != "Resume"));
+        }
     }
 
     #[test]
@@ -2559,6 +2981,16 @@ G0 X2",
     }
 
     #[test]
+    fn the_descent_is_never_faster_than_the_plunge_feed() {
+        let mut s = session();
+        s.resume_plunge_feed_mm_min = 100.0;
+        s.load("G21 G90\nG0 X5 Y6 Z2\nG1 Z-1 F3000\nG1 X20 Y6\nG1 X30");
+        assert!(s.resume_at_safe(4, 4.0, 0.0));
+        let d = s.resume_descent.clone().expect("a descent");
+        assert_eq!(d.lines[0], "G1 Z-1.0000 F100");
+    }
+
+    #[test]
     fn the_descent_uses_the_feed_of_the_settings_when_the_program_had_none() {
         let mut s = session();
         s.resume_plunge_feed_mm_min = 80.0;
@@ -2788,6 +3220,32 @@ G0 X2",
     }
 
     /// Whether a line of the log says (in English) what the text of `needle` says.
+    #[test]
+    fn a_program_with_a_system_line_is_not_started() {
+        let (mut s, told, ..) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        s.load("M3 S1000\nG1 Z-1 F100\n$H");
+        s.start();
+        assert!(!s.running, "{:?}", s.log);
+        s.pump(8);
+        assert!(told.lock().unwrap().iter().all(|l| l != "M3 S1000"));
+    }
+
+    #[test]
+    fn a_program_cut_short_by_a_line_it_cannot_send_leaves_the_spindle_stopped() {
+        let (mut s, told, ..) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        s.load("M3 S1000\nG1 Z-1 F100\n$H");
+        // gone on with in the middle, past what the start looks for
+        s.resume_at(0);
+        s.start();
+        for _ in 0..4 {
+            s.pump(8);
+        }
+        assert!(!s.running, "{:?}", s.log);
+        let told = told.lock().unwrap().clone();
+        let at = |w: &str| told.iter().rposition(|l| l == w);
+        assert!(at("M5") > at("G1 Z-1 F100"), "{told:?}");
+    }
+
     fn told(s: &Session, needle: &str) -> usize {
         s.log.iter().filter(|l| l.contains(needle)).count()
     }

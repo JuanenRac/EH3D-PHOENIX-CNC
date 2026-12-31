@@ -69,6 +69,8 @@ pub enum Msg {
     KeepRemove,
     KeepBad,
     KeepRefused,
+    KeepUnplaced,
+    KeepBadLine,
     StatsWindow,
     SimTime,
     SimLineLabel,
@@ -183,6 +185,12 @@ pub enum Msg {
     EdNoLine,
     EdLines,
     EdNotApplied,
+    UnsavedTitle,
+    UnsavedAsk,
+    UnsavedDiscard,
+    UnsavedSave,
+    EdUnsavedAsk,
+    EdKeep,
     EdWarnings,
     EdNoWarnings,
     EdApplySave,
@@ -567,7 +575,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 547] = [
+pub const ALL: [Msg; 555] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -624,6 +632,8 @@ pub const ALL: [Msg; 547] = [
     Msg::KeepRemove,
     Msg::KeepBad,
     Msg::KeepRefused,
+    Msg::KeepUnplaced,
+    Msg::KeepBadLine,
     Msg::StatsWindow,
     Msg::SimTime,
     Msg::SimLineLabel,
@@ -738,6 +748,12 @@ pub const ALL: [Msg; 547] = [
     Msg::EdNoLine,
     Msg::EdLines,
     Msg::EdNotApplied,
+    Msg::UnsavedTitle,
+    Msg::UnsavedAsk,
+    Msg::UnsavedDiscard,
+    Msg::UnsavedSave,
+    Msg::EdUnsavedAsk,
+    Msg::EdKeep,
     Msg::EdWarnings,
     Msg::EdNoWarnings,
     Msg::EdApplySave,
@@ -1669,6 +1685,26 @@ fn table(m: Msg) -> [&'static str; 8] {
             "無効なボックスです。英数字・- ・_ の名前と、体積を持つ 6 つの数値が必要です。",
             "盒子无效：需要由字母、数字、- 或 _ 组成的名称，以及六个构成体积的数字。",
             "Caixa inválida: precisa de um nome com letras, algarismos, - ou _ e seis números com volume.",
+        ],
+        Msg::KeepUnplaced => [
+            "The start is refused: where line {0} takes the machine cannot be worked out, so the boxes cannot be tested",
+            "Se rechaza el inicio: no se puede saber dónde lleva la máquina la línea {0}, así que no se pueden comprobar las cajas",
+            "Der Start wird abgelehnt: Es lässt sich nicht bestimmen, wohin Zeile {0} die Maschine fährt, daher können die Sperrboxen nicht geprüft werden",
+            "Le démarrage est refusé : on ne peut pas savoir où la ligne {0} mène la machine, les boîtes ne peuvent donc pas être vérifiées",
+            "L'avvio è rifiutato: non si può sapere dove la riga {0} porta la macchina, quindi i riquadri non possono essere controllati",
+            "開始を拒否しました。{0} 行目で機械がどこへ移動するか判断できないため、ボックスを確認できません",
+            "已拒绝启动：无法确定第 {0} 行使机床移动到何处，因此无法检查禁区盒",
+            "O arranque é recusado: não é possível saber para onde a linha {0} leva a máquina, pelo que as caixas não podem ser verificadas",
+        ],
+        Msg::KeepBadLine => [
+            "The start is refused: a keep-out box of the settings file cannot be read ({0})",
+            "Se rechaza el inicio: no se puede leer una caja prohibida del archivo de ajustes ({0})",
+            "Der Start wird abgelehnt: Eine Sperrbox der Einstellungsdatei kann nicht gelesen werden ({0})",
+            "Le démarrage est refusé : une boîte interdite du fichier de réglages est illisible ({0})",
+            "L'avvio è rifiutato: un riquadro vietato del file delle impostazioni non si può leggere ({0})",
+            "開始を拒否しました。設定ファイルの禁止ボックスを読み取れません（{0}）",
+            "已拒绝启动：无法读取设置文件中的一个禁区盒（{0}）",
+            "O arranque é recusado: não é possível ler uma caixa proibida do ficheiro de definições ({0})",
         ],
         Msg::KeepRefused => [
             "The start is refused: line {0} enters the box {1}",
@@ -2809,6 +2845,66 @@ fn table(m: Msg) -> [&'static str; 8] {
             "{0} 行",
             "{0} 行",
             "{0} linhas",
+        ],
+        Msg::UnsavedTitle => [
+            "Unsaved program",
+            "Programa sin guardar",
+            "Nicht gespeichertes Programm",
+            "Programme non enregistré",
+            "Programma non salvato",
+            "未保存のプログラム",
+            "程序未保存",
+            "Programa por guardar",
+        ],
+        Msg::UnsavedAsk => [
+            "The program has changes that are not saved in any file. They will be lost.",
+            "El programa tiene cambios que no están guardados en ningún archivo. Se perderán.",
+            "Das Programm hat Änderungen, die in keiner Datei gespeichert sind. Sie gehen verloren.",
+            "Le programme a des changements qui ne sont enregistrés dans aucun fichier. Ils seront perdus.",
+            "Il programma ha modifiche non salvate in alcun file. Andranno perse.",
+            "プログラムにはどのファイルにも保存されていない変更があります。失われます。",
+            "程序中有尚未保存到任何文件的更改，这些更改将丢失。",
+            "O programa tem alterações que não estão guardadas em nenhum ficheiro. Vão perder-se.",
+        ],
+        Msg::UnsavedDiscard => [
+            "Discard",
+            "Descartar",
+            "Verwerfen",
+            "Abandonner",
+            "Scarta",
+            "破棄",
+            "放弃",
+            "Descartar",
+        ],
+        Msg::UnsavedSave => [
+            "Save…",
+            "Guardar…",
+            "Speichern…",
+            "Enregistrer…",
+            "Salva…",
+            "保存…",
+            "保存…",
+            "Guardar…",
+        ],
+        Msg::EdUnsavedAsk => [
+            "The text has changes that were not applied.",
+            "El texto tiene cambios sin aplicar.",
+            "Der Text hat noch nicht übernommene Änderungen.",
+            "Le texte a des changements non appliqués.",
+            "Il testo ha modifiche non applicate.",
+            "テキストに適用されていない変更があります。",
+            "文本中有尚未应用的更改。",
+            "O texto tem alterações por aplicar.",
+        ],
+        Msg::EdKeep => [
+            "Keep editing",
+            "Seguir editando",
+            "Weiter bearbeiten",
+            "Continuer à modifier",
+            "Continua a modificare",
+            "編集を続ける",
+            "继续编辑",
+            "Continuar a editar",
         ],
         Msg::EdNotApplied => [
             "changes not applied yet",
@@ -6653,7 +6749,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 547);
+        assert_eq!(seen.len(), 555);
     }
 
     #[test]

@@ -9,8 +9,9 @@
 //! the settings file with the other values of the tools.
 
 use super::*;
-use crate::boxes::{hits_curved, KeepOut};
+use crate::boxes::{hits_placed, KeepOut};
 use crate::heightmap::num;
+use crate::plan::Followed;
 use crate::words::Msg;
 
 /// The most boxes the settings keep (the same limit as the reading of the file).
@@ -64,30 +65,43 @@ impl App {
     /// The reason the start is refused when a move of the program enters a box (and the settings say to refuse), with the first line it happens at.
     pub(super) fn keepout_refusal(&self) -> Option<String> {
         let t = &self.settings.tuning;
-        if !t.keepout_reject || t.keepouts.is_empty() {
+        if !t.keepout_reject {
+            return None;
+        }
+        // a box that could not be read is not a box that is not there
+        if let Some(line) = t.bad_keepouts.first() {
+            return Some(self.ws(Msg::KeepBadLine, std::slice::from_ref(line)));
+        }
+        if t.keepouts.is_empty() {
             return None;
         }
         let offset = self.work_offset();
-        // past the limit of points the arcs cannot be tested along their curve: the start is refused, never let through untested
+        let followed = Followed::of(&self.session.program);
+        // a place that cannot be worked out cannot be tested: the start is refused, never let through untested
+        if let Some(line) = followed.unplaced() {
+            return Some(self.ws(Msg::KeepUnplaced, &[(line + 1).to_string()]));
+        }
+        // past the limit of points the arcs cannot be tested along their curve: the start is refused too
         let curves = match crate::gcode::arc_curves_capped(
-            &self.session.program,
+            &followed.lines,
             crate::report::KEEPOUT_STEP_MM,
             t.arc_points_max,
         ) {
             Ok(c) => c,
             Err(e) => return Some(e.text(self.settings.lang.code())),
         };
-        let path = hits_curved(
-            &self.path_toolpath,
+        let path = hits_placed(
+            &followed.path,
             &curves,
             offset,
             &t.keepouts,
             t.keepout_margin,
+            &followed.places,
         );
         if let Some(first) = path.into_iter().next() {
             return Some(self.ws(
                 Msg::KeepRefused,
-                &[(first.line + 1).to_string(), first.name],
+                &[(followed.original(first.line) + 1).to_string(), first.name],
             ));
         }
         // then the moves of the tool changes, when the changer is on
@@ -279,6 +293,49 @@ mod tests {
         a.request_start();
         assert!(!a.session.running);
         let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    /// The reason to refuse `program` with the clamp set.
+    fn refused_for(program: &str) -> Option<String> {
+        let mut a = with_a_clamp();
+        a.session.load(program);
+        a.path_toolpath = gcode::toolpath(&a.session.program);
+        let why = a.keepout_refusal();
+        let _ = std::fs::remove_file(&a.settings_path);
+        why
+    }
+
+    #[test]
+    fn a_move_written_with_a_parameter_is_tested_against_the_boxes() {
+        assert!(refused_for("G21 G90\n#1=15\nG0 Y5\nG1 X#1 F100\nM30").is_some());
+    }
+
+    #[test]
+    fn the_holes_of_a_canned_cycle_pass_over_a_box_at_their_clearance() {
+        // two holes, one on each side of the clamp, joined at Z15 above its top at Z10
+        assert_eq!(
+            refused_for("G21 G90\nG0 X0 Y5 Z15\nG81 X0 Y5 Z-2 R15 F100\nX30\nG80\nM30"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_machine_move_that_cannot_be_placed_stops_the_start_when_boxes_are_set() {
+        assert!(refused_for("G21 G90\nG53 G0 X15\nM30").is_some());
+    }
+
+    #[test]
+    fn another_work_coordinate_system_stops_the_start_when_boxes_are_set() {
+        // a path clear of the clamp as the numbers read, in a system whose zero is somewhere else
+        assert!(refused_for("G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nM30").is_some());
+    }
+
+    #[test]
+    fn a_box_of_the_settings_that_cannot_be_read_stops_the_start() {
+        let mut a = app();
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = vise 0 0 0 10 10\n");
+        a.session.load("G21 G90\nG0 X1\nM30");
+        assert!(a.keepout_refusal().is_some());
     }
 
     #[test]

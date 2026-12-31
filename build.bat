@@ -13,4 +13,7 @@ rem PRETTY_RUN_END
 rem Builds the program. It needs the sibling folder EH3D-COMMON.
 cd /d "%~dp0"
 cargo build --release --features gui
+set "RC=%ERRORLEVEL%"
 if not defined NOPAUSE pause
+rem a build that failed is not reported as one that passed
+exit /b %RC%

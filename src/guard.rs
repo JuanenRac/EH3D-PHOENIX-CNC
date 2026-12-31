@@ -6,8 +6,8 @@
 //! The guard between the program and a controller: it fails closed. A controller that falls silent while it may be moving is stopped and
 //! the machine is refused until the operator resets it; an order that moves is never sent a second time (a lost answer does not say
 //! the order did not run); a read (the status) may be tried again a few times; a position that is not a number, or that jumps, is not
-//! believed; and the jog follows two rules: one move order at a time (a second one is a stop) and a target that is not renewed in time
-//! leaves the machine still. Whatever is doubtful degrades towards the safer state, which is stopped.
+//! believed; and the jog follows two rules: one move order at a time (a second one is a stop) and a move that is still on long after
+//! the time its distance takes is stopped. Whatever is doubtful degrades towards the safer state, which is stopped.
 //!
 //! The guard is itself a [`Controller`], so the session uses it in place of the controller it guards. It keeps no clock of its own: the
 //! caller tells it the time in milliseconds with [`Guarded::at`], so that every rule is tested without waiting. Every option is a switch of
@@ -58,6 +58,9 @@ pub fn event_text(event: &str, lang: &str) -> Option<&'static str> {
     })
 }
 
+/// The jog that is active: its axis, its direction and when it was ordered.
+type Jog = Option<(usize, i8, u64)>;
+
 /// The guard.
 pub struct Guarded<C: Controller> {
     inner: C,
@@ -67,8 +70,12 @@ pub struct Guarded<C: Controller> {
     clock: Option<Arc<AtomicU64>>,
     tripped: Option<Trip>,
     last_position: Option<[f64; AXES]>,
-    /// The jog that is active: its axis, its direction (+1 or -1) and the moment its target was last renewed.
-    jog: Option<(usize, i8, u64)>,
+    /// When `last_position` was read.
+    read_at_ms: u64,
+    /// The jog that is active: its axis, its direction (+1 or -1) and the moment it was ordered.
+    jog: Jog,
+    /// The time the distance of that jog takes at its feed, with room to speed up and slow down.
+    jog_travel_ms: u64,
     /// What the guard did, in order, for the log and the tests.
     pub events: Vec<String>,
     /// The reads that were tried again.
@@ -191,7 +198,9 @@ impl<C: Controller> Guarded<C> {
             clock: None,
             tripped: None,
             last_position: None,
+            read_at_ms: 0,
             jog: None,
+            jog_travel_ms: 0,
             events: Vec::new(),
             retried_reads: 0,
         }
@@ -254,6 +263,10 @@ impl<C: Controller> Guarded<C> {
         let _ = self.inner.command(Command::JogStop);
         if self.inner.command(Command::Stop).is_err() {
             let _ = self.inner.command(Command::EmergencyStop);
+        } else if self.inner.family() == Family::Marlin {
+            // the quick stop of Marlin halts the motors only
+            let _ = self.inner.send_line("M5");
+            let _ = self.inner.send_line("M9");
         }
         self.jog = None;
     }
@@ -291,11 +304,12 @@ impl<C: Controller> Guarded<C> {
         ))
     }
 
-    /// The renewal of time for the jog: call it often (every poll). A jog whose target was not renewed within `jog_stale_ms` is stopped.
-    /// Returns whether it stopped one.
+    /// The time a jog is given: call it often (every poll). A jog that is still on `jog_stale_ms` after the time its distance takes at its
+    /// feed (twice that time, for the speeding up and the slowing down) is stopped. Returns whether it stopped one.
     pub fn tick(&mut self) -> bool {
         if let Some((_, _, renewed)) = self.jog {
-            if self.now().saturating_sub(renewed) > self.cfg.jog_stale_ms {
+            let given = self.cfg.jog_stale_ms.saturating_add(self.jog_travel_ms);
+            if self.now().saturating_sub(renewed) > given {
                 self.events.push("stale jog".into());
                 let _ = self.inner.command(Command::JogStop);
                 self.jog = None;
@@ -313,14 +327,19 @@ impl<C: Controller> Guarded<C> {
         if pos.iter().any(|v| !v.is_finite()) {
             return false;
         }
+        // what the machine could have gone since the last read, at its fastest, is not a jump
+        let now = self.now();
+        let since_ms = now.saturating_sub(self.read_at_ms) as f64;
+        let reach = self.cfg.max_jump_mm + self.cfg.max_speed_mm_min * since_ms / 60_000.0;
         let ok = match self.last_position {
             Some(prev) => pos
                 .iter()
                 .zip(prev.iter())
-                .all(|(a, b)| (a - b).abs() <= self.cfg.max_jump_mm),
+                .all(|(a, b)| (a - b).abs() <= reach),
             None => true,
         };
         self.last_position = Some(pos);
+        self.read_at_ms = now;
         ok
     }
 }
@@ -372,9 +391,11 @@ impl<C: Controller> Controller for Guarded<C> {
             return Err(self.refuse());
         }
         // what the jog note was before this order, when the order is a jog: a jog the controller refuses must not leave its note behind
-        let mut before_jog: Option<Option<(usize, i8, u64)>> = None;
+        let mut before_jog: Option<(Jog, u64)> = None;
         if let Command::Jog {
-            axis, distance_mm, ..
+            axis,
+            distance_mm,
+            feed_mm_min,
         } = &command
         {
             let dir: i8 = if *distance_mm < 0.0 { -1 } else { 1 };
@@ -387,8 +408,15 @@ impl<C: Controller> Controller for Guarded<C> {
                     }
                 }
             }
-            before_jog = Some(self.jog);
+            before_jog = Some((self.jog, self.jog_travel_ms));
             self.jog = Some((*axis, dir, self.now()));
+            let ms = distance_mm.abs() / feed_mm_min.abs() * 60_000.0;
+            self.jog_travel_ms = if ms.is_finite() {
+                // never longer than an hour
+                (2.0 * ms).min(3_600_000.0) as u64
+            } else {
+                0
+            };
         }
         if matches!(command, Command::Home(_) | Command::Resume)
             && self.jog.is_some()
@@ -414,8 +442,9 @@ impl<C: Controller> Controller for Guarded<C> {
             Err(e) => {
                 // the controller said no (an answer, not a silence): the jog it refused is not moving, so its note goes; the note that was
                 // there before (a jog already running, which keeps its own clock) is put back, so nothing is relaxed
-                if let Some(prev) = before_jog {
+                if let Some((prev, travel)) = before_jog {
                     self.jog = prev;
+                    self.jog_travel_ms = travel;
                 }
                 Err(e)
             }
@@ -538,8 +567,8 @@ impl GuardHandle {
         }
     }
 
-    /// Tells the guard what time it is (milliseconds since the start of the window) and renews the clock of the jog: a jog whose target
-    /// was not renewed in time is stopped. Returns whether it stopped one; when the controller is busy with an order it does nothing and
+    /// Tells the guard what time it is (milliseconds since the start of the window) and looks at the jog: one that is still on long after
+    /// its travel time is stopped. Returns whether it stopped one; when the controller is busy with an order it does nothing and
     /// returns `false`, to be tried again at the next frame.
     pub fn tick_at(&self, now_ms: u64) -> bool {
         self.clock.store(now_ms, Ordering::Relaxed);
@@ -962,8 +991,8 @@ mod tests {
         // inside the time nothing happens
         g.at(1200);
         assert!(!g.tick());
-        // past it the jog is stopped
-        g.at(1301);
+        // past the time its distance takes and the margin the jog is stopped
+        g.at(1701);
         assert!(g.tick());
         assert!(g.inner().delivered.iter().any(|d| d == "JogStop"));
         assert!(!g.tick());
@@ -1025,7 +1054,7 @@ mod tests {
         assert!(g.command(jog(0, 1.0)).is_ok());
         g.at(1100);
         assert!(g.command(jog(0, 1.0)).is_err());
-        g.at(1301);
+        g.at(1701);
         assert!(
             g.tick(),
             "the clock of the first order was not renewed by the refused one"
@@ -1037,6 +1066,35 @@ mod tests {
         }]);
         assert!(matches!(g.command(jog(0, 1.0)), Err(Error::Timeout)));
         assert_eq!(g.tripped(), Some(Trip::Silent));
+    }
+
+    #[test]
+    fn a_long_move_by_hand_is_given_the_time_it_takes() {
+        // 10 mm at 300 mm/min take two seconds
+        let mut g = guarded(vec![]);
+        g.at(1000);
+        assert!(g.command(jog(0, 10.0)).is_ok());
+        for now in [1301, 2000, 3000, 5300] {
+            g.at(now);
+            assert!(!g.tick(), "{now}");
+        }
+        g.at(5301);
+        assert!(g.tick(), "a move that never ends is still stopped");
+    }
+
+    #[test]
+    fn a_position_far_from_the_last_one_is_believed_when_there_was_time_to_get_there() {
+        let mut g = guarded(vec![]);
+        let mut st = Status::default();
+        g.at(1000);
+        assert!(g.plausible(&st));
+        st.machine_mm[0] = 300.0;
+        g.at(21_000);
+        assert!(g.plausible(&st), "300 mm in 20 s is not a jump");
+        // and with no time to get there it still is one
+        st.machine_mm[0] = 900.0;
+        g.at(21_100);
+        assert!(!g.plausible(&st));
     }
 
     #[test]
