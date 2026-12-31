@@ -25,6 +25,9 @@ pub enum Lg {
     Estop,
     ThreadStopped,
     ProgramDone,
+    ModesSet,
+    PausedBetweenLines,
+    StopSpindleOff,
     ProbeTouched,
     NotConfirmed,
     ProgramRunning,
@@ -108,7 +111,7 @@ pub enum Lg {
 }
 
 impl Lg {
-    pub const ALL: [Lg; 92] = [
+    pub const ALL: [Lg; 95] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -121,6 +124,9 @@ impl Lg {
         Lg::Estop,
         Lg::ThreadStopped,
         Lg::ProgramDone,
+        Lg::ModesSet,
+        Lg::PausedBetweenLines,
+        Lg::StopSpindleOff,
         Lg::ProbeTouched,
         Lg::NotConfirmed,
         Lg::ProgramRunning,
@@ -314,6 +320,36 @@ impl Lg {
                 "行を送信するスレッドが停止しました",
                 "发送程序行的线程已停止",
                 "a tarefa que envia as linhas parou",
+            ],
+            Lg::ModesSet => [
+                "before the first line the controller is set to millimetres and absolute distances ({0})",
+                "antes de la primera línea se pone el controlador en milímetros y distancias absolutas ({0})",
+                "vor der ersten Zeile wird die Steuerung auf Millimeter und absolute Maße gestellt ({0})",
+                "avant la première ligne, le contrôleur est mis en millimètres et en distances absolues ({0})",
+                "prima della prima riga il controllore viene impostato in millimetri e distanze assolute ({0})",
+                "最初の行の前にコントローラーをミリメートルと絶対座標に設定します（{0}）",
+                "在第一行之前将控制器设为毫米和绝对坐标（{0}）",
+                "antes da primeira linha o controlador é posto em milímetros e distâncias absolutas ({0})",
+            ],
+            Lg::PausedBetweenLines => [
+                "pause: this controller cannot hold a move in progress; the moves it already took end and no more lines are sent. The spindle keeps turning",
+                "pausa: este controlador no puede retener un movimiento en curso; los movimientos que ya tomó terminan y no se envían más líneas. El husillo sigue girando",
+                "Pause: diese Steuerung kann eine laufende Bewegung nicht anhalten; die bereits angenommenen Bewegungen enden und es werden keine Zeilen mehr gesendet. Die Spindel dreht weiter",
+                "pause : ce contrôleur ne peut pas suspendre un mouvement en cours ; les mouvements déjà reçus se terminent et plus aucune ligne n'est envoyée. La broche continue de tourner",
+                "pausa: questo controllore non può sospendere un movimento in corso; i movimenti già ricevuti terminano e non si inviano altre righe. Il mandrino continua a girare",
+                "一時停止：このコントローラーは実行中の移動を保持できません。受け取った移動は最後まで実行され、以後の行は送られません。スピンドルは回転を続けます",
+                "暂停：此控制器无法保持正在进行的移动；已接收的移动会执行完毕，之后不再发送新行。主轴继续旋转",
+                "pausa: este controlador não consegue reter um movimento em curso; os movimentos que já recebeu terminam e não se enviam mais linhas. O fuso continua a rodar",
+            ],
+            Lg::StopSpindleOff => [
+                "stop: the spindle and the coolant were told to stop (M5, M9)",
+                "parada: se ha mandado parar el husillo y el refrigerante (M5, M9)",
+                "Stopp: Spindel und Kühlmittel wurden ausgeschaltet (M5, M9)",
+                "arrêt : l'ordre d'arrêter la broche et l'arrosage a été envoyé (M5, M9)",
+                "arresto: è stato dato l'ordine di fermare mandrino e refrigerante (M5, M9)",
+                "停止：スピンドルとクーラントの停止を指示しました（M5、M9）",
+                "停止：已命令停止主轴和冷却液（M5、M9）",
+                "paragem: mandou-se parar o fuso e o refrigerante (M5, M9)",
             ],
             Lg::ProgramDone => [
                 "program done",
