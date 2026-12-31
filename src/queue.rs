@@ -229,8 +229,10 @@ impl Queue {
             .iter()
             .enumerate()
             .filter_map(|(i, it)| match it.state {
-                State::Waiting => Some((i, it.repeat)),
-                State::Running => Some((i, it.repeat.saturating_sub(it.round - 1).max(1))),
+                // one that was left in the middle of its runs has only the rest of them
+                State::Waiting | State::Running => {
+                    Some((i, it.repeat.saturating_sub(it.round - 1).max(1)))
+                }
                 _ => None,
             })
             .collect()

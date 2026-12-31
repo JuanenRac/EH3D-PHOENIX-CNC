@@ -382,6 +382,43 @@ fn outline_paths(scene: &Scene, join: f64) -> (Vec<Vec<Pt>>, Vec<Vec<Pt>>) {
     (closed, open)
 }
 
+/// The loops without those that are drawn a second time over another.
+fn without_repeats(loops: Vec<Vec<Pt>>) -> Vec<Vec<Pt>> {
+    let bounds = |ring: &[Pt]| {
+        ring.iter()
+            .fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, &(x, y)| {
+                [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)]
+            })
+    };
+    let same = |a: &[Pt], b: &[Pt]| {
+        (area(a) - area(b)).abs() < 1e-3
+            && bounds(a)
+                .iter()
+                .zip(bounds(b))
+                .all(|(x, y)| (x - y).abs() < 1e-3)
+    };
+    let mut out: Vec<Vec<Pt>> = Vec::new();
+    for ring in loops {
+        if !out.iter().any(|o| same(o, &ring)) {
+            out.push(ring);
+        }
+    }
+    out
+}
+
+/// Whether the point is inside the loop.
+fn inside((x, y): Pt, ring: &[Pt]) -> bool {
+    let mut within = false;
+    let mut last = ring[ring.len() - 1];
+    for &(px, py) in ring {
+        if (py > y) != (last.1 > y) && x < (last.0 - px) * (y - py) / (last.1 - py) + px {
+            within = !within;
+        }
+        last = (px, py);
+    }
+    within
+}
+
 fn profile(
     scene: &Scene,
     pcb: &PcbCfg,
@@ -397,40 +434,38 @@ fn profile(
         tolerance: (pcb.profile_tool_mm / 100.0).clamp(0.001, 0.02),
         ..OffsetOptions::default()
     };
-    // the biggest loop is the board: the tool goes outside it; the others are cut-outs: the tool stays inside them
-    let outer = loops
-        .iter()
-        .enumerate()
-        .max_by(|a, b| area(a.1).total_cmp(&area(b.1)))
-        .map(|(i, _)| i);
+    // a loop drawn twice is one; a loop inside an odd number of others is a cut-out (the tool stays inside it), any other is a board
+    // (the tool goes outside it), so that every board of a panel keeps its size
+    let loops = without_repeats(loops);
     let mut cuts: Vec<Cut> = Vec::new();
-    let mut uncompensated = false;
+    let mut boards: Vec<bool> = Vec::new();
     for (i, ring) in loops.iter().enumerate() {
-        let delta = if Some(i) == outer { r } else { -r };
+        let around = loops
+            .iter()
+            .enumerate()
+            .filter(|(j, other)| *j != i && area(other) > area(ring) && inside(ring[0], other))
+            .count();
+        let board = around % 2 == 0;
+        let delta = if board { r } else { -r };
         let moved = offset(&Region::from_ring(ring.clone()), delta, &opts)
-            .ok()
-            .and_then(|reg| {
+            .map(|reg| {
                 reg.rings
                     .into_iter()
                     .filter(|g| g.len() >= 3)
-                    .max_by(|a, b| area(a).total_cmp(&area(b)))
-            });
-        match moved {
-            Some(g) => cuts.push(Cut {
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        // a tool that does not fit is not run along the line instead: the piece would come out another size
+        if moved.is_empty() {
+            return Err(Fail::NoCompensation);
+        }
+        for g in moved {
+            cuts.push(Cut {
                 pts: g,
                 closed: true,
-            }),
-            None => {
-                uncompensated = true;
-                cuts.push(Cut {
-                    pts: ring.clone(),
-                    closed: true,
-                });
-            }
+            });
+            boards.push(board);
         }
-    }
-    if uncompensated {
-        notes.push(Note::PcbNoCompensation);
     }
     if !open.is_empty() {
         notes.push(Note::PcbOutlineOpen);
@@ -440,7 +475,7 @@ fn profile(
     let mut ordered: Vec<Cut> = Vec::new();
     let (mut inner, mut rest): (Vec<Cut>, Vec<Cut>) = (Vec::new(), Vec::new());
     for (i, c) in cuts.into_iter().enumerate() {
-        if Some(i) == outer {
+        if boards.get(i) == Some(&true) {
             rest.push(c);
         } else {
             inner.push(c);
@@ -656,6 +691,18 @@ pub fn import_bytes(
                 .any(|d| d.severity >= gerber::Severity::Error)
             {
                 return Err(Fail::Syntax);
+            }
+            // clear polarity, a negative image and step and repeat are not drawn: what would be cut is not the board of the file
+            let not_as_drawn = file.image.negative
+                || file.commands.iter().any(|c| {
+                    matches!(
+                        c.op,
+                        gerber::Operation::Polarity(gerber::Polarity::Clear)
+                            | gerber::Operation::StepRepeat(Some(_))
+                    )
+                });
+            if not_as_drawn {
+                return Err(Fail::NotDrawable);
             }
             let mut scene = from_gerber(&file);
             if scene.shapes.is_empty() {
@@ -1036,6 +1083,40 @@ mod tests {
         let line = &job.lines[first];
         let x = values(std::slice::from_ref(line), 'X')[0];
         assert!((10.4..=19.6).contains(&x), "{line}");
+    }
+
+    #[test]
+    fn every_board_of_a_panel_is_cut_on_its_outside_and_a_loop_drawn_twice_once() {
+        let two = OUTLINE.replace(
+            "M02*",
+            "X500000Y0D02*\nX600000Y0D01*\nX600000Y100000D01*\nX500000Y100000D01*\nX500000Y0D01*\nX0Y0D02*\nX400000Y0D01*\nX400000Y300000D01*\nX0Y300000D01*\nX0Y0D01*\nM02*",
+        );
+        let job = run("edge.gko", &two, Ask::default()).unwrap();
+        assert_eq!(job.cuts, 2);
+        // the small board runs from 50 to 60: the tool goes half a millimetre outside it
+        let xs = values(&job.lines, 'X');
+        assert!(xs.iter().any(|x| (x - 60.5).abs() < 0.01), "{xs:?}");
+    }
+
+    #[test]
+    fn a_cut_out_the_tool_does_not_fit_in_stops_the_outline() {
+        let slit = OUTLINE.replace(
+            "M02*",
+            "X100000Y100000D02*\nX200000Y100000D01*\nX200000Y105000D01*\nX100000Y105000D01*\nX100000Y100000D01*\nM02*",
+        );
+        assert_eq!(
+            run("edge.gko", &slit, Ask::default()),
+            Err(Fail::NoCompensation)
+        );
+    }
+
+    #[test]
+    fn a_layer_with_clear_polarity_is_not_cut() {
+        let cleared = COPPER.replace("D11*", "%LPC*%\nD11*");
+        assert_eq!(
+            run("a.gbr", &cleared, Ask::default()),
+            Err(Fail::NotDrawable)
+        );
     }
 
     #[test]

@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The board outline is not made when the tool cannot be moved by its radius (before it was cut along the line), every board of a panel is cut on its outside, a loop drawn twice is cut once and a hole that shrinks into two keeps both.
+- A Gerber layer with clear polarity, a negative image or step and repeat is not imported.
+- Going back down to go on never plunges faster than the plunge feed, a queue reopened does not repeat the runs already made and `build.bat` reports a failed build.
 - The check before a start (travel and keep-out boxes) follows parameters, subprograms, canned cycles, `G92` and `G53`, and a program whose place in the machine cannot be worked out is not started while boxes are set. A `keepout` line of the settings that is not a box is kept, said and stops the start.
 - A word that is neither yes nor no in the settings keeps the value there was.
 - Programs, height maps, bookmarks and settings are replaced as a whole, so a failure in the middle of a save leaves the old file; a settings file that cannot be read is no longer taken for an empty one.

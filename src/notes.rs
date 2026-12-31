@@ -214,10 +214,14 @@ pub enum Fail {
     DrillNoSpeed,
     /// The drawing uses a unit, a scaling or a plane that is not read: cut as it stands it could come out at another size or place.
     Unmeasured,
+    /// The outline cannot be moved by the radius of the tool: the tool does not fit somewhere.
+    NoCompensation,
+    /// The Gerber layer draws with clear polarity, as a negative image or by step and repeat, which are not drawn.
+    NotDrawable,
 }
 
 impl Fail {
-    pub const ALL: [Fail; 13] = [
+    pub const ALL: [Fail; 15] = [
         Fail::TooBig,
         Fail::TooManyPoints,
         Fail::TooSlow,
@@ -231,10 +235,32 @@ impl Fail {
         Fail::DrillAssumed,
         Fail::DrillNoSpeed,
         Fail::Unmeasured,
+        Fail::NoCompensation,
+        Fail::NotDrawable,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
         let row: [&str; 8] = match self {
+            Fail::NoCompensation => [
+                "The outline cannot be moved by the radius of the tool: the tool does not fit somewhere, so no program is made. Use a smaller tool (pcb_profile_tool).",
+                "El contorno no se puede desplazar el radio de la herramienta: en algún sitio no cabe, así que no se genera el programa. Usa una fresa menor (pcb_profile_tool).",
+                "Die Kontur lässt sich nicht um den Werkzeugradius versetzen: Das Werkzeug passt irgendwo nicht, daher wird kein Programm erzeugt. Ein kleineres Werkzeug verwenden (pcb_profile_tool).",
+                "Le contour ne peut pas être décalé du rayon de l'outil : l'outil ne passe pas quelque part, aucun programme n'est donc créé. Utilisez un outil plus petit (pcb_profile_tool).",
+                "Il contorno non si può spostare del raggio dell'utensile: l'utensile non entra in qualche punto, quindi non si crea il programma. Usa un utensile più piccolo (pcb_profile_tool).",
+                "外形を工具半径分オフセットできません。工具が入らない箇所があるため、プログラムは作成しません。小さい工具を使ってください（pcb_profile_tool）。",
+                "无法将轮廓偏移一个刀具半径：某处刀具放不下，因此不生成程序。请使用更小的刀具（pcb_profile_tool）。",
+                "O contorno não pode ser deslocado pelo raio da ferramenta: a ferramenta não cabe em algum sítio, pelo que não é criado nenhum programa. Use uma fresa menor (pcb_profile_tool).",
+            ],
+            Fail::NotDrawable => [
+                "The layer uses clear polarity, a negative image or step and repeat, which are not drawn: the cut would not be the board of the file, so no program is made.",
+                "La capa usa polaridad clara, imagen negativa o repetición, que no se dibujan: el corte no sería la placa del archivo, así que no se genera el programa.",
+                "Die Lage nutzt helle Polarität, ein Negativbild oder Step-and-Repeat, die nicht gezeichnet werden: Der Schnitt entspräche nicht der Platine der Datei, daher wird kein Programm erzeugt.",
+                "La couche utilise une polarité claire, une image négative ou une répétition, non dessinées : la découpe ne serait pas la carte du fichier, aucun programme n'est donc créé.",
+                "Lo strato usa polarità chiara, immagine negativa o ripetizione, che non vengono disegnate: il taglio non sarebbe la scheda del file, quindi non si crea il programma.",
+                "このレイヤーは描画されないクリア極性、ネガ画像、ステップアンドリピートを使っています。加工結果がファイルの基板と違うため、プログラムは作成しません。",
+                "该层使用了不会被绘制的透明极性、负像或阵列重复：切割结果会与文件中的电路板不符，因此不生成程序。",
+                "A camada usa polaridade clara, imagem negativa ou repetição, que não são desenhadas: o corte não seria a placa do ficheiro, pelo que não é criado nenhum programa.",
+            ],
             Fail::Unmeasured => [
                 "The drawing uses a unit, a scaling, a command or a plane that is not read: it could be cut at another size or place, so nothing is imported.",
                 "El dibujo usa una unidad, una escala, un comando o un plano que no se lee: podría cortarse con otro tamaño o en otro sitio, así que no se importa nada.",

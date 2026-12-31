@@ -1089,9 +1089,9 @@ impl Session {
         let unit = if m.inches { 25.4 } else { 1.0 };
         let (feed_in_inches, _) = crate::startline::units_of_values(&self.program, next);
         let given = if feed_in_inches { 25.4 } else { 1.0 };
-        let feed = m
-            .feed
-            .map_or(self.resume_plunge_feed_mm_min / unit, |f| f * given / unit);
+        // the way down is a plunge: never faster than the plunge feed, however fast the program cut
+        let plunge = self.resume_plunge_feed_mm_min / unit;
+        let feed = m.feed.map_or(plunge, |f| (f * given / unit).min(plunge));
         let z_cmd = z / unit;
         let mut lines = vec![format!("G1 Z{z_cmd:.4} F{feed}")];
         if m.motion == 0 {
