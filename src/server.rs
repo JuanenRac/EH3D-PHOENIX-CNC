@@ -1038,6 +1038,23 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_says_it_stopped_nothing_is_asked_to_cancel_the_job() {
+        let (stand, seen) = stand_in(vec![
+            ok(
+                "POST /api/v1/machines/router/stop",
+                r#"{"ok":true,"stopped":false,"job":null}"#,
+            ),
+            ok("POST /api/v1/jobs/j2/cancel", "{}"),
+        ]);
+        assert!(conn(stand).order("j2", Order::Cancel).is_ok());
+        let seen = seen.lock().unwrap().clone();
+        assert!(
+            seen.iter().any(|l| l.contains("/jobs/j2/cancel")),
+            "{seen:?}"
+        );
+    }
+
+    #[test]
     fn a_new_job_is_made_only_when_the_server_says_it_does_not_have_the_old_one() {
         let again = || Ok(job_request("x", "G0 X1\nG0 X2\nG0 X3", 2, false));
         // the server could not answer for the job: nothing is sent, whatever it was doing
