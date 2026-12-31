@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The check before a start (travel and keep-out boxes) follows parameters, subprograms, canned cycles, `G92` and `G53`, and a program whose place in the machine cannot be worked out is not started while boxes are set. A `keepout` line of the settings that is not a box is kept, said and stops the start.
+- A word that is neither yes nor no in the settings keeps the value there was.
+- Programs, height maps, bookmarks and settings are replaced as a whole, so a failure in the middle of a save leaves the old file; a settings file that cannot be read is no longer taken for an empty one.
+- A program with a `$` line is not started, and a program that stops at a line it cannot send or that the controller refuses leaves the spindle and coolant off.
 - **A homing, a typed line or a macro no longer freezes the window:** they go out by the thread that sends the programs, so the emergency stop, Stop and Esc are heard while the controller has not answered. Tried against stand-in controllers only.
 - **A move by hand is no longer cut after 300 ms:** the guard gives it the time its distance takes at its feed (twice that, for speeding up and slowing down) plus `jog_stale_ms`.
 - **An idle controller is asked how it is** (every 300 ms, wider when it answers slowly), so a move by hand, an alarm or the end of the last lines of a program are seen.
