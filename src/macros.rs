@@ -69,12 +69,26 @@ fn yes(v: &str) -> bool {
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 impl Library {
-    /// Reads the file of macros at a path: an empty library when it is not there or is bigger than `MAX_FILE_BYTES`. A file that is text in UTF-16
+    /// Reads the file of macros at a path: an empty library when it is not there. One that cannot be read or is bigger than `MAX_FILE_BYTES` is one problem in an empty library, and
+    /// a file that is text in UTF-16
     /// (code `utf16`) or has a zero byte is one problem in an empty library, never an empty file read as if nothing were wrong.
     pub fn read(path: &std::path::Path, max_lines: usize) -> Library {
+        let unreadable = || Library {
+            macros: Vec::new(),
+            problems: vec![Problem {
+                line: 0,
+                msg: Msg::AtcErrUnreadable,
+                args: Vec::new(),
+            }],
+        };
         let bytes = match std::fs::metadata(path) {
-            Ok(m) if m.len() <= MAX_FILE_BYTES => std::fs::read(path).unwrap_or_default(),
-            _ => Vec::new(),
+            Ok(m) if m.len() <= MAX_FILE_BYTES => match std::fs::read(path) {
+                Ok(b) => b,
+                Err(_) => return unreadable(),
+            },
+            Ok(_) => return unreadable(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(_) => return unreadable(),
         };
         match crate::gcode::config_text(&bytes) {
             Ok(text) => Library::parse(&text, max_lines),

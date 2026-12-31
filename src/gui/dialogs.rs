@@ -169,10 +169,7 @@ impl App {
             "save" => Some(Win::Save(self.browser(Mode::Save))),
             "edit" => Some(Win::Edit(self.edit_state())),
             "about" => Some(Win::About),
-            "summary" => Some(Win::Summary(Box::new(summary::PendingStart::new(
-                self.report(),
-                false,
-            )))),
+            "summary" => Some(Win::Summary(self.pending_start(false))),
             "keys" => Some(Win::Shortcuts),
             "check" => Some(Win::Check(Box::new(self.check_state()))),
             "keepout" => Some(Win::KeepOut(Box::default())),
@@ -409,7 +406,7 @@ impl App {
             self.forget_recovery();
         } else if same_program && self.zones_to_ask(yes) {
             return Some(Win::Resume(r));
-        } else if same_program && self.zones_refused() {
+        } else if same_program && (self.zones_refused() || self.return_refused(r.next)) {
             // the log says why; the mark of where it stopped stays, to be offered again once the boxes or the machine are put right
         } else if same_program {
             // it waits paused: the operator checks the machine and presses Resume; the controller is first brought back to the state of the program

@@ -16,16 +16,17 @@ impl App {
         Client::from_settings(&self.settings).map(|c| c.with_login(self.server_login.clone()))
     }
 
-    /// A job on the server is being followed (it runs or waits).
+    /// A job on the server is being followed (it runs or waits), or the server was lost and nobody knows whether it still does.
     pub(super) fn server_busy(&self) -> bool {
-        self.server.is_some() && !self.server_snap.over
+        self.server.is_some()
+            && (!self.server_snap.over || (self.server_snap.unknown && !self.server_let_go))
     }
 
     fn server_state(&self) -> Option<&str> {
         self.server_snap
             .info
             .as_ref()
-            .filter(|_| self.server_busy())
+            .filter(|_| self.server_busy() && !self.server_snap.unknown)
             .map(|i| i.state.as_str())
     }
 
@@ -37,8 +38,8 @@ impl App {
         matches!(self.server_state(), Some("connecting" | "running"))
     }
 
-    /// The emergency stop of the window: the controller of this computer at once and, while a job was sent to the server and it is not known to be over,
-    /// the machine of the server too.
+    /// The emergency stop of the window: the controller of this computer at once and the machine of the server that is configured, whoever
+    /// moves it.
     pub(super) fn emergency_stop(&mut self) {
         self.session.estop();
         let may_run = self.server.is_some()
@@ -47,13 +48,12 @@ impl App {
                 .info
                 .as_ref()
                 .is_some_and(crate::server::JobInfo::finished);
-        if !may_run {
-            return;
-        }
         let Some(client) = self.server_client() else {
-            let lang = self.server_lang();
-            let said = crate::server::estop_lost_notice(lang);
-            self.log_tell(Lg::SrvSays, &[said.to_string()]);
+            if may_run {
+                let lang = self.server_lang();
+                let said = crate::server::estop_lost_notice(lang);
+                self.log_tell(Lg::SrvSays, &[said.to_string()]);
+            }
             return;
         };
         self.server_estops.push(crate::server::emergency_now(
@@ -116,7 +116,9 @@ impl App {
         if self.server_busy() {
             return self.server_held();
         }
-        !(self.session.running && !self.session.paused) || self.session.held_at_door()
+        !(self.session.running && !self.session.paused)
+            || self.session.held_at_door()
+            || self.session.held_by_program()
     }
 
     pub(super) fn can_pause(&self) -> bool {
@@ -135,7 +137,10 @@ impl App {
     pub(super) fn program_start(&mut self) {
         match (&self.server, self.server_busy()) {
             (Some(f), true) => f.resume(),
-            _ => self.session.start(),
+            _ => {
+                self.hand_boxes();
+                self.session.start()
+            }
         }
     }
 
@@ -159,11 +164,16 @@ impl App {
     pub(super) fn program_stop(&mut self) {
         // stopping a single order leaves the program left in the middle by an earlier run to be offered again
         let program = self.server_busy() || self.session.running || self.session.paused;
+        // with the server lost the stop is sent all the same, the window is given back and the mark to go on from is kept
+        let unknown = self.server_busy() && self.server_snap.unknown;
         match (&self.server, self.server_busy()) {
             (Some(f), true) => f.cancel(),
             _ => self.session.stop(),
         }
-        if program {
+        if unknown {
+            self.server_let_go = true;
+        }
+        if program && !unknown {
             self.forget_recovery();
         }
     }
@@ -232,6 +242,7 @@ impl App {
     fn start_following(&mut self, f: Follow) {
         self.server = Some(f);
         self.server_snap = crate::server::Snapshot::default();
+        self.server_let_go = false;
         self.server_key = None;
         self.server_err = None;
     }
@@ -316,7 +327,7 @@ impl App {
         }
         let over = snap.over;
         self.server_snap = snap;
-        if !over {
+        if !over || self.server_snap.unknown {
             ctx.request_repaint_after(std::time::Duration::from_millis(crate::server::POLL_MS));
         }
     }

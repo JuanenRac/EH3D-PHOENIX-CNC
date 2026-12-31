@@ -300,24 +300,27 @@ impl Queue {
         std::fs::rename(&tmp, file)
     }
 
-    /// Reads the state file. Programs whose file is not there any more are left out; `None` when the file is missing, too big, not a state,
-    /// or nothing is left.
+    /// Reads the state file. A program whose file is not there now (a drive that is not connected) is kept, and marked in its name; `None`
+    /// when the file is missing, too big, not a state, or holds nothing.
     pub fn load_state(file: &Path, repeat_max: u32) -> Option<Queue> {
         if std::fs::metadata(file).ok()?.len() > 1024 * 1024 {
             return None;
         }
-        let mut q = Queue::from_state(&std::fs::read_to_string(file).ok()?, repeat_max)?;
-        q.items.retain(|i| i.path.is_file());
-        (!q.items.is_empty()).then_some(q)
+        Queue::from_state(&std::fs::read_to_string(file).ok()?, repeat_max)
     }
 
     /// The name of a program of the queue, for the list.
     pub fn name_of(&self, i: usize) -> String {
         self.items.get(i).map_or_else(String::new, |it| {
-            Path::new(&it.path).file_name().map_or_else(
+            let name = Path::new(&it.path).file_name().map_or_else(
                 || it.path.display().to_string(),
                 |n| n.to_string_lossy().to_string(),
-            )
+            );
+            if it.path.is_file() {
+                name
+            } else {
+                format!("{name} (!)")
+            }
         })
     }
 }

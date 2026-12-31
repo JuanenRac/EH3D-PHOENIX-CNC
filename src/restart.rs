@@ -119,6 +119,13 @@ pub fn plan(program: &[String], line: usize) -> Result<Plan, Why> {
     if let Some(s) = m.speed {
         head.push(format!("S{s}"));
     }
+    // what a reset or a program run since may have left on: no tool compensation, no cycle, feed per minute, no length offset unless there was one
+    head.push("G40".to_string());
+    head.push("G80".to_string());
+    head.push("G94".to_string());
+    if m.tool_length.is_none() {
+        head.push("G49".to_string());
+    }
     for n in &check.notes {
         match *n {
             Note::Tool(t) => head.push(format!("(restart: the tool in use was T{t})")),

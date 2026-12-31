@@ -194,13 +194,13 @@ fn write_file(path: &Path, text: &str, replace: bool) -> Result<(), SaveError> {
     if text.len() as u64 > MAX_FILE_BYTES {
         return Err(SaveError::Io("too big".to_string()));
     }
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true);
+    // a library that is replaced is written beside and put in place whole, so a failure never leaves half of it
     if replace {
-        open.create(true).truncate(true);
-    } else {
-        open.create_new(true);
+        return crate::workflow::write_whole(path, text.as_bytes())
+            .map_err(|e| SaveError::Io(e.to_string()));
     }
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
     let mut f = open.open(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => SaveError::Exists,
         _ => SaveError::Io(e.to_string()),
@@ -223,15 +223,15 @@ pub fn load(settings: &Path) -> Vec<Material> {
     read(settings).unwrap_or_default()
 }
 
-/// As [`load`], with the code of the refusal (`gcode::config_text`: `utf16` for a file in UTF-16, `nul` for one with a zero byte) instead of an empty library.
+/// As [`load`], with the code of the refusal (`size`, `read`, or from `gcode::config_text`: `utf16` for a file in UTF-16, `nul` for one with a zero byte) instead of an empty library.
 pub fn read(settings: &Path) -> Result<Vec<Material>, &'static str> {
     let path = library_path(settings);
     match std::fs::metadata(&path) {
         Err(_) => Ok(parse_library(SHIPPED)),
-        Ok(m) if m.len() > MAX_FILE_BYTES => Ok(Vec::new()),
+        Ok(m) if m.len() > MAX_FILE_BYTES => Err("size"),
         Ok(_) => match std::fs::read(&path) {
             Ok(bytes) => crate::gcode::config_text(&bytes).map(|t| parse_library(&t)),
-            Err(_) => Ok(Vec::new()),
+            Err(_) => Err("read"),
         },
     }
 }

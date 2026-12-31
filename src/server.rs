@@ -14,7 +14,7 @@
 //! the job on the server (the machine is the server's); the job is stopped with [`Follow::cancel`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -191,6 +191,8 @@ pub fn error_message(e: &sc::ClientError, lang: sc::Lang) -> String {
 pub struct Failure {
     pub text: String,
     pub needs_login: bool,
+    /// A job may be running on the server and it could not be told.
+    pub may_run: bool,
 }
 
 impl std::fmt::Display for Failure {
@@ -204,6 +206,7 @@ impl Failure {
         Failure {
             text: text.to_string(),
             needs_login: false,
+            may_run: false,
         }
     }
 }
@@ -350,6 +353,7 @@ impl Conn {
         Failure {
             text: error_message(e, self.lang),
             needs_login: e.needs_login(),
+            may_run: false,
         }
     }
 
@@ -396,11 +400,32 @@ impl Conn {
         let id = checked_id(id, self.lang)?.to_string();
         match self.json("POST", &format!("/api/v1/jobs/{id}/start"), None) {
             Ok(v) => Ok(JobInfo::from_json(&v)),
+            // the answer may have been lost with the job already started: when it cannot be cancelled either, the server is asked
             Err(why) => {
-                let _ = self.json("POST", &format!("/api/v1/jobs/{id}/cancel"), None);
-                Err(why)
+                if self
+                    .json("POST", &format!("/api/v1/jobs/{id}/cancel"), None)
+                    .is_ok()
+                {
+                    return Err(why);
+                }
+                match self.ask(&id) {
+                    Asked::Job(info) if info.active() => Ok(info),
+                    Asked::Job(info) if info.finished() || info.state == "ready" => Err(why),
+                    Asked::Gone => Err(why),
+                    _ => Err(Failure {
+                        text: format!("{} ({})", start_unknown_notice(self.lang), why.text),
+                        needs_login: why.needs_login,
+                        may_run: true,
+                    }),
+                }
             }
         }
+    }
+
+    /// The plain stop of the machine, for a job whose number is not known.
+    fn stop_machine(&mut self) -> Result<(), Failure> {
+        let stop = self.machine_path("/stop")?;
+        self.json("POST", &stop, None).map(|_| ())
     }
 
     /// Asks for a job that was followed before, telling apart a server that no longer has it from one that could not be asked.
@@ -477,6 +502,57 @@ enum Asked {
     Unknown(Failure),
 }
 
+/// What is said when a start was not answered and the job could be neither cancelled nor asked about.
+pub fn start_unknown_notice(lang: sc::Lang) -> &'static str {
+    match lang {
+        sc::Lang::En => "The server did not say whether the job started: the machine may be moving. Look at it before going on",
+        sc::Lang::Es => "El servidor no ha dicho si el trabajo empezó: la máquina puede estar moviéndose. Míralo antes de seguir",
+        sc::Lang::It => "Il server non ha detto se il lavoro è partito: la macchina può essere in movimento. Controlla prima di continuare",
+        sc::Lang::De => "Der Server hat nicht gesagt, ob der Auftrag gestartet ist: die Maschine bewegt sich vielleicht. Vor dem Weitermachen nachsehen",
+        sc::Lang::Fr => "Le serveur n'a pas dit si le travail a démarré : la machine bouge peut-être. Vérifiez avant de continuer",
+        sc::Lang::Pt => "O servidor não disse se o trabalho começou: a máquina pode estar em movimento. Verifique antes de continuar",
+        sc::Lang::Zh => "服务器未说明作业是否已启动：机器可能正在运动。继续之前请先查看",
+        sc::Lang::Ja => "ジョブが開始したかサーバーから応答がありません。機械が動いている可能性があります。続ける前に確認してください",
+    }
+}
+
+/// What is said when an order to pause or to go on did not reach the job.
+fn order_lost_notice(lang: sc::Lang, what: Order) -> &'static str {
+    let pause = what == Order::Pause;
+    match lang {
+        sc::Lang::En if pause => "The order to pause did not arrive: the job may still be running",
+        sc::Lang::En => "The order to go on did not arrive: the job may still be paused",
+        sc::Lang::Es if pause => {
+            "La orden de pausa no ha llegado: el trabajo puede seguir en marcha"
+        }
+        sc::Lang::Es => "La orden de seguir no ha llegado: el trabajo puede seguir en pausa",
+        sc::Lang::It if pause => {
+            "L'ordine di pausa non è arrivato: il lavoro può essere ancora in corso"
+        }
+        sc::Lang::It => "L'ordine di ripresa non è arrivato: il lavoro può essere ancora in pausa",
+        sc::Lang::De if pause => {
+            "Der Pausenbefehl ist nicht angekommen: der Auftrag läuft vielleicht noch"
+        }
+        sc::Lang::De => {
+            "Der Befehl zum Fortsetzen ist nicht angekommen: der Auftrag pausiert vielleicht noch"
+        }
+        sc::Lang::Fr if pause => {
+            "L'ordre de pause n'est pas arrivé : le travail est peut-être encore en cours"
+        }
+        sc::Lang::Fr => {
+            "L'ordre de reprise n'est pas arrivé : le travail est peut-être encore en pause"
+        }
+        sc::Lang::Pt if pause => "A ordem de pausa não chegou: o trabalho pode continuar em curso",
+        sc::Lang::Pt => "A ordem de retomar não chegou: o trabalho pode continuar em pausa",
+        sc::Lang::Zh if pause => "暂停指令未送达：作业可能仍在运行",
+        sc::Lang::Zh => "继续指令未送达：作业可能仍处于暂停状态",
+        sc::Lang::Ja if pause => {
+            "一時停止の指示が届きませんでした。ジョブはまだ実行中の可能性があります"
+        }
+        sc::Lang::Ja => "再開の指示が届きませんでした。ジョブはまだ一時停止中の可能性があります",
+    }
+}
+
 /// Sends the emergency stop to the server on a thread of its own, so it does not wait behind the request the follower is making; the answer comes
 /// on the channel.
 pub fn emergency_now(client: Client, lang: String) -> Receiver<Result<String, String>> {
@@ -513,6 +589,8 @@ pub struct Snapshot {
     pub error: Option<String>,
     /// The following is over (the job ended, was refused, or the server was lost).
     pub over: bool,
+    /// The server was lost or did not answer: nobody knows whether the job still runs.
+    pub unknown: bool,
     /// How many orders did not reach the job, so that the same failure is told again each time.
     pub failed_orders: u32,
     /// The state of the link after the last call: nothing until the first one.
@@ -524,6 +602,8 @@ pub struct Follow {
     shared: Arc<Mutex<Snapshot>>,
     orders: Sender<Order>,
     detach: Arc<AtomicBool>,
+    /// The way of a stop that does not wait for the request the follower is making.
+    stop: Option<Sender<()>>,
 }
 
 /// How the following starts.
@@ -541,20 +621,32 @@ pub enum Start {
 
 impl Follow {
     pub fn start(client: Client, how: Start) -> Follow {
-        Follow::start_over(client.connect(), how)
+        Follow::start_over_with(client.connect(), Some(client.connect()), how)
     }
 
     /// As `start`, over a connection already made.
     pub fn start_over(conn: Conn, how: Start) -> Follow {
+        Follow::start_over_with(conn, None, how)
+    }
+
+    /// As `start_over`, with a connection of its own for the stop.
+    pub fn start_over_with(conn: Conn, urgent: Option<Conn>, how: Start) -> Follow {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
         let detach = Arc::new(AtomicBool::new(false));
         let (s, d) = (shared.clone(), detach.clone());
-        thread::spawn(move || follow(conn, how, &s, &rx, &d));
+        let (known, id) = channel();
+        let stop = urgent.map(|urgent| {
+            let (stop, stops) = channel();
+            stop_apart(urgent, id, stops, shared.clone());
+            stop
+        });
+        thread::spawn(move || follow(conn, how, &s, &rx, &d, &known));
         Follow {
             shared,
             orders,
             detach,
+            stop,
         }
     }
 
@@ -572,7 +664,14 @@ impl Follow {
 
     /// Stops the job on the server.
     pub fn cancel(&self) {
-        let _ = self.orders.send(Order::Cancel);
+        match &self.stop {
+            Some(stop) => {
+                let _ = stop.send(());
+            }
+            None => {
+                let _ = self.orders.send(Order::Cancel);
+            }
+        }
     }
 }
 
@@ -587,6 +686,42 @@ fn set(shared: &Mutex<Snapshot>, f: impl FnOnce(&mut Snapshot)) {
     if let Ok(mut g) = shared.lock() {
         f(&mut g);
     }
+}
+
+/// The thread of the stop: it sends each one at once, over its own connection, whether the follower is waiting for the server or gave up.
+fn stop_apart(
+    mut conn: Conn,
+    id: Receiver<String>,
+    stops: Receiver<()>,
+    shared: Arc<Mutex<Snapshot>>,
+) {
+    thread::spawn(move || {
+        let mut known: Option<String> = None;
+        for () in stops {
+            if known.is_none() {
+                known = match id.try_recv() {
+                    Ok(id) => Some(id),
+                    // the job is still being made: the machine is stopped now and the job cancelled when its number is known
+                    Err(TryRecvError::Empty) => {
+                        let _ = conn.stop_machine();
+                        id.recv().ok()
+                    }
+                    Err(TryRecvError::Disconnected) => None,
+                };
+            }
+            let done = match &known {
+                Some(id) => conn.order(id, Order::Cancel),
+                None => conn.stop_machine(),
+            };
+            if let Err(why) = done {
+                let text = format!("{} ({})", stop_lost_notice(conn.lang), why.text);
+                set(&shared, |s| {
+                    s.error = Some(text);
+                    s.failed_orders += 1;
+                });
+            }
+        }
+    });
 }
 
 /// The new job that goes on where the other stopped, when there is a line to go on from.
@@ -604,6 +739,7 @@ fn follow(
     shared: &Mutex<Snapshot>,
     orders: &Receiver<Order>,
     detach: &AtomicBool,
+    known: &Sender<String>,
 ) {
     let first = match how {
         Start::Send(request) => conn.send(&request),
@@ -616,10 +752,14 @@ fn follow(
             Asked::Job(info) if info.finished() => go_on(&mut conn, again),
             Asked::Gone => go_on(&mut conn, again),
             // it was not asked or not understood: a second job could be started beside one that still runs
-            Asked::Job(_) => Err(Failure::plain(job_unknown_notice(conn.lang))),
+            Asked::Job(_) => Err(Failure {
+                may_run: true,
+                ..Failure::plain(job_unknown_notice(conn.lang))
+            }),
             Asked::Unknown(why) => Err(Failure {
                 text: format!("{} ({})", job_unknown_notice(conn.lang), why.text),
                 needs_login: why.needs_login,
+                may_run: true,
             }),
         },
     };
@@ -629,12 +769,14 @@ fn follow(
             set(shared, |s| {
                 s.error = Some(why.text);
                 s.link = Some(conn.link());
+                s.unknown = why.may_run;
                 s.over = true;
             });
             return;
         }
     };
     let id = info.id.clone();
+    let _ = known.send(id.clone());
     set(shared, |s| {
         s.info = Some(info.clone());
         s.link = Some(conn.link());
@@ -651,7 +793,7 @@ fn follow(
                 let text = if order == Order::Cancel {
                     format!("{} ({})", stop_lost_notice(conn.lang), why.text)
                 } else {
-                    why.text
+                    format!("{} ({})", order_lost_notice(conn.lang, order), why.text)
                 };
                 set(shared, |s| {
                     s.error = Some(text);
@@ -687,6 +829,7 @@ fn follow(
                             crate::logwords::say(log_code(conn.lang), Lg::SrvLost, &[&why.text])
                         });
                         s.link = Some(conn.link());
+                        s.unknown = true;
                         s.over = true;
                     });
                     return;
@@ -1386,5 +1529,52 @@ mod tests {
         }
         let said = f.snapshot().error.unwrap_or_default();
         assert!(said.contains("may still be running"), "{said}");
+    }
+
+    /// A server whose answers to a question take a while.
+    struct Slow(Stand);
+
+    impl sc::Transport for Slow {
+        fn send(&self, r: &sc::Request) -> Result<sc::Reply, sc::TransportError> {
+            let reply = self.0.send(r);
+            if r.path == "/api/v1/jobs/j1" {
+                thread::sleep(Duration::from_secs(3));
+            }
+            reply
+        }
+    }
+
+    #[test]
+    fn a_stop_does_not_wait_for_the_question_about_the_state() {
+        let (stand, seen) = stand_in(vec![
+            ok("POST /api/v1/machines/router/jobs", r#"{"id":"j1"}"#),
+            ok(
+                "POST /api/v1/jobs/j1/start",
+                r#"{"id":"j1","state":"running"}"#,
+            ),
+            ok("GET /api/v1/jobs/j1", r#"{"id":"j1","state":"running"}"#),
+            ok("POST /api/v1/machines/router/stop", r#"{"stopped":true}"#),
+        ]);
+        let slow = Conn::over(
+            sc::Client::new(link_settings(), Box::new(Slow(stand.clone()))),
+            sc::Lang::En,
+        );
+        let f =
+            Follow::start_over_with(slow, Some(conn(stand)), Start::Send(serde_json::json!({})));
+        let asked = |what: &str| seen.lock().unwrap().iter().any(|l| l.contains(what));
+        for _ in 0..100 {
+            if asked("GET /api/v1/jobs/j1") {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        f.cancel();
+        for _ in 0..100 {
+            if asked("/stop") {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(asked("/stop"));
     }
 }

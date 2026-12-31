@@ -207,14 +207,16 @@ pub fn html(i: &Input) -> String {
         rapid: i.cfg.rapid_mm_min,
         default_feed: i.cfg.default_feed,
     };
+    // the numbers and the picture are those of the program with its parameters, subroutines and loops worked out, as in `--report`
+    let eff = crate::params::Effective::of(i.lines);
     let stats = measure_accel(
-        i.lines,
+        eff.lines(),
         rates,
         i.tuning.change_seconds(i.cfg.rapid_mm_min),
         i.tuning.accel_mm_s2,
     );
     let found = notes(i.lines, i.tuning, i.lint, i.cfg);
-    let path = crate::cycles::toolpath_expanded(i.lines);
+    let path = crate::cycles::toolpath_expanded(eff.lines());
     let mut out = String::new();
     let _ = write!(
         out,
@@ -623,5 +625,15 @@ mod tests {
         assert_eq!(ramp(f64::NAN), "#2563eb");
         assert_eq!(ramp(-3.0), "#2563eb");
         assert_eq!(ramp(7.0), "#ef4444");
+    }
+
+    #[test]
+    fn the_page_counts_every_turn_of_a_loop() {
+        let p = page(
+            "G21 G90\nF600\no1 repeat [10]\nG1 X10\nG1 X0\no1 endrepeat\nM30",
+            "en",
+            None,
+        );
+        assert!(p.contains("200.0 mm"), "{p}");
     }
 }

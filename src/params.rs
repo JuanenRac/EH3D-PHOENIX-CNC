@@ -622,6 +622,8 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
         headers: HashMap::new(),
     };
     let mut stack: Vec<Open> = Vec::new();
+    // the lines of the `else` words: nothing but the end may follow one
+    let mut elses: Vec<usize> = Vec::new();
     for (i, st) in stmts.iter_mut().enumerate() {
         let wrong = |k: &Kind| (i, fail(Msg::ParamBlock, word_of(k)));
         match st.kind.clone() {
@@ -641,7 +643,10 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
                     close(&mut stack, &Kind::Sub, &st.label).ok_or_else(|| wrong(&Kind::EndSub))?;
                 plan.jump[o.start] = i;
                 plan.jump[i] = o.start;
-                plan.subs.insert(st.label.clone(), o.start);
+                // a second subprogram of the same name would take the calls of the first without a word
+                if plan.subs.insert(st.label.clone(), o.start).is_some() {
+                    return Err(wrong(&Kind::Sub));
+                }
             }
             Kind::If | Kind::Do | Kind::Repeat => stack.push(Open {
                 kind: st.kind.clone(),
@@ -657,9 +662,15 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
                     return Err(wrong(&st.kind));
                 };
                 if let Some(&last) = o.members.last() {
+                    if elses.contains(&last) {
+                        return Err(wrong(&st.kind));
+                    }
                     plan.jump[last] = i;
                 }
                 o.members.push(i);
+                if st.kind == Kind::Else {
+                    elses.push(i);
+                }
             }
             Kind::EndIf => {
                 let o =

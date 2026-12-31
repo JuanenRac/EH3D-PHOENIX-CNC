@@ -426,13 +426,49 @@ fn add_fill(d: &mut Drawing, cfg: &ImportCfg, choices: &FillChoices) -> Result<(
 /// A plotter unit is 0.025 mm (40 to the millimetre).
 const HPGL_UNIT_MM: f64 = 0.025;
 
+/// The commands of a plotter file. `;` ends one, so does a new line that starts another (any other new line is a blank among the numbers),
+/// and a command that takes no coordinates ends where the letters of the next one start.
+fn hpgl_commands(text: &str) -> Vec<&str> {
+    let letters = |w: &[u8]| w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic();
+    let mut lines: Vec<&str> = Vec::new();
+    for piece in text.split(';') {
+        let mut from = 0;
+        for (at, _) in piece.match_indices('\n') {
+            let next = piece[at + 1..].trim_start().as_bytes();
+            if next.len() > 1 && letters(next) {
+                lines.push(&piece[from..at]);
+                from = at + 1;
+            }
+        }
+        lines.push(&piece[from..]);
+    }
+    let mut out = Vec::with_capacity(lines.len());
+    for line in lines {
+        let mut cmd = line.trim();
+        while cmd.len() > 2
+            && cmd.is_char_boundary(2)
+            && ["IN", "DF", "SP", "LT", "VS", "FS", "PW"]
+                .iter()
+                .any(|m| cmd[..2].eq_ignore_ascii_case(m))
+        {
+            let Some(k) = cmd.as_bytes()[2..].windows(2).position(letters) else {
+                break;
+            };
+            out.push(&cmd[..2 + k]);
+            cmd = &cmd[2 + k..];
+        }
+        out.push(cmd);
+    }
+    out
+}
+
 fn read_hpgl(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     let mut s = Sink::new(cfg);
     let (mut x, mut y) = (0.0f64, 0.0f64);
     let mut absolute = true;
     let mut down = false;
     let mut run: Vec<(f64, f64)> = Vec::new();
-    for cmd in text.split([';', '\n']) {
+    for cmd in hpgl_commands(text) {
         s.tick()?;
         let cmd = cmd.trim();
         if cmd.len() < 2 || !cmd.is_char_boundary(2) {
@@ -679,6 +715,22 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     if !said_units {
         s.note(Note::UnitsAssumedMm);
     }
+    // the layers that are off (a negative colour) or frozen: what is on them is not part of the drawing that is seen
+    let mut hidden = std::collections::HashSet::new();
+    for (k, pair) in pairs.iter().enumerate() {
+        if *pair != (0, "LAYER") {
+            continue;
+        }
+        let rest = &pairs[k + 1..];
+        let body = &rest[..rest.iter().position(|p| p.0 == 0).unwrap_or(rest.len())];
+        let off = value(body, 62)?.is_some_and(|c| c < 0.0);
+        let frozen = value(body, 70)?.is_some_and(|f| (f as i64) & 1 == 1);
+        if off || frozen {
+            if let Some(name) = body.iter().find(|p| p.0 == 2) {
+                hidden.insert(name.1.to_ascii_uppercase());
+            }
+        }
+    }
     // only the section of the entities is read
     let mut i = 0;
     let mut in_entities = false;
@@ -706,6 +758,14 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
         // what is drawn on a sheet of paper (a frame, a title) is not part of the work
         if body.iter().any(|p| p.0 == 67 && p.1 == "1") {
             s.note(Note::UnsupportedCommand);
+            i = j;
+            continue;
+        }
+        let unseen = body.iter().any(|p| {
+            (p.0 == 60 && p.1 == "1") || (p.0 == 8 && hidden.contains(&p.1.to_ascii_uppercase()))
+        });
+        if unseen && !matches!(kind, "VERTEX" | "SEQEND") {
+            s.note(Note::HiddenSkipped);
             i = j;
             continue;
         }
@@ -1517,15 +1577,20 @@ fn read_svg(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
                     })
                     .unwrap_or_default();
                 let w = attr(&a, "width").and_then(length_mm);
-                if vb.len() == 4 && vb[2] > 0.0 {
+                let h = attr(&a, "height").and_then(length_mm);
+                let boxed = vb.len() == 4 && vb[2] > 0.0;
+                if boxed {
                     if let Some(w) = w {
                         scale = w / vb[2];
+                    } else if let Some(h) = h.filter(|_| vb[3] > 0.0) {
+                        scale = h / vb[3];
                     }
                     height_units = vb[1] + vb[3];
-                } else if let Some(h) = attr(&a, "height").and_then(length_mm) {
+                } else if let Some(h) = h {
                     height_units = h / scale;
                 }
-                if w.is_none() && vb.len() != 4 {
+                // a width in percent, or none, is no real size unless the height gives the scale of the box
+                if w.is_none() && !(boxed && h.is_some()) {
                     s.note(Note::UnitsAssumedPixels);
                 }
             }

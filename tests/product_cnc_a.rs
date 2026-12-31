@@ -501,6 +501,10 @@ fn the_new_program_puts_the_controller_back_and_goes_on_from_the_line() {
             "G54",
             "F200",
             "S12000",
+            "G40",
+            "G80",
+            "G94",
+            "G49",
             "(restart: the tool in use was T2)",
             "(restart: the spindle was on, M3 S12000, start it first)",
             "(restart: the tool was at X20.000 Y5.000 mm before this line, move there at a safe height)",
@@ -509,7 +513,7 @@ fn the_new_program_puts_the_controller_back_and_goes_on_from_the_line() {
             "G1 X30"
         ]
     );
-    assert_eq!(r.preamble, 12);
+    assert_eq!(r.preamble, 16);
 }
 
 #[test]

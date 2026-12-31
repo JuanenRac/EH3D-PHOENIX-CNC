@@ -19,6 +19,32 @@ All notable changes to this project are documented here.
 
 - **Keep-out boxes are checked when a start from a line is prepared (changes behaviour),** and not only when Start is pressed: a program that enters a box is not prepared, and one whose boxes cannot be checked (`G55` to `G59`) is prepared only after you tick the confirmation. The same applies to a program left in the middle, and a job of the server is not made again from that line without it. Tried against simulators only.
 
+- **The way back to a resumed program is checked against the keep-out boxes (changes behaviour):** the move up to the safe height, over to the point and down to it is tested from where the tool is, when the resume is prepared and again when Start is pressed; if one goes through a box, the program is not resumed and the log says which box, in the eight languages. Only with the boxes set to refuse, and for programs in `G54`. A job of the server is not checked this way. Tried against simulators only.
+- **The emergency stop also goes to the machine of the configured server when this window sent it no job (changes behaviour).** Tried against stand-in servers only.
+- **A server that stops answering no longer counts as a job that is over (changes behaviour):** the window stays busy until you press Stop, and the mark to go on from is kept. A start that was not confirmed nor cancelled is followed if the job runs, and said if nobody can tell. A stop does not wait for the request the window is making.
+- **A real controller with the spindle or the coolant on is not let go (changes behaviour):** turn them off before choosing another controller.
+- **Tools that make a program stop on a bad motion file (changes behaviour):** the wizards, `--import` and `--autolevel` make nothing, with exit code 1, while a line of the motion file cannot be used.
+- **Drawings:** what is on a hidden or frozen DXF layer is not cut, and the import says so.
+- **Restart files** written by `--from-line` also turn off tool compensation and canned cycles, set feed per minute and drop a tool length offset the program did not have.
+- **A queue read again keeps the programs whose file is not there now** and marks them with `(!)`.
+- **A mistyped option with one dash is refused** instead of being taken for a file name.
+
+### Fixed
+
+- The start summary is measured again when the program, the zero or the travel changed under it.
+- A program stopped by its own `M0` can be gone on with from the window.
+- A lost order to pause or to go on says what the job may still be doing.
+- An answer to the emergency stop that does not say whether the machine is latched is not taken for a stop.
+- A board outline with a shape drawn by a single flash says that it was left out.
+- A plotter command cut over lines, or written against the next one, is read whole.
+- An SVG with no real width takes its scale from its height, or says that its size was supposed.
+- A mirror with a scale refuses a compensation given by its diameter.
+- A post-processor header and footer stay inside the `%` marks, and the footer comes before `M2` or `M30`.
+- A material library is replaced as a whole, and a material or macro file that is too big or cannot be read is said instead of being taken for an empty one.
+- A subprogram written twice and a branch after `else` are refused.
+- The HTML work report works out parameters and loops like `--report`.
+- The window pictures are built against the same core libraries as everything else.
+
 ## [0.3.8] - Safer starts and keep-out zones
 
 ### Before updating

@@ -787,7 +787,12 @@ impl Options {
                 "--out" => o.out = Some(PathBuf::from(value("--out")?)),
                 "--version" | "-V" => o.version = true,
                 "--help" | "-h" => o.help = true,
-                other if !other.starts_with("--") => {
+                // a word with a dash in front is a mistyped option, unless there is a file of that name
+                other
+                    if !other.starts_with('-')
+                        || other.len() == 1
+                        || std::path::Path::new(other).is_file() =>
+                {
                     if o.file.is_none() {
                         o.file = Some(PathBuf::from(other));
                     } else {

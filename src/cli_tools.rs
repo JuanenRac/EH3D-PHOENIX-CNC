@@ -620,6 +620,12 @@ pub fn wizard(kind: crate::wizard::Kind, settings_file: Option<&Path>, lang: &st
     let said = problems_text(&name, &problems, lang);
     let made = crate::wizard::make(kind, &cfg, lang);
     match made.error {
+        // a line that cannot be used may be a size of the piece: no program is made with the usual value in its place
+        None if !problems.is_empty() => Outcome {
+            out: String::new(),
+            err: said,
+            code: 1,
+        },
         None => {
             let mut out = made.lines.join("\n");
             out.push('\n');
@@ -1182,6 +1188,19 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
                 lang,
             ));
         }
+    }
+    // the tools that write a program for the machine make none while a line of the motion file cannot be used
+    if !cfg_problems.is_empty() && (o.import || o.autolevel.is_some()) {
+        let name = settings_file.map_or_else(String::new, |f| {
+            crate::motioncfg::motion_path(f)
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().to_string())
+        });
+        return Outcome {
+            out: String::new(),
+            err: problems_text(&name, &cfg_problems, lang),
+            code: 1,
+        };
     }
     let mut r = run_on_file(o, s, settings_file, lang, path, &cfg);
     if !cfg_problems.is_empty() {

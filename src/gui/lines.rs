@@ -177,7 +177,7 @@ impl App {
             return false;
         }
         let c = startline::check(&self.session.program, index);
-        if c.refusal.is_some() || self.zones_refused() {
+        if c.refusal.is_some() || self.zones_refused() || self.return_refused(c.line - 1) {
             return false;
         }
         self.session.resume_at_safe(

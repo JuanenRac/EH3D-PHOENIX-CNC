@@ -146,6 +146,11 @@ pub struct Session {
     live_asked: Option<Instant>,
     /// The controller was opened with the pause that also stops the spindle and the coolant (the safety door of GRBL).
     pub spindle_stop_on_pause: bool,
+    /// The keep-out boxes the way back to a resumed program is tested against, and their margin.
+    pub return_boxes: Vec<crate::boxes::KeepOut>,
+    pub return_margin: f64,
+    /// The safe height of the moves back that wait to be made.
+    resume_safe_z: f64,
     /// The pause lifts the tool and stops the spindle (`grbl_lift_on_pause`); `None`, the default, is the ordinary pause.
     pub lift_on_pause: Option<LiftCfg>,
     /// Where the lift pause is, while there is one.
@@ -332,6 +337,9 @@ impl Session {
             inflight: None,
             live_asked: None,
             spindle_stop_on_pause: false,
+            return_boxes: Vec::new(),
+            return_margin: 0.0,
+            resume_safe_z: 0.0,
             lift_on_pause: None,
             lift: None,
             door_due: None,
@@ -1225,9 +1233,72 @@ impl Session {
             return false;
         }
         self.resume_at(next);
+        self.resume_safe_z = safe_z_mm;
         self.resume_preamble = self.preamble_for(self.next, safe_z_mm, spindle_wait_s);
         self.resume_descent = self.descent_for(self.next, safe_z_mm);
         true
+    }
+
+    /// Why line `next` cannot be gone back to from where the tool is: up to the safe height, over to the point or down to it, a move would go
+    /// through a keep-out box.
+    pub fn return_refusal(&self, next: usize, safe_z_mm: f64) -> Option<String> {
+        self.way_back_crosses(next, safe_z_mm, true)
+    }
+
+    /// As [`Session::return_refusal`]; with `over` false only the way down is left to be made. A program in another coordinate system than
+    /// `G54` cannot be placed: it was started only with the yes of the operator, and is not tested here.
+    fn way_back_crosses(&self, next: usize, safe_z_mm: f64, over: bool) -> Option<String> {
+        if self.return_boxes.is_empty() {
+            return None;
+        }
+        let next = next.min(self.program.len());
+        let mut m = Modal::default();
+        for line in &self.program[..next] {
+            let t = line.trim();
+            if !t.is_empty() && !t.starts_with(';') {
+                m.apply(t);
+            }
+        }
+        if m.wcs != 54 {
+            return None;
+        }
+        let end = end_position(&self.program[..next]);
+        let now = self.status.machine_mm;
+        let work = self.status.work_mm;
+        let off: [f64; 3] = std::array::from_fn(|i| now[i] - work[i]);
+        // the length of the tool is put back by the moves themselves, after a reset that took it away: both places are tested
+        let (_, offset_in_inches) = crate::startline::units_of_values(&self.program, next);
+        let length = m
+            .tool_length
+            .map_or(0.0, |z| if offset_in_inches { z * 25.4 } else { z });
+        let at = [now[0], now[1], now[2]];
+        for z_off in [off[2], off[2] + length] {
+            let mut way = vec![at];
+            if over {
+                way.push([at[0], at[1], safe_z_mm + z_off]);
+                if let Some(e) = end {
+                    let (x, y) = (e.0 + off[0], e.1 + off[1]);
+                    way.push([x, y, safe_z_mm + z_off]);
+                    if e.2 < safe_z_mm {
+                        way.push([x, y, e.2 + z_off]);
+                    }
+                }
+            } else if let Some(e) = end {
+                way.push([at[0], at[1], e.2 + z_off]);
+            }
+            for b in &self.return_boxes {
+                let grown = b.grown(self.return_margin);
+                if way.windows(2).any(|w| grown.crossed_by(w[0], w[1])) {
+                    return Some(return_text(&self.lang, &b.name));
+                }
+            }
+        }
+        None
+    }
+
+    /// The program runs, nobody paused it and the controller holds: a stop the program itself wrote (`M0`), which is gone on with.
+    pub fn held_by_program(&self) -> bool {
+        self.running && !self.paused && !self.lift_draining() && self.status.state == State::Hold
     }
 
     /// The steps of the lines that put the controller back (a mark of a wait is a wait).
@@ -1771,7 +1842,7 @@ impl Session {
         if self.lift_start() {
             return;
         }
-        if self.held_at_door() {
+        if self.held_at_door() || self.held_by_program() {
             if self.inflight.is_some() {
                 self.send_urgent("resume", Urgent::Resume);
             } else {
@@ -1787,6 +1858,18 @@ impl Session {
                     self.paused = false;
                 }
                 return;
+            }
+            // the tool may have been moved by hand since the program was prepared: the way back is tested from where it is now
+            let back = if !self.resume_preamble.is_empty() {
+                Some(true)
+            } else {
+                self.resume_descent.as_ref().map(|_| false)
+            };
+            if let Some(over) = back {
+                if let Some(why) = self.way_back_crosses(self.next, self.resume_safe_z, over) {
+                    self.say(why);
+                    return;
+                }
             }
             // after a failure the controller may have been reset: its state is put back before anything moves
             if !self.resume_preamble.is_empty() {
@@ -2063,6 +2146,25 @@ impl Session {
 #[cfg(test)]
 #[path = "session_lift_tests.rs"]
 mod lift_tests;
+
+/// What is said of a program that is not gone on with because the way back to it goes through a keep-out box.
+fn return_text(lang: &str, name: &str) -> String {
+    let row: [&str; 8] = [
+        "Not resumed: the way back to the point goes through the keep-out box {0}. Move the tool clear of it or change the box",
+        "No se reanuda: el camino de vuelta al punto cruza la caja prohibida {0}. Aparta la herramienta de ella o cambia la caja",
+        "Nicht fortgesetzt: Der Rückweg zum Punkt führt durch die Sperrzone {0}. Das Werkzeug davon wegfahren oder die Zone ändern",
+        "Pas de reprise : le retour au point traverse la zone interdite {0}. Éloignez l'outil ou modifiez la zone",
+        "Non ripreso: il ritorno al punto attraversa la zona vietata {0}. Allontana l'utensile o cambia la zona",
+        "再開しません。元の位置へ戻る経路が進入禁止ボックス {0} を通ります。工具を離すか、ボックスを変更してください",
+        "未恢复：返回该点的路径穿过禁入区 {0}。请将刀具移开或修改该区域",
+        "Não retomado: o caminho de volta ao ponto atravessa a caixa proibida {0}. Afaste a ferramenta ou altere a caixa",
+    ];
+    let at = crate::words::LANGS
+        .iter()
+        .position(|l| *l == lang)
+        .unwrap_or(0);
+    row[at].replace("{0}", name)
+}
 
 #[cfg(test)]
 mod tests {

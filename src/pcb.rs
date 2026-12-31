@@ -435,6 +435,16 @@ fn profile(
     if loops.is_empty() && open.is_empty() {
         return Err(Fail::Empty);
     }
+    // a hole or a shape flashed with an aperture is not among the strokes and regions that are cut
+    let flashed = scene.shapes.iter().any(|s| {
+        matches!(
+            s,
+            Shape::Disc { .. } | Shape::Rect { .. } | Shape::Obround { .. }
+        )
+    });
+    if flashed && !notes.contains(&Note::PcbNotDrawn) {
+        notes.push(Note::PcbNotDrawn);
+    }
     let r = pcb.profile_tool_mm / 2.0;
     let opts = OffsetOptions {
         tolerance: (pcb.profile_tool_mm / 100.0).clamp(0.001, 0.02),

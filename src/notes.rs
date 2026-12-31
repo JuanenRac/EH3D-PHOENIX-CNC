@@ -40,10 +40,12 @@ pub enum Note {
     PcbAssumedDrill,
     /// A drill file left part of its number format out and the format of the motion file was used.
     PcbChosenDrillFormat,
+    /// Something on a layer that is off or frozen, or marked as not seen, was left out.
+    HiddenSkipped,
 }
 
 impl Note {
-    pub const ALL: [Note; 12] = [
+    pub const ALL: [Note; 13] = [
         Note::UnsupportedCommand,
         Note::UnitsAssumedMm,
         Note::UnitsAssumedPixels,
@@ -56,6 +58,7 @@ impl Note {
         Note::PcbHoleSkipped,
         Note::PcbAssumedDrill,
         Note::PcbChosenDrillFormat,
+        Note::HiddenSkipped,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
@@ -169,6 +172,16 @@ impl Note {
                 "ドリルファイルは数値形式をすべて指定していないため、不足分は pcb_drill_format に従って読み取りました。穴あけ前に縮尺を確認してください。",
                 "钻孔文件未完整声明数值格式：缺少的部分按 pcb_drill_format 读取。钻孔前请检查比例。",
                 "O ficheiro de furação não declara todo o seu formato numérico: o que falta foi lido como indica pcb_drill_format. Verifique a escala antes de furar.",
+            ],
+            Note::HiddenSkipped => [
+                "What is on a hidden layer of the drawing is not cut.",
+                "Lo que está en una capa oculta del dibujo no se corta.",
+                "Was auf einer ausgeblendeten Ebene der Zeichnung liegt, wird nicht geschnitten.",
+                "Ce qui est sur un calque masqué du dessin n'est pas coupé.",
+                "Ciò che è su un livello nascosto del disegno non viene tagliato.",
+                "図面の非表示レイヤーにある内容は加工しません。",
+                "图纸中隐藏图层上的内容不会被切割。",
+                "O que está numa camada oculta do desenho não é cortado.",
             ],
             Note::PcbAssumedDrill => [
                 "The drill file does not say its format, zeros or units: they were supposed. Check the positions before drilling.",

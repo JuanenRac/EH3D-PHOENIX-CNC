@@ -74,6 +74,28 @@ impl App {
         }
     }
 
+    /// Gives the session the boxes that the way back to a resumed program is tested against (none when the settings do not refuse).
+    pub(super) fn hand_boxes(&mut self) {
+        let t = &self.settings.tuning;
+        self.session.return_boxes = if t.keepout_reject {
+            t.keepouts.clone()
+        } else {
+            Vec::new()
+        };
+        self.session.return_margin = t.keepout_margin;
+    }
+
+    /// Whether the moves back to line `next`, from where the tool is, go through a box. The reason is put in the log.
+    pub(super) fn return_refused(&mut self, next: usize) -> bool {
+        self.hand_boxes();
+        let safe_z = self.settings.resume_safe_z_mm;
+        let Some(why) = self.session.return_refusal(next, safe_z) else {
+            return false;
+        };
+        self.session.log.push(why);
+        true
+    }
+
     /// The reason the start is refused when a move of the program enters a box (and the settings say to refuse), with the first line it
     /// happens at, or the warning of a program that can only be started unchecked.
     pub(super) fn keepout_check(&self) -> KeepCheck {
