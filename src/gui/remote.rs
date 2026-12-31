@@ -9,7 +9,7 @@
 use super::keepout::KeepCheck;
 use super::*;
 use crate::logwords::Lg;
-use crate::server::{job_request, Client, Follow, Start};
+use crate::server::{add_keepouts, job_request, Client, Follow, Start};
 
 impl App {
     pub(super) fn server_client(&self) -> Option<Client> {
@@ -186,12 +186,14 @@ impl App {
     }
 
     fn program_request(&self, skip: usize) -> serde_json::Value {
-        job_request(
+        let mut request = job_request(
             &self.program_name(),
             &self.session.program.join("\n"),
             skip,
             self.settings.server_restore_outputs,
-        )
+        );
+        add_keepouts(&mut request, &self.settings.tuning);
+        request
     }
 
     /// Sends the program to the server and starts it there. `skip` is how many lines are already done.
@@ -337,6 +339,15 @@ impl App {
 mod tests {
     use super::*;
     use eh3d_controller::State;
+
+    #[test]
+    fn a_program_sent_to_the_server_takes_the_keep_out_boxes_along() {
+        let mut a = App::isolated();
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = clamp 10 0 -10 20 20 10\n");
+        let request = a.program_request(0);
+        assert_eq!(request["keepouts"][0], "clamp 10 0 -10 20 20 10");
+        assert_eq!(request["keepout_margin_mm"], 1.0);
+    }
 
     #[test]
     fn the_emergency_stop_reaches_the_server_machine_that_was_given_no_job() {

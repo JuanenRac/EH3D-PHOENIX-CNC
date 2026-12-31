@@ -15,6 +15,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **A program sent to the EH3D server takes the keep-out boxes of the settings with it (changes behaviour),** also with `keepout_reject = no`. The server adds them to the ones of its machine, never instead of them, and tests both when a stopped job goes on; a `keepout` line that is not a box makes it refuse the job. The server does not test the moves of the program against them, and an older server does not look at them. Tried with no server only.
 - **Shared controller and project libraries (changes behaviour):** a line with a character no controller reads, outside a comment, is refused (before, the character was left out and the line sent); a jog on Marlin or Klipper gives the program its `G90` or `G91` back; on GRBL a late `ok` after an alarm or a restart no longer answers the next line; a project with an integer beyond 2^53 is refused. Tried against simulators only.
 
 - **Keep-out boxes are checked when a start from a line is prepared (changes behaviour),** and not only when Start is pressed: a program that enters a box is not prepared, and one whose boxes cannot be checked (`G55` to `G59`) is prepared only after you tick the confirmation. The same applies to a program left in the middle, and a job of the server is not made again from that line without it. Tried against simulators only.

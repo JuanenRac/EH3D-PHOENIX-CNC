@@ -22,9 +22,11 @@ use std::time::Duration;
 use eh3d_serverclient as sc;
 use serde_json::{json, Value};
 
+use crate::boxes::KeepOut;
 use crate::logwords::Lg;
 use crate::serverlink::LoginStore;
 use crate::settings::Settings;
+use crate::tuning::Tuning;
 
 pub use sc::Link;
 
@@ -101,6 +103,19 @@ pub fn job_request(name: &str, gcode: &str, skip: usize, restore_outputs: bool) 
         "kind": "gcode", "name": name, "gcode": gcode,
         "skip": skip, "restore_outputs": restore_outputs,
     })
+}
+
+/// Adds to a job request the keep-out boxes of the settings, which the server tests besides the ones of its machine, never instead of them. A
+/// `keepout` line that is not a box goes as written, so that the server refuses the job rather than run it without it. Nothing is added when the
+/// settings have no `keepout` line.
+pub fn add_keepouts(request: &mut Value, tuning: &Tuning) {
+    let mut lines: Vec<String> = tuning.keepouts.iter().map(KeepOut::to_line).collect();
+    lines.extend(tuning.bad_keepouts.iter().cloned());
+    if lines.is_empty() {
+        return;
+    }
+    request["keepouts"] = json!(lines);
+    request["keepout_margin_mm"] = json!(tuning.keepout_margin);
 }
 
 /// What is said when the job on the server waits before its first move because it goes on after a stop (`pause.kind` `resume`): once the operator lets
@@ -1024,6 +1039,23 @@ mod tests {
             (Some(12), Some(false))
         );
         assert_eq!(r["gcode"], "G0 X1");
+    }
+
+    #[test]
+    fn the_request_carries_the_keep_out_boxes_of_the_settings() {
+        let mut r = job_request("x", "G0 X1", 0, false);
+        add_keepouts(&mut r, &Tuning::parse(""));
+        assert!(r.get("keepouts").is_none() && r.get("keepout_margin_mm").is_none());
+        let tuning = Tuning::parse(
+            "keepout = vise 20 20,5 30 10 10 -5\nkeepout = bad 1 1\nkeepout_margin = 2.5\nkeepout_reject = no\n",
+        );
+        add_keepouts(&mut r, &tuning);
+        // the box as the server reads it, and the line that is not a box as written, for the server to refuse
+        assert_eq!(
+            r["keepouts"],
+            json!(["vise 10 10 -5 20 20.5 30", "bad 1 1"])
+        );
+        assert_eq!(r["keepout_margin_mm"], json!(2.5));
     }
 
     #[test]

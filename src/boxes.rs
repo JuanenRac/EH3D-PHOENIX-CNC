@@ -50,12 +50,17 @@ impl KeepOut {
         Some(KeepOut { name, min, max })
     }
 
-    /// The line of the settings file that gives this box back.
-    pub fn to_setting(&self) -> String {
+    /// The box as it is written, `name x0 y0 z0 x1 y1 z1`: what [`KeepOut::parse`] reads and what goes to the server with a job.
+    pub fn to_line(&self) -> String {
         format!(
-            "keepout = {} {} {} {} {} {} {}",
+            "{} {} {} {} {} {} {}",
             self.name, self.min[0], self.min[1], self.min[2], self.max[0], self.max[1], self.max[2]
         )
+    }
+
+    /// The line of the settings file that gives this box back.
+    pub fn to_setting(&self) -> String {
+        format!("keepout = {}", self.to_line())
     }
 
     /// The same box grown by `margin` mm on every side.
