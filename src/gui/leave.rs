@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use eh3d_controller::State;
+use eh3d_filedialog::Mode;
 
 use super::*;
 use crate::words::Msg;
