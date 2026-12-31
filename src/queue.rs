@@ -515,6 +515,18 @@ mod tests {
     }
 
     #[test]
+    fn a_program_put_back_to_wait_keeps_only_the_runs_it_still_needs() {
+        let mut a = Queue::new(real_files("back", 1));
+        a.set_repeat(0, 4, 100);
+        a.begin_next();
+        a.next_round();
+        a.next_round();
+        a.items[0].state = State::Waiting;
+        let b = Queue::from_state(&a.to_state(), 100).unwrap();
+        assert_eq!(b.items[0].repeat, 2);
+    }
+
+    #[test]
     fn a_program_in_progress_comes_back_with_the_runs_it_still_needs() {
         let mut a = Queue::new(real_files("prog", 1));
         a.set_repeat(0, 5, 100);

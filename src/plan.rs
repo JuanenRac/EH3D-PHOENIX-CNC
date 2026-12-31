@@ -392,25 +392,16 @@ mod tests {
     }
 
     #[test]
-    fn the_start_check_follows_parameters_cycles_and_g92() {
+    fn a_move_after_g92_is_checked_where_the_machine_goes() {
         // after `G92 X0` at X200, X250 is X450 of the machine: past the 400 of the travel
         let r = analyse(&lines("G0 X200\nG92 X0\nG1 X250 F600\nM30"), &checks());
         assert!(!r.within_travel());
-        // a move written with a parameter is read
+    }
+
+    #[test]
+    fn a_move_written_with_a_parameter_is_checked_against_the_travel() {
         let r = analyse(&lines("#1=450\nG0 X#1\nM30"), &checks());
         assert!(!r.within_travel());
-        // the holes of a canned cycle are joined above the work, not at the bottom of the hole
-        let f = Followed::of(&lines("G0 Z5\nG81 X10 Y10 Z-2 R5 F100\nX50\nG80"));
-        assert!(f
-            .path
-            .iter()
-            .all(|s| s.from.0 == s.to.0 || (s.from.2 >= 0.0 && s.to.2 >= 0.0)));
-        assert_eq!(f.unplaced(), None);
-        assert_eq!(
-            Followed::of(&lines("G0 X1\nG55\nG0 X2")).unplaced(),
-            Some(1)
-        );
-        assert_eq!(Followed::of(&lines("G54\nG0 X1")).unplaced(), None);
     }
 
     #[test]

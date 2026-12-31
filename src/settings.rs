@@ -1088,6 +1088,17 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_are_saved_by_putting_a_whole_file_in_place() {
+        let dir = scratch("whole");
+        let (file, kept) = (dir.join("s.cfg"), dir.join("kept.cfg"));
+        std::fs::write(&file, "lang = es\n").unwrap();
+        std::fs::hard_link(&file, &kept).unwrap();
+        Settings::default().save(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "lang = es\n");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_settings_file_that_cannot_be_read_is_not_taken_for_an_empty_one() {
         // a folder where the file should be: it is there and cannot be read
         let dir = scratch("unreadable");

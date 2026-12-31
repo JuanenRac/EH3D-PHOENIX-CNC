@@ -103,6 +103,14 @@ fn every_example_is_read_into_a_path() {
 }
 
 #[test]
+fn the_build_script_reports_a_build_that_failed() {
+    let script = read("build.bat").replace('\r', "");
+    let at = |what: &str| script.find(what).unwrap_or_else(|| panic!("{what}"));
+    assert!(at("cargo build") < at("set \"RC=%ERRORLEVEL%\""));
+    assert!(script.trim_end().ends_with("exit /b %RC%"));
+}
+
+#[test]
 fn the_scripts_wait_for_a_key_unless_nopause_is_set() {
     assert!(read("run.sh").contains("NOPAUSE"));
     assert!(read("run.bat").contains("NOPAUSE"));

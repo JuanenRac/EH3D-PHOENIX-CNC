@@ -1139,6 +1139,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_program_saved_over_a_file_replaces_it_as_a_whole() {
+        let d = std::env::temp_dir().join(format!("cnc_whole_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (file, kept) = (d.join("a.nc"), d.join("kept.nc"));
+        std::fs::write(&file, "G0 X1\n").unwrap();
+        // a second name of the old content: writing into the file would change it, putting a new file in its place does not
+        std::fs::hard_link(&file, &kept).unwrap();
+        let mut a = App::isolated();
+        a.session.load("G0 X2");
+        a.save_program(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "G0 X2\n");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "G0 X1\n");
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    #[test]
     fn the_first_lines_of_the_log_are_in_the_language_the_window_starts_in() {
         let a = App::new(&Options {
             lang: Some(Lang::from_code("de").unwrap()),

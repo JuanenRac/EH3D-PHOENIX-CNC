@@ -2976,6 +2976,16 @@ G0 X2",
     }
 
     #[test]
+    fn the_descent_is_never_faster_than_the_plunge_feed() {
+        let mut s = session();
+        s.resume_plunge_feed_mm_min = 100.0;
+        s.load("G21 G90\nG0 X5 Y6 Z2\nG1 Z-1 F3000\nG1 X20 Y6\nG1 X30");
+        assert!(s.resume_at_safe(4, 4.0, 0.0));
+        let d = s.resume_descent.clone().expect("a descent");
+        assert_eq!(d.lines[0], "G1 Z-1.0000 F100");
+    }
+
+    #[test]
     fn the_descent_uses_the_feed_of_the_settings_when_the_program_had_none() {
         let mut s = session();
         s.resume_plunge_feed_mm_min = 80.0;

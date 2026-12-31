@@ -295,6 +295,48 @@ mod tests {
         let _ = std::fs::remove_file(&a.settings_path);
     }
 
+    /// The reason to refuse `program` with the clamp set.
+    fn refused_for(program: &str) -> Option<String> {
+        let mut a = with_a_clamp();
+        a.session.load(program);
+        a.path_toolpath = gcode::toolpath(&a.session.program);
+        let why = a.keepout_refusal();
+        let _ = std::fs::remove_file(&a.settings_path);
+        why
+    }
+
+    #[test]
+    fn a_move_written_with_a_parameter_is_tested_against_the_boxes() {
+        assert!(refused_for("G21 G90\n#1=15\nG0 Y5\nG1 X#1 F100\nM30").is_some());
+    }
+
+    #[test]
+    fn the_holes_of_a_canned_cycle_pass_over_a_box_at_their_clearance() {
+        // two holes, one on each side of the clamp, joined at Z15 above its top at Z10
+        assert_eq!(
+            refused_for("G21 G90\nG0 X0 Y5 Z15\nG81 X0 Y5 Z-2 R15 F100\nX30\nG80\nM30"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_machine_move_that_cannot_be_placed_stops_the_start_when_boxes_are_set() {
+        assert!(refused_for("G21 G90\nG53 G0 X15\nM30").is_some());
+    }
+
+    #[test]
+    fn another_work_coordinate_system_stops_the_start_when_boxes_are_set() {
+        assert!(refused_for("G21 G90\nG55\nG0 X100 Y100\nM30").is_some());
+    }
+
+    #[test]
+    fn a_box_of_the_settings_that_cannot_be_read_stops_the_start() {
+        let mut a = app();
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = vise 0 0 0 10 10\n");
+        a.session.load("G21 G90\nG0 X1\nM30");
+        assert!(a.keepout_refusal().is_some());
+    }
+
     #[test]
     fn the_refusal_can_be_turned_off_and_a_program_clear_of_the_boxes_starts() {
         let mut a = with_a_clamp();
