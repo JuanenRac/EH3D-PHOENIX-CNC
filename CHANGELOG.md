@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.8] - Safer starts and keep-out zones
+
+### Before updating
+
+- With forbidden boxes, a program that uses G55 to G59 now asks for confirmation before it starts, and a program with a $ line does not start. Not tried on a machine.
+
 ### Fixed
 
 - **Another coordinate system with keep-out zones (changes behaviour):** a program that uses `G55` to `G59` is no longer refused outright. The start warns that the zones cannot be checked from that line on and goes on only when you confirm it: a box to tick in the start window (shown even with the summary off, and again for each run) or `--unchecked-zones` with `--start`. What comes before that line is still checked. Tried against simulators only.
