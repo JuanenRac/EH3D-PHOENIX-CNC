@@ -58,6 +58,9 @@ pub fn event_text(event: &str, lang: &str) -> Option<&'static str> {
     })
 }
 
+/// The jog that is active: its axis, its direction and when it was ordered.
+type Jog = Option<(usize, i8, u64)>;
+
 /// The guard.
 pub struct Guarded<C: Controller> {
     inner: C,
@@ -70,7 +73,7 @@ pub struct Guarded<C: Controller> {
     /// When `last_position` was read.
     read_at_ms: u64,
     /// The jog that is active: its axis, its direction (+1 or -1) and the moment it was ordered.
-    jog: Option<(usize, i8, u64)>,
+    jog: Jog,
     /// The time the distance of that jog takes at its feed, with room to speed up and slow down.
     jog_travel_ms: u64,
     /// What the guard did, in order, for the log and the tests.
@@ -388,7 +391,7 @@ impl<C: Controller> Controller for Guarded<C> {
             return Err(self.refuse());
         }
         // what the jog note was before this order, when the order is a jog: a jog the controller refuses must not leave its note behind
-        let mut before_jog: Option<(Option<(usize, i8, u64)>, u64)> = None;
+        let mut before_jog: Option<(Jog, u64)> = None;
         if let Command::Jog {
             axis,
             distance_mm,
