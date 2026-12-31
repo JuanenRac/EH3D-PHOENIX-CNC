@@ -236,6 +236,18 @@ impl App {
                     ui.colored_label(col(c), text.as_str());
                 }
             });
+        // the stop does not wait behind the question or the jog the watching thread is making: it goes out on a thread of its own
+        let order = match (order, self.server_client()) {
+            (Some(Cmd::Stop), Some(client)) if st.watch.is_some() => {
+                self.server_estops.push(crate::server::emergency_now(
+                    client,
+                    self.lang.code().to_string(),
+                ));
+                self.log_note(Lg::SrvEstopSent);
+                None
+            }
+            (order, _) => order,
+        };
         if let (Some(w), Some(cmd)) = (&st.watch, order) {
             w.send(cmd);
         }

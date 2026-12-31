@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The stop of the Machine window goes out on its own thread, and a server that answers that it stopped nothing is asked to cancel the job.
 - The board outline is not made when the tool cannot be moved by its radius (before it was cut along the line), every board of a panel is cut on its outside, a loop drawn twice is cut once and a hole that shrinks into two keeps both.
 - A Gerber layer with clear polarity, a negative image or step and repeat is not imported.
 - Going back down to go on never plunges faster than the plunge feed, a queue reopened does not repeat the runs already made and `build.bat` reports a failed build.
