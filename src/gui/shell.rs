@@ -194,7 +194,7 @@ impl eframe::App for Shell {
 }
 
 impl App {
-    /// Tells the guard the time and renews the jog, says in the log what the guard did, and keeps why it stopped the machine for the panels.
+    /// Tells the guard the time (a move by hand that lasts too long is stopped), says in the log what the guard did, and keeps why it stopped the machine for the panels.
     pub(super) fn feed_guard(&mut self) {
         let Some(g) = self.guard.clone() else { return };
         let now = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -246,7 +246,7 @@ impl App {
 
     /// The program is taken out of the window (and the bookmarks, the path and the picture that went with it).
     pub(super) fn clear_program(&mut self) {
-        if !self.may_change_program() {
+        if !self.may_change_program() || !self.may_throw(super::leave::Throw::Clear) {
             return;
         }
         self.session.clear_program();

@@ -276,6 +276,25 @@ impl App {
                         }
                     });
                 }
+                // closing with text that is not applied: nothing is thrown away until the operator says so
+                if st.closing {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(col(t.warn), self.w(Msg::EdUnsavedAsk));
+                        if ui
+                            .add_enabled(!running, egui::Button::new(self.t(Text::Apply)))
+                            .clicked()
+                        {
+                            apply = true;
+                            close = true;
+                        }
+                        if ui.button(self.w(Msg::UnsavedDiscard)).clicked() {
+                            close = true;
+                        }
+                        if ui.button(self.w(Msg::EdKeep)).clicked() {
+                            st.closing = false;
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(!running, egui::Button::new(self.t(Text::Apply)))
@@ -299,7 +318,11 @@ impl App {
                         save_as = true;
                     }
                     if ui.button(self.t(Text::Close)).clicked() {
-                        close = true;
+                        if st.dirty() {
+                            st.closing = true;
+                        } else {
+                            close = true;
+                        }
                     }
                     ui.label(self.ws(Msg::EdLines, &[editor::line_count(&st.text).to_string()]));
                     if st.dirty() {

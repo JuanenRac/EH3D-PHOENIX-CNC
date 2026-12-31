@@ -229,14 +229,16 @@ impl App {
         let typing_text = ctx.text_edit_focused() || self.typing_prev;
         let focused = ctx.memory(|m| m.focused().is_some()) || self.focus_prev;
         let window = self.win.is_some();
+        // while something runs Esc stops it, whatever has the keyboard
+        let stops = self.can_stop();
         let (table, _) = userkeys::bound(&self.settings.key_lines, &self.settings.dock_lines);
         ctx.input_mut(|i| {
             table
                 .iter()
-                .filter(|b| {
-                    let job_key = matches!(b.shortcut, Shortcut::Pause | Shortcut::Stop);
-                    !(typing_text && job_key)
-                        && !(focused && window && b.shortcut == Shortcut::Stop)
+                .filter(|b| match b.shortcut {
+                    Shortcut::Pause => !typing_text,
+                    Shortcut::Stop => stops || !(typing_text || focused && window),
+                    _ => true,
                 })
                 .find(|b| i.consume_key(b.modifiers, b.key))
                 .map(|b| b.shortcut)
@@ -252,6 +254,12 @@ impl App {
     /// Reads the keyboard and does what it asked for.
     pub(super) fn keys(&mut self, ctx: &egui::Context) {
         if !self.settings.shortcuts {
+            // Esc stops what runs also with the shortcuts off
+            if self.can_stop()
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            {
+                self.shortcut(Shortcut::Stop);
+            }
             return;
         }
         if let Some(s) = self.pressed_shortcut(ctx) {
@@ -273,6 +281,15 @@ impl App {
             }
             return;
         }
+        // whatever window is open, what stops or holds a job that runs acts on the job first
+        if s == Shortcut::Stop && self.can_stop() {
+            self.program_stop();
+            return;
+        }
+        if s == Shortcut::Pause && self.can_pause() {
+            self.program_pause();
+            return;
+        }
         // the question before a project is written is a window too: Esc says no and nothing is started behind it. While something
         // runs the keys do what they always do, so that Esc still stops it.
         // the notice of a project saved by another program is such a window as well
@@ -286,6 +303,15 @@ impl App {
                 _ => {}
             }
             return;
+        }
+        if s == Shortcut::Stop {
+            if let Some(Win::Edit(st)) = &mut self.win {
+                // Esc does not throw away text that is not applied: it asks
+                if st.dirty() {
+                    st.closing = !st.closing;
+                    return;
+                }
+            }
         }
         if let Some(win) = &self.win {
             match s {
@@ -580,27 +606,69 @@ mod tests {
         assert!(!a.session.paused, "Space is a letter in the box");
         frame(&mut a, &ctx, Some(egui::Key::Escape), true);
         assert!(
-            a.session.running,
-            "Esc leaves the box, it does not stop the job"
+            !a.session.running,
+            "Esc stops the job, whatever has the keyboard"
         );
     }
 
     #[test]
-    fn with_a_window_open_escape_closes_it_and_the_job_goes_on() {
+    fn escape_asks_before_it_throws_away_text_of_the_editor() {
+        let mut a = app();
+        a.session.load("G0 X1");
+        a.open_window("edit");
+        let Some(Win::Edit(st)) = &mut a.win else {
+            panic!("no editor")
+        };
+        st.text.push_str("\nG0 X2");
+        a.shortcut(Shortcut::Stop);
+        assert!(
+            matches!(&a.win, Some(Win::Edit(st)) if st.closing && st.text.ends_with("X2")),
+            "the question is open and the text is there"
+        );
+    }
+
+    #[test]
+    fn a_program_that_is_in_no_file_is_not_thrown_away_without_a_question() {
+        let mut a = app();
+        // what a drawing or a wizard leaves: a program no file holds
+        a.session.load("G0 X1");
+        a.clear_program();
+        assert!(matches!(a.win, Some(Win::Unsaved(_))));
+        assert_eq!(a.session.program, ["G0 X1"], "and it is still there");
+        a.win = None;
+        a.load_example(0);
+        assert!(matches!(a.win, Some(Win::Unsaved(_))));
+        assert_eq!(a.session.program, ["G0 X1"]);
+        let Some(Win::Unsaved(what)) = a.win.take() else {
+            panic!("no question")
+        };
+        a.throw_away(what);
+        assert_ne!(a.session.program, ["G0 X1"]);
+        // an example is in the program: it goes without a question
+        a.clear_program();
+        assert!(a.win.is_none() && a.session.program.is_empty());
+    }
+
+    #[test]
+    fn with_a_window_open_one_escape_stops_the_job_and_space_holds_it() {
         let mut a = running_app();
         let ctx = egui::Context::default();
         a.win = Some(Win::About);
-        frame(&mut a, &ctx, Some(egui::Key::Escape), false);
-        assert!(a.win.is_none(), "Esc closes the window");
-        assert!(a.session.running, "and it does not stop the job");
-        a.win = Some(Win::About);
         frame(&mut a, &ctx, Some(egui::Key::Space), false);
-        assert!(
-            !a.session.paused,
-            "Space does not pause the job behind a window"
-        );
+        assert!(a.session.paused, "Space holds the job behind a window");
         frame(&mut a, &ctx, Some(egui::Key::Escape), false);
+        assert!(!a.session.running, "one Esc stops it");
+        assert!(a.win.is_some(), "the window stays for a second Esc");
         frame(&mut a, &ctx, Some(egui::Key::Escape), false);
-        assert!(!a.session.running, "with no window Esc stops");
+        assert!(a.win.is_none());
+    }
+
+    #[test]
+    fn escape_stops_the_job_with_the_shortcuts_off() {
+        let mut a = running_app();
+        let ctx = egui::Context::default();
+        a.settings.shortcuts = false;
+        frame(&mut a, &ctx, Some(egui::Key::Escape), false);
+        assert!(!a.session.running);
     }
 }

@@ -64,6 +64,8 @@ pub(super) enum Win {
     Lines(Box<lines::LinesState>),
     /// The machine on the EH3D server: its position, a jog, the emergency stop and the release of its latch.
     Machine(Box<machine::MachineState>),
+    /// The question before a program that is in no file is thrown away.
+    Unsaved(super::leave::Throw),
 }
 
 /// The settings as they are being changed; they take effect with Ok.
@@ -209,6 +211,7 @@ impl App {
         text.push('\n');
         std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         self.outside.borrow_mut().remember(path);
+        self.mark_kept();
         self.path = path.display().to_string();
         self.remember(path);
         Ok(())
@@ -315,6 +318,7 @@ impl App {
             Win::Transform(s) => self.xform_window(ctx, s),
             Win::Lines(s) => self.lines_window(ctx, s),
             Win::Machine(s) => self.machine_window(ctx, s),
+            Win::Unsaved(what) => self.unsaved_window(ctx, what),
         };
         // a window that opened another one while it closed (the end of a run asks for the summary of the next) leaves that one open
         if next.is_some() || self.win.is_none() {

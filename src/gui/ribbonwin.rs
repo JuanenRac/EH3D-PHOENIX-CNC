@@ -198,13 +198,14 @@ impl App {
         let Some((_, text)) = ribbon::EXAMPLES.get(index) else {
             return;
         };
-        if !self.may_change_program() {
+        if !self.may_change_program() || !self.may_throw(super::leave::Throw::Example(index)) {
             return;
         }
         self.queue = crate::queue::Queue::default();
         self.queue_seen = false;
         self.queue_gate = None;
         self.session.load(text);
+        self.mark_kept();
         self.bookmarks.clear();
         self.focus_line = None;
         self.path.clear();
