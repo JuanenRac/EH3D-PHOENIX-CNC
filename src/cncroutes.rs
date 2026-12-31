@@ -129,6 +129,7 @@ impl Refusal {
         Failure {
             text: self.text(lang),
             needs_login: false,
+            may_run: false,
         }
     }
 }
@@ -281,6 +282,7 @@ fn fail(e: &sc::ClientError, lang: &str) -> Failure {
     Failure {
         text: error_message(e, sc::Lang::from_tag(lang).unwrap_or(sc::Lang::En)),
         needs_login: e.needs_login(),
+        may_run: false,
     }
 }
 
