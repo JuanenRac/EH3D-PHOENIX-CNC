@@ -6,6 +6,7 @@
 //! The program sent to the EH3D server: the window sends the text of the program as a job, follows it and passes on the pause, the go-on and the stop. A job
 //! that stopped is taken up again from the line the server reached, and the server asks the operator before the first move (the job waits, and Start lets it go).
 
+use super::keepout::KeepCheck;
 use super::*;
 use crate::logwords::Lg;
 use crate::server::{job_request, Client, Follow, Start};
@@ -218,9 +219,13 @@ impl App {
     /// The job that is made when the one followed is gone, from line `skip`; or why none is made.
     pub(super) fn job_again(&mut self, skip: usize) -> Result<serde_json::Value, String> {
         let back = self.settings.resume_backoff_lines as usize;
-        match self.session.recovery_refusal(skip, back) {
-            Some(why) => Err(why),
-            None => Ok(self.program_request(skip)),
+        if let Some(why) = self.session.recovery_refusal(skip, back) {
+            return Err(why);
+        }
+        match self.keepout_check() {
+            KeepCheck::Refused(why) => Err(why),
+            KeepCheck::Unchecked(why) if !self.zones_confirmed => Err(why),
+            _ => Ok(self.program_request(skip)),
         }
     }
 

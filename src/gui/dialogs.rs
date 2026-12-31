@@ -335,6 +335,7 @@ impl App {
 
     fn resume_window(&mut self, ctx: &egui::Context, r: crate::recovery::Recovery) -> Option<Win> {
         let mut answer: Option<bool> = None;
+        let mut zones = self.resume_zones.take();
         self.window(self.t(Text::ResumeTitle))
             .resizable(false)
             .show(ctx, |ui| {
@@ -348,9 +349,18 @@ impl App {
                     r.next + 1,
                     r.total
                 ));
+                if let Some((why, ok)) = zones.as_mut() {
+                    ui.add_space(6.0);
+                    ui.colored_label(col(self.theme.danger), why.as_str());
+                    ui.checkbox(ok, self.w(crate::words::Msg::KeepUncheckedConfirm));
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button(self.t(Text::ResumeContinue)).clicked() {
+                    let can = zones.as_ref().is_none_or(|(_, ok)| *ok);
+                    if ui
+                        .add_enabled(can, egui::Button::new(self.t(Text::ResumeContinue)))
+                        .clicked()
+                    {
                         answer = Some(true);
                     }
                     if ui.button(self.t(Text::ResumeCancel)).clicked() {
@@ -358,9 +368,11 @@ impl App {
                     }
                 });
             });
+        self.resume_zones = zones;
         match answer {
             Some(true) => self.take_up_again(r),
             Some(false) => {
+                self.resume_zones = None;
                 self.forget_recovery();
                 None
             }
@@ -370,6 +382,8 @@ impl App {
 
     /// The operator said to go on with the program that was left in the middle.
     fn take_up_again(&mut self, r: crate::recovery::Recovery) -> Option<Win> {
+        // the tick of the window, when it asked
+        let yes = self.resume_zones.take().is_some_and(|(_, ok)| ok);
         self.open(Path::new(&r.file));
         let same_program = self.session.program.len() == r.total
             && (r.sha256.is_empty()
@@ -377,6 +391,9 @@ impl App {
         if same_program && !r.job.is_empty() {
             // the program was sent to the server: its job is followed again, or made again from the line it reached; the server waits for the
             // operator before the first move
+            if self.zones_to_ask(yes) {
+                return Some(Win::Resume(r));
+            }
             self.recovery_saved = Some(r.next);
             self.attach_to_server(r.job.clone(), r.next);
         } else if same_program && r.shifted {
@@ -390,6 +407,10 @@ impl App {
         {
             self.session.log.push(why);
             self.forget_recovery();
+        } else if same_program && self.zones_to_ask(yes) {
+            return Some(Win::Resume(r));
+        } else if same_program && self.zones_refused() {
+            // the log says why; the mark of where it stopped stays, to be offered again once the boxes or the machine are put right
         } else if same_program {
             // it waits paused: the operator checks the machine and presses Resume; the controller is first brought back to the state of the program
             if self.session.resume_at_safe(
@@ -407,6 +428,21 @@ impl App {
             self.forget_recovery();
         }
         None
+    }
+
+    /// Takes the yes of the window when it was given, and says whether the zones of the loaded program still have to be asked about.
+    fn zones_to_ask(&mut self, yes: bool) -> bool {
+        self.zones_confirmed = false;
+        if yes {
+            self.take_the_yes();
+        }
+        match self.keepout_check() {
+            crate::gui::keepout::KeepCheck::Unchecked(why) if !self.zones_confirmed => {
+                self.resume_zones = Some((why, false));
+                true
+            }
+            _ => false,
+        }
     }
 
     fn about_window(&mut self, ctx: &egui::Context) -> Option<Win> {
@@ -1441,6 +1477,16 @@ mod tests {
         assert!(a.session.log.iter().any(|l| l.contains("clamp")));
         // nor is a job of the server made again from that line
         assert!(a.job_again(4).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_program_left_in_the_middle_is_prepared_once_the_unchecked_zones_are_ticked() {
+        let program = "G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nG1 X31 F100\nM30";
+        let (mut a, r, dir) = left_in_the_middle("ticked", program);
+        a.resume_zones = Some((String::new(), true));
+        assert!(a.take_up_again(r).is_none());
+        assert!(a.session.paused && !a.session.resume_preamble.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

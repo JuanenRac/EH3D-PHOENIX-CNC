@@ -280,6 +280,8 @@ pub struct App {
     start_unchecked: bool,
     /// The operator said yes to the run in progress, whose keep-out boxes cannot be tested.
     zones_confirmed: bool,
+    /// The window of the program left in the middle asks about zones that cannot be checked: the reason, and whether it was ticked.
+    resume_zones: Option<(String, bool)>,
     shot: Option<Shot>,
     /// The line at which the recovery file was last written (None: nothing is saved for the program that runs).
     recovery_saved: Option<usize>,
@@ -487,6 +489,7 @@ impl App {
             start_at: o.start.then_some(4),
             start_unchecked: o.unchecked_zones,
             zones_confirmed: false,
+            resume_zones: None,
             recovery_saved: None,
             server: None,
             server_estops: Vec::new(),
