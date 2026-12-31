@@ -592,11 +592,13 @@ mod tests {
         a.save_state(&state).unwrap();
         let b = Queue::load_state(&state, 100).unwrap();
         assert_eq!(b.items.len(), 2);
-        // a program whose file is gone is left out
+        // a program whose file is gone (a drive that is not connected) is kept and marked, so the next save does not lose it
         std::fs::remove_file(&files[0]).unwrap();
-        assert_eq!(Queue::load_state(&state, 100).unwrap().items.len(), 1);
+        let c = Queue::load_state(&state, 100).unwrap();
+        assert_eq!(c.items.len(), 2);
+        assert!(c.name_of(0).ends_with("(!)") && !c.name_of(1).ends_with("(!)"));
         std::fs::remove_file(&files[1]).unwrap();
-        assert!(Queue::load_state(&state, 100).is_none());
+        assert_eq!(Queue::load_state(&state, 100).unwrap().items.len(), 2);
         // a queue with nothing to run takes the file away, and taking it away twice is not an error
         a.skip(0);
         a.skip(1);

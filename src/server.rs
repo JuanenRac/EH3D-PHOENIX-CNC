@@ -1341,4 +1341,50 @@ mod tests {
         let again = c.login_if_needed("admin", "secret-password").unwrap();
         assert!(again.is_some());
     }
+
+    #[test]
+    fn a_start_that_was_not_confirmed_nor_cancelled_is_followed_or_said() {
+        let made = ok("POST /api/v1/machines/router/jobs", r#"{"id":"j1"}"#);
+        let start = ("POST /api/v1/jobs/j1/start", 500, "{}".to_string());
+        let cancel = ("POST /api/v1/jobs/j1/cancel", 500, "{}".to_string());
+        let (stand, _) = stand_in(vec![
+            made.clone(),
+            start.clone(),
+            cancel.clone(),
+            ok("GET /api/v1/jobs/j1", r#"{"id":"j1","state":"running"}"#),
+        ]);
+        let got = conn(stand).send(&serde_json::json!({})).unwrap();
+        assert_eq!(got.state, "running");
+        let (stand, _) = stand_in(vec![
+            made,
+            start,
+            cancel,
+            ("GET /api/v1/jobs/j1", 500, "{}".to_string()),
+        ]);
+        let why = conn(stand).send(&serde_json::json!({})).unwrap_err();
+        assert!(why.text.contains("may be moving"), "{}", why.text);
+    }
+
+    #[test]
+    fn a_pause_that_does_not_arrive_says_that_the_job_may_still_run() {
+        let (stand, _) = stand_in(vec![
+            ok("POST /api/v1/machines/router/jobs", r#"{"id":"j1"}"#),
+            ok(
+                "POST /api/v1/jobs/j1/start",
+                r#"{"id":"j1","state":"running"}"#,
+            ),
+            ok("GET /api/v1/jobs/j1", r#"{"id":"j1","state":"running"}"#),
+            ("POST /api/v1/jobs/j1/pause", 500, "{}".to_string()),
+        ]);
+        let f = Follow::start_over(conn(stand), Start::Send(serde_json::json!({})));
+        f.pause();
+        for _ in 0..400 {
+            if f.snapshot().failed_orders > 0 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        let said = f.snapshot().error.unwrap_or_default();
+        assert!(said.contains("may still be running"), "{said}");
+    }
 }

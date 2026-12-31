@@ -870,4 +870,17 @@ decimals = 2\ncomments = strip\ncase = upper\n";
             ["N3 G01 X5", "N4 G0 X1*12"]
         );
     }
+
+    #[test]
+    fn the_header_and_the_footer_stay_inside_the_marks_and_before_the_end() {
+        let (p, _) = Post::parse("header = (made by the post)\nfooter = M5\n");
+        assert_eq!(
+            p.apply(&lines("%\nG0 X0\nM30\n%")),
+            ["%", "(made by the post)", "G0 X0", "M5", "M30", "%"]
+        );
+        assert_eq!(
+            p.apply(&lines("G0 X0\nM2")),
+            ["(made by the post)", "G0 X0", "M5", "M2"]
+        );
+    }
 }

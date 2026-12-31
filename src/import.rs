@@ -2424,4 +2424,54 @@ mod tests {
         assert_eq!(read_file(&t, &cfg()), Err(Fail::NotRecognised));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn what_a_dxf_hides_is_not_cut() {
+        let line = |layer: &str, x: u32, extra: &str| {
+            format!("0\nLINE\n8\n{layer}\n{extra}10\n{x}\n20\n0\n11\n{x}\n21\n10\n")
+        };
+        let dxf = format!(
+            "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\ncut\n70\n0\n62\n7\n0\nLAYER\n2\noff\n70\n0\n62\n-7\n0\nLAYER\n2\nfrozen\n70\n1\n62\n7\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}{}{}0\nENDSEC\n0\nEOF\n",
+            line("cut", 1, ""),
+            line("off", 2, ""),
+            line("frozen", 3, ""),
+            line("cut", 4, "60\n1\n"),
+        );
+        let d = read(Format::Dxf, dxf.as_bytes(), &cfg()).unwrap();
+        assert_eq!(d.paths.len(), 1, "{:?}", d.paths);
+    }
+
+    #[test]
+    fn an_svg_whose_width_is_no_real_length_says_that_its_size_was_supposed() {
+        for head in [
+            r#"<svg viewBox="0 0 100 100">"#,
+            r#"<svg width="100%" viewBox="0 0 100 100">"#,
+        ] {
+            let svg = format!(r#"{head}<line x1="0" y1="0" x2="10" y2="0"/></svg>"#);
+            let d = read(Format::Svg, svg.as_bytes(), &cfg()).unwrap();
+            assert!(d.notes.contains(&Note::UnitsAssumedPixels), "{head}");
+        }
+        let svg = r#"<svg height="200mm" viewBox="0 0 100 100"><line x1="0" y1="0" x2="10" y2="0"/></svg>"#;
+        let d = read(Format::Svg, svg.as_bytes(), &cfg()).unwrap();
+        assert!(!d.notes.contains(&Note::UnitsAssumedPixels));
+        assert!(
+            (d.paths[0].points[1].0 - 20.0).abs() < 1e-9,
+            "{:?}",
+            d.paths
+        );
+    }
+
+    #[test]
+    fn a_plotter_command_cut_over_lines_or_stuck_to_the_pen_is_read_whole() {
+        let same = |a: &str, b: &str| {
+            let a = read(Format::Hpgl, a.as_bytes(), &cfg()).unwrap();
+            let b = read(Format::Hpgl, b.as_bytes(), &cfg()).unwrap();
+            assert_eq!(a.paths, b.paths);
+        };
+        same("PU0,0;PD400,0,\n400,400;PU;", "PU0,0;PD400,0,400,400;PU;");
+        same(
+            "PU0,0;PD400,0;SP1PU1000,1000;PD1400,1000;PU;",
+            "PU0,0;PD400,0;SP1;PU1000,1000;PD1400,1000;PU;",
+        );
+    }
 }

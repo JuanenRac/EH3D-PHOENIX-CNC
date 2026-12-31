@@ -462,4 +462,22 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn a_library_is_replaced_whole_and_one_that_is_too_big_is_said() {
+        let dir = std::env::temp_dir().join(format!("cnc_mat_whole_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        let path = library_path(&settings);
+        std::fs::write(&path, "old\n").unwrap();
+        // a second name of the old file keeps its text when the new one is put in place, and does not when it is emptied and written
+        let second = dir.join("second.txt");
+        let _ = std::fs::remove_file(&second);
+        std::fs::hard_link(&path, &second).unwrap();
+        save(&settings, &[], true).unwrap();
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "old\n");
+        std::fs::write(&path, vec![b'#'; MAX_FILE_BYTES as usize + 1]).unwrap();
+        assert!(read(&settings).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

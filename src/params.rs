@@ -1577,4 +1577,11 @@ mod tests {
         assert_eq!(e.remark().as_ref(), Some(why));
         assert!(e.remark_text("en").starts_with("Line 1: the parameter"));
     }
+
+    #[test]
+    fn a_subprogram_written_twice_and_a_branch_after_the_else_are_refused() {
+        refused("o100 sub\nG1 X1\no100 endsub\no100 sub\nG1 X2\no100 endsub\no100 call\nM30");
+        refused("o1 if [1]\nG1 X1\no1 else\nG1 X2\no1 elseif [1]\nG1 X3\no1 endif\nM30");
+        refused("o1 if [1]\nG1 X1\no1 else\nG1 X2\no1 else\nG1 X3\no1 endif\nM30");
+    }
 }

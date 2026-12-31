@@ -1374,4 +1374,12 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_shape_flashed_on_the_outline_is_said_to_be_left_out() {
+        let (i, p) = cfgs();
+        let flashed = OUTLINE.replace("M02*", "%ADD11C,5.000*%\nD11*\nX200000Y150000D03*\nM02*");
+        let job = import_bytes("e.gko", flashed.as_bytes(), &i, &p, &Ask::default()).unwrap();
+        assert!(job.notes.contains(&Note::PcbNotDrawn), "{:?}", job.notes);
+    }
 }

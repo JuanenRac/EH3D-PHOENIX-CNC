@@ -855,4 +855,16 @@ mod tests {
         };
         assert_eq!(run(&t, "G21 G90\nG1 X10 F100\nM30")[1], "G1 X10 Y4 F100");
     }
+
+    #[test]
+    fn a_mirror_with_a_scale_refuses_a_compensation_given_by_its_diameter() {
+        let both = Transform {
+            mirror_y: true,
+            scale: 2.0,
+            ..Transform::default()
+        };
+        for code in ["G41.1 D3", "G42.1 D3"] {
+            assert!(both.apply(&[code.to_string()]).is_err(), "{code}");
+        }
+    }
 }

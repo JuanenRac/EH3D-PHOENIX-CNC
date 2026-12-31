@@ -364,4 +364,29 @@ mod tests {
         };
         assert!(p.server);
     }
+
+    #[test]
+    fn a_summary_is_measured_again_when_another_program_is_loaded_under_it() {
+        let mut a = app();
+        a.session.load("G1 X10 F100");
+        a.request_start();
+        let Some(Win::Summary(p)) = a.win.take() else {
+            panic!("no summary")
+        };
+        a.session.load("G1 X450 F100");
+        a.settings.travel[0] = (0.0, 300.0);
+        let ctx = egui::Context::default();
+        let mut given = Some(p);
+        let mut back = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            if let Some(p) = given.take() {
+                back = a.summary_window(ui.ctx(), p);
+            }
+        })
+        .drop_without_applying_deltas();
+        let Some(Win::Summary(p)) = back else {
+            panic!("the summary was closed")
+        };
+        assert!(!p.report.within_travel());
+    }
 }

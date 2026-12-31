@@ -443,4 +443,13 @@ mod tests {
         assert!(Library::parse("", 10).problems.is_empty());
         assert!(Library::parse("\u{feff}[a]\nM5\n", 10).get("a").is_some());
     }
+
+    #[test]
+    fn a_file_of_macros_that_is_too_big_is_a_problem_and_not_an_empty_library() {
+        let path = std::env::temp_dir().join(format!("cnc_macros_big_{}.txt", std::process::id()));
+        std::fs::write(&path, vec![b'#'; MAX_FILE_BYTES as usize + 1]).unwrap();
+        let lib = Library::read(&path, 200);
+        assert_eq!(lib.problems.len(), 1, "{:?}", lib.problems);
+        let _ = std::fs::remove_file(&path);
+    }
 }

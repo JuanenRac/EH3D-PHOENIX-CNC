@@ -1593,4 +1593,11 @@ mod tests {
             assert!(h.contains(w), "{w}");
         }
     }
+
+    #[test]
+    fn a_mistyped_option_with_one_dash_is_not_taken_for_a_file() {
+        assert!(parse("-import board.gbr").is_err());
+        assert!(parse("-x").is_err());
+        assert!(parse("part.nc").is_ok());
+    }
 }

@@ -945,4 +945,17 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn an_answer_that_does_not_say_latched_is_not_taken_for_a_stop() {
+        let (mut c, _) = client(
+            "router",
+            vec![(
+                "POST /api/v1/work/machines/router/emergency-stop",
+                200,
+                "<html>sign in</html>".to_string(),
+            )],
+        );
+        assert!(emergency_stop(&mut c, "en").is_err());
+    }
 }

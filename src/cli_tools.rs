@@ -2708,4 +2708,23 @@ mod tests {
         assert_eq!(missing.code, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn a_wizard_and_an_import_make_nothing_while_a_line_of_the_motion_file_cannot_be_used() {
+        let s = Settings::default();
+        let dir = std::env::temp_dir().join(format!("cnc_bad_motion_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        std::fs::write(
+            dir.join("phoenix-cnc-motion.txt"),
+            "pocket_rect = on\nrect_depth = deep\n",
+        )
+        .unwrap();
+        let r = run_with(&options(&["--pocket-rect"]), &s, Some(&settings));
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+        let drawing = Temp::new("drawing.plt", "IN;PU0,0;PD400,0;PU;");
+        let r = run_with(&options(&["--import", &drawing.arg()]), &s, Some(&settings));
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

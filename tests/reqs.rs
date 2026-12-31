@@ -329,3 +329,23 @@ fn the_scope_says_what_the_program_never_decides() {
     assert!(text.contains("emergency stop"));
     assert!(text.contains("limits"));
 }
+
+#[test]
+fn every_workflow_builds_against_the_same_core_libraries() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/workflows");
+    let mut refs = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(v) = line.strip_prefix("CORE_LIBS_REF:") {
+                refs.insert(v.trim().trim_matches('"').to_string());
+            } else if line.starts_with("SIBLING_REFS:") {
+                if let Some((_, v)) = line.split_once("EH3D-CORE-LIBS=") {
+                    refs.insert(v.trim_end_matches('"').to_string());
+                }
+            }
+        }
+    }
+    assert!(refs.len() <= 1, "{refs:?}");
+}

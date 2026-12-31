@@ -321,3 +321,32 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eh3d_controller::State;
+
+    #[test]
+    fn the_emergency_stop_reaches_the_server_machine_that_was_given_no_job() {
+        let mut a = App::isolated();
+        // nothing answers at this address
+        a.settings.server_address = "127.0.0.1:1".to_string();
+        a.settings.server_machine = "router".to_string();
+        a.emergency_stop();
+        assert_eq!(a.server_estops.len(), 1);
+    }
+
+    #[test]
+    fn a_program_held_by_its_own_stop_can_be_gone_on_with() {
+        let mut a = App::isolated();
+        a.session.load("G0 X1\nM0\nG0 X2");
+        a.session.running = true;
+        a.session.next = 2;
+        a.session.status.state = State::Hold;
+        assert!(a.can_start());
+        a.session.start();
+        // it goes on: it does not start over
+        assert_eq!(a.session.next, 2);
+    }
+}
