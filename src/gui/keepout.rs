@@ -326,7 +326,8 @@ mod tests {
 
     #[test]
     fn another_work_coordinate_system_stops_the_start_when_boxes_are_set() {
-        assert!(refused_for("G21 G90\nG55\nG0 X100 Y100\nM30").is_some());
+        // a path clear of the clamp as the numbers read, in a system whose zero is somewhere else
+        assert!(refused_for("G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nM30").is_some());
     }
 
     #[test]

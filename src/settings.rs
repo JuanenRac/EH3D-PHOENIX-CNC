@@ -1071,8 +1071,10 @@ mod tests {
     fn a_word_that_is_neither_yes_nor_no_keeps_the_value_there_was() {
         let d = Settings::default();
         let s = Settings::parse(
-            "confirm_start = nope\nkeepout_reject = si\nprogcheck = \nshow_log = off\n",
+            "confirm_start = nope\nkeepout_reject = si\nprogcheck = \nshow_log = off\nprogram_system_commands = nope\n",
         );
+        // off by default: a mistake does not turn it on
+        assert!(!s.program_system_commands);
         assert_eq!(s.confirm_start, d.confirm_start);
         assert_eq!(s.tuning.keepout_reject, d.tuning.keepout_reject);
         assert_eq!(s.tuning.progcheck, d.tuning.progcheck);
