@@ -70,7 +70,7 @@ impl App {
         }
         // a box that could not be read is not a box that is not there
         if let Some(line) = t.bad_keepouts.first() {
-            return Some(self.ws(Msg::KeepBadLine, &[line.clone()]));
+            return Some(self.ws(Msg::KeepBadLine, std::slice::from_ref(line)));
         }
         if t.keepouts.is_empty() {
             return None;

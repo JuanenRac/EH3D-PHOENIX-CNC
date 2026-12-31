@@ -343,6 +343,12 @@ fn outline_paths(scene: &Scene, join: f64) -> (Vec<Vec<Pt>>, Vec<Vec<Pt>>) {
             _ => {}
         }
     }
+    // a side drawn a second time, either way round, is the same side: chained twice it would give a loop that is not there
+    let mut drawn = std::collections::HashSet::new();
+    segs.retain(|(a, b)| {
+        let (a, b) = (key(*a, q), key(*b, q));
+        !drawn.contains(&(b, a)) && drawn.insert((a, b))
+    });
     let mut ends: HashMap<Key, Vec<usize>> = HashMap::new();
     for (i, (a, b)) in segs.iter().enumerate() {
         ends.entry(key(*a, q)).or_default().push(i);

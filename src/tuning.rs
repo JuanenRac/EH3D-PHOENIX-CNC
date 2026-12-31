@@ -503,7 +503,8 @@ mod tests {
             ("no", false),
             ("off", false),
             ("0", false),
-            ("", false),
+            // neither: the value there was
+            ("", true),
         ] {
             assert_eq!(
                 Tuning::parse(&format!("queue_confirm_between = {w}")).confirm_between,

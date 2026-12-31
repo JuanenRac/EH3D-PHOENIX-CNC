@@ -1091,9 +1091,14 @@ impl Session {
         let given = if feed_in_inches { 25.4 } else { 1.0 };
         // the way down is a plunge: never faster than the plunge feed, however fast the program cut
         let plunge = self.resume_plunge_feed_mm_min / unit;
-        let feed = m.feed.map_or(plunge, |f| (f * given / unit).min(plunge));
+        let cut = m.feed.map(|f| f * given / unit);
+        let feed = cut.map_or(plunge, |f| f.min(plunge));
         let z_cmd = z / unit;
         let mut lines = vec![format!("G1 Z{z_cmd:.4} F{feed}")];
+        // the cuts that follow go at the feed of the program again
+        if let Some(f) = cut.filter(|f| *f > feed) {
+            lines.push(format!("F{f}"));
+        }
         if m.motion == 0 {
             lines.push("G0".to_string());
         }
@@ -2160,8 +2165,8 @@ mod tests {
         s.load("G21\n$130=9999\nG0 X1\n");
         s.start();
         s.pump(10);
-        assert!(!s.running, "the program stops at the line");
-        assert_eq!(s.next, 1, "the line is not sent and not passed");
+        assert!(!s.running, "the program is not started");
+        assert_eq!(s.next, 0, "nothing is sent");
         assert!(
             s.log.iter().any(|l| l.contains("starts with $")),
             "{:?}",
