@@ -1030,6 +1030,28 @@ mod tests {
     }
 
     #[test]
+    fn the_token_kept_for_one_server_is_not_given_to_another() {
+        let dir = std::env::temp_dir().join(format!("phoenix-cnc-two-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.cfg");
+        let vault = eh3d_serverclient::MemoryVault::default();
+        let read = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            Settings::load_with_keychain(&file, Some(&vault))
+                .0
+                .server_token
+        };
+        let first = "server_address = 10.20.30.40:18200\n";
+        assert_eq!(
+            read(&format!("{first}server_token = tok-of-the-first\n")),
+            "tok-of-the-first"
+        );
+        assert_eq!(read("server_address = 10.20.30.41:18200\n"), "");
+        assert_eq!(read(first), "tok-of-the-first");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_colours_of_the_program_are_a_theme_of_their_own_in_the_file() {
         // a new file has them, and says so
         let new = Settings::default();

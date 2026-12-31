@@ -473,6 +473,36 @@ mod tests {
         assert_eq!(b.session.next, 3);
     }
 
+    /// A program that goes into the clamp on its fourth line, and one that goes to another coordinate system on its third.
+    const INTO_THE_CLAMP: &str = "G21 G90\nG0 Y5\nG0 Z5\nG1 X15 F100\nG1 X16\nG1 X17\nM30";
+    const OTHER_SYSTEM: &str = "G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nG1 X31 F100\nM30";
+
+    fn app_with_a_clamp(program: &str) -> App {
+        let mut a = app_with(program);
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = clamp 10 0 -10 20 20 10\n");
+        a
+    }
+
+    #[test]
+    fn a_start_from_a_line_is_not_prepared_when_the_program_enters_a_keep_out_box() {
+        let mut a = app_with_a_clamp(INTO_THE_CLAMP);
+        assert!(!a.prepare_start_at(5, true));
+        assert!(!a.session.running && a.session.resume_preamble.is_empty());
+        assert!(a.session.log.iter().any(|l| l.contains("clamp")));
+    }
+
+    #[test]
+    fn a_start_from_a_line_is_not_prepared_unasked_when_the_zones_cannot_be_checked() {
+        let mut a = app_with_a_clamp(OTHER_SYSTEM);
+        assert!(!a.prepare_start_at(4, true));
+        assert!(!a.session.running && a.session.resume_preamble.is_empty());
+        assert!(a
+            .session
+            .log
+            .iter()
+            .any(|l| l.contains("--unchecked-zones")));
+    }
+
     #[test]
     fn a_start_that_cannot_be_rebuilt_is_refused_and_nothing_is_prepared() {
         let mut a = app_with("G21 G90\nG91\nG1 X1 F10\nG1 X1");

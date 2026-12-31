@@ -342,6 +342,25 @@ mod tests {
     }
 
     #[test]
+    fn a_login_is_not_given_to_a_job_on_another_server() {
+        let sim = SimServer::new();
+        let s = settings();
+        let (mut p, store) = pane(&sim, &s);
+        let mut work = s.clone();
+        p.handle(Action::OpenLogin, &mut work);
+        p.panel.login.name = "admin".into();
+        p.panel.login.password = "secret-password".into();
+        p.handle(Action::SubmitLogin, &mut work);
+        assert!(store.is_logged());
+        work.server_address = "10.20.30.41:18200".into();
+        let job = crate::server::Client::from_settings(&work)
+            .unwrap()
+            .with_login(store.clone())
+            .connect();
+        assert!(!job.has_login());
+    }
+
+    #[test]
     fn a_wrong_password_keeps_the_window_open_and_logs_nothing_in() {
         let sim = SimServer::new();
         let s = settings();

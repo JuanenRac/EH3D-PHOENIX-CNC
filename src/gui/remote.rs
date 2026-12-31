@@ -206,19 +206,22 @@ impl App {
     /// Takes up a job the server already has (the program was closed while it ran); if it ended without finishing, the program goes on from `skip`.
     pub(super) fn attach_to_server(&mut self, id: String, skip: usize) {
         // a job that still runs is followed; a new one is made only where the program can really go on from
-        let refusal = self
-            .session
-            .recovery_refusal(skip, self.settings.resume_backoff_lines as usize);
+        let again = self.job_again(skip);
         let Some(client) = self.server_client() else {
             self.log_note(Lg::SrvNoSettings);
             return;
         };
-        let again = match refusal {
-            Some(why) => Err(why),
-            None => Ok(self.program_request(skip)),
-        };
         self.start_following(Follow::start(client, Start::Attach { id, again }));
         self.log_tell(Lg::SrvFollowing, &[(skip + 1).to_string()]);
+    }
+
+    /// The job that is made when the one followed is gone, from line `skip`; or why none is made.
+    pub(super) fn job_again(&mut self, skip: usize) -> Result<serde_json::Value, String> {
+        let back = self.settings.resume_backoff_lines as usize;
+        match self.session.recovery_refusal(skip, back) {
+            Some(why) => Err(why),
+            None => Ok(self.program_request(skip)),
+        }
     }
 
     fn start_following(&mut self, f: Follow) {
