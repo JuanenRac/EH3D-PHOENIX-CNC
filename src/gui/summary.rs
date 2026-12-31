@@ -98,6 +98,15 @@ impl App {
             self.session.log.push(why);
             return true;
         }
+        self.zones_refused()
+    }
+
+    /// Whether the keep-out boxes keep the loaded program from moving the machine: it enters one, or it cannot be tested and the operator has not
+    /// said yes. The reason is put in the log. A start and the preparation of a start from a line ask it.
+    pub(super) fn zones_refused(&mut self) -> bool {
+        if self.session.program.is_empty() {
+            return false;
+        }
         match self.keepout_check() {
             KeepCheck::Clear => false,
             KeepCheck::Refused(why) => {
@@ -123,7 +132,7 @@ impl App {
     }
 
     /// The operator said yes to a program whose keep-out boxes cannot be tested: it goes in the log with the warning.
-    fn take_the_yes(&mut self) {
+    pub(super) fn take_the_yes(&mut self) {
         if let KeepCheck::Unchecked(why) = self.keepout_check() {
             self.zones_confirmed = true;
             self.session.log.push(why);

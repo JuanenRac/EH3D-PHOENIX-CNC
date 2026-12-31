@@ -335,6 +335,7 @@ impl App {
 
     fn resume_window(&mut self, ctx: &egui::Context, r: crate::recovery::Recovery) -> Option<Win> {
         let mut answer: Option<bool> = None;
+        let mut zones = self.resume_zones.take();
         self.window(self.t(Text::ResumeTitle))
             .resizable(false)
             .show(ctx, |ui| {
@@ -348,9 +349,18 @@ impl App {
                     r.next + 1,
                     r.total
                 ));
+                if let Some((why, ok)) = zones.as_mut() {
+                    ui.add_space(6.0);
+                    ui.colored_label(col(self.theme.danger), why.as_str());
+                    ui.checkbox(ok, self.w(crate::words::Msg::KeepUncheckedConfirm));
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button(self.t(Text::ResumeContinue)).clicked() {
+                    let can = zones.as_ref().is_none_or(|(_, ok)| *ok);
+                    if ui
+                        .add_enabled(can, egui::Button::new(self.t(Text::ResumeContinue)))
+                        .clicked()
+                    {
                         answer = Some(true);
                     }
                     if ui.button(self.t(Text::ResumeCancel)).clicked() {
@@ -358,51 +368,80 @@ impl App {
                     }
                 });
             });
+        self.resume_zones = zones;
         match answer {
-            Some(true) => {
-                self.open(Path::new(&r.file));
-                let same_program = self.session.program.len() == r.total
-                    && (r.sha256.is_empty()
-                        || r.sha256 == crate::recovery::program_hash(&self.session.program));
-                if same_program && !r.job.is_empty() {
-                    // the program was sent to the server: its job is followed again, or made again from the line it reached; the server waits for the
-                    // operator before the first move
-                    self.recovery_saved = Some(r.next);
-                    self.attach_to_server(r.job.clone(), r.next);
-                } else if same_program && r.shifted {
-                    // a shift of the zero given by hand is gone with the reset, and nothing gives it back
-                    self.log_note(crate::logwords::Lg::ResHandShift);
-                    self.forget_recovery();
-                } else if let Some(why) = self
-                    .session
-                    .recovery_refusal(r.next, self.settings.resume_backoff_lines as usize)
-                    .filter(|_| same_program)
-                {
-                    self.session.log.push(why);
-                    self.forget_recovery();
-                } else if same_program {
-                    // it waits paused: the operator checks the machine and presses Resume; the controller is first brought back to the state of the program
-                    if self.session.resume_at_safe(
-                        r.next,
-                        self.settings.resume_safe_z_mm,
-                        self.settings.resume_spindle_wait_s,
-                    ) {
-                        self.recovery_saved = Some(r.next);
-                    } else {
-                        // the state at that line cannot be rebuilt (the log says why): nothing is safe to go on from
-                        self.forget_recovery();
-                    }
-                } else {
-                    // the file is not the one that was running (it changed): nothing is safe to go on from
-                    self.forget_recovery();
-                }
-                None
-            }
+            Some(true) => self.take_up_again(r),
             Some(false) => {
+                self.resume_zones = None;
                 self.forget_recovery();
                 None
             }
             None => Some(Win::Resume(r)),
+        }
+    }
+
+    /// The operator said to go on with the program that was left in the middle.
+    fn take_up_again(&mut self, r: crate::recovery::Recovery) -> Option<Win> {
+        // the tick of the window, when it asked
+        let yes = self.resume_zones.take().is_some_and(|(_, ok)| ok);
+        self.open(Path::new(&r.file));
+        let same_program = self.session.program.len() == r.total
+            && (r.sha256.is_empty()
+                || r.sha256 == crate::recovery::program_hash(&self.session.program));
+        if same_program && !r.job.is_empty() {
+            // the program was sent to the server: its job is followed again, or made again from the line it reached; the server waits for the
+            // operator before the first move
+            if self.zones_to_ask(yes) {
+                return Some(Win::Resume(r));
+            }
+            self.recovery_saved = Some(r.next);
+            self.attach_to_server(r.job.clone(), r.next);
+        } else if same_program && r.shifted {
+            // a shift of the zero given by hand is gone with the reset, and nothing gives it back
+            self.log_note(crate::logwords::Lg::ResHandShift);
+            self.forget_recovery();
+        } else if let Some(why) = self
+            .session
+            .recovery_refusal(r.next, self.settings.resume_backoff_lines as usize)
+            .filter(|_| same_program)
+        {
+            self.session.log.push(why);
+            self.forget_recovery();
+        } else if same_program && self.zones_to_ask(yes) {
+            return Some(Win::Resume(r));
+        } else if same_program && self.zones_refused() {
+            // the log says why; the mark of where it stopped stays, to be offered again once the boxes or the machine are put right
+        } else if same_program {
+            // it waits paused: the operator checks the machine and presses Resume; the controller is first brought back to the state of the program
+            if self.session.resume_at_safe(
+                r.next,
+                self.settings.resume_safe_z_mm,
+                self.settings.resume_spindle_wait_s,
+            ) {
+                self.recovery_saved = Some(r.next);
+            } else {
+                // the state at that line cannot be rebuilt (the log says why): nothing is safe to go on from
+                self.forget_recovery();
+            }
+        } else {
+            // the file is not the one that was running (it changed): nothing is safe to go on from
+            self.forget_recovery();
+        }
+        None
+    }
+
+    /// Takes the yes of the window when it was given, and says whether the zones of the loaded program still have to be asked about.
+    fn zones_to_ask(&mut self, yes: bool) -> bool {
+        self.zones_confirmed = false;
+        if yes {
+            self.take_the_yes();
+        }
+        match self.keepout_check() {
+            crate::gui::keepout::KeepCheck::Unchecked(why) if !self.zones_confirmed => {
+                self.resume_zones = Some((why, false));
+                true
+            }
+            _ => false,
         }
     }
 
@@ -1409,5 +1448,55 @@ mod tests {
             .log
             .iter()
             .any(|l| l.contains("7q")));
+    }
+
+    /// A program in a file and the mark of where a run of it stopped, with a clamp on the table.
+    fn left_in_the_middle(tag: &str, program: &str) -> (App, crate::recovery::Recovery, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("phoenix-cnc-left-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("job.nc");
+        std::fs::write(&file, program).unwrap();
+        let mut a = App::isolated();
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = clamp 10 0 -10 20 20 10\n");
+        let r = crate::recovery::Recovery {
+            file: file.display().to_string(),
+            next: 4,
+            total: program.lines().count(),
+            ..Default::default()
+        };
+        (a, r, dir)
+    }
+
+    #[test]
+    fn a_program_left_in_the_middle_is_not_prepared_into_a_keep_out_box() {
+        let program = "G21 G90\nG0 Y5\nG0 Z5\nG1 X15 F100\nG1 X16\nG1 X17\nM30";
+        let (mut a, r, dir) = left_in_the_middle("box", program);
+        a.take_up_again(r);
+        assert!(!a.session.running && a.session.resume_preamble.is_empty());
+        assert!(a.session.log.iter().any(|l| l.contains("clamp")));
+        // nor is a job of the server made again from that line
+        assert!(a.job_again(4).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_program_left_in_the_middle_is_prepared_once_the_unchecked_zones_are_ticked() {
+        let program = "G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nG1 X31 F100\nM30";
+        let (mut a, r, dir) = left_in_the_middle("ticked", program);
+        a.resume_zones = Some((String::new(), true));
+        assert!(a.take_up_again(r).is_none());
+        assert!(a.session.paused && !a.session.resume_preamble.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_program_left_in_the_middle_asks_before_it_is_prepared_with_unchecked_zones() {
+        let program = "G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nG1 X31 F100\nM30";
+        let (mut a, r, dir) = left_in_the_middle("system", program);
+        a.take_up_again(r);
+        assert!(!a.session.running && a.session.resume_preamble.is_empty());
+        assert!(a.job_again(4).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

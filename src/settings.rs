@@ -837,7 +837,8 @@ impl Settings {
         Settings::read(path).unwrap_or_default()
     }
 
-    /// As [`Settings::load`], with the token of the server taken from the keychain of the system (`vault`; see `eh3d_serverclient::keychain`): a token
+    /// As [`Settings::load`], with the token of the server taken from the keychain of the system (`vault`; see `eh3d_serverclient::keychain`), where it
+    /// is kept under the address of the server: a token
     /// still written in the file is moved into the keychain and the file is written again without it. With no keychain (or `server_token_keychain`
     /// off) the token stays in the file, which is made readable only by its owner. Gives the warning to show, if any.
     pub fn load_with_keychain(
@@ -848,6 +849,7 @@ impl Settings {
         let loaded = eh3d_serverclient::load_token(
             vault,
             crate::server::APP,
+            &s.server_address,
             &s.server_token,
             s.server_token_keychain,
         );
@@ -878,6 +880,7 @@ impl Settings {
         match eh3d_serverclient::store_token(
             vault,
             crate::server::APP,
+            &self.server_address,
             &self.server_token,
             self.server_token_keychain,
         ) {
@@ -1026,6 +1029,28 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(off.for_file(Some(&vault)).server_token, "tok-off");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_token_kept_for_one_server_is_not_given_to_another() {
+        let dir = std::env::temp_dir().join(format!("phoenix-cnc-two-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.cfg");
+        let vault = eh3d_serverclient::MemoryVault::default();
+        let read = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            Settings::load_with_keychain(&file, Some(&vault))
+                .0
+                .server_token
+        };
+        let first = "server_address = 10.20.30.40:18200\n";
+        assert_eq!(
+            read(&format!("{first}server_token = tok-of-the-first\n")),
+            "tok-of-the-first"
+        );
+        assert_eq!(read("server_address = 10.20.30.41:18200\n"), "");
+        assert_eq!(read(first), "tok-of-the-first");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

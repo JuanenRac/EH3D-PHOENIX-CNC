@@ -17,9 +17,12 @@ use crate::server::APP;
 use crate::settings::Settings;
 
 /// Where the token of a login is kept while the program runs: in memory, shared by every clone, so the panel that logs in and the connection that follows a
-/// job hold the same login. It is never written anywhere and it never shows in a `Debug`.
+/// job hold the same login. It is given only to the server it came from. It is never written anywhere and it never shows in a `Debug`.
 #[derive(Clone, Default)]
-pub struct LoginStore(Arc<Mutex<Option<sc::Secret>>>);
+pub struct LoginStore(
+    /// The origin of the server that gave the login, and the token.
+    Arc<Mutex<Option<(String, sc::Secret)>>>,
+);
 
 impl LoginStore {
     pub fn new() -> LoginStore {
@@ -48,17 +51,20 @@ impl PartialEq for LoginStore {
 impl Eq for LoginStore {}
 
 impl sc::TokenStore for LoginStore {
-    fn load(&self) -> Option<sc::Secret> {
-        self.0.lock().ok().and_then(|g| g.clone())
+    fn load(&self, server: &str) -> Option<sc::Secret> {
+        let kept = self.0.lock().ok()?;
+        kept.as_ref()
+            .filter(|(of, _)| of == server)
+            .map(|(_, token)| token.clone())
     }
 
-    fn save(&self, token: &sc::Secret) -> Result<(), String> {
+    fn save(&self, server: &str, token: &sc::Secret) -> Result<(), String> {
         let mut g = self.0.lock().map_err(|_| "the login store is broken")?;
-        *g = Some(token.clone());
+        *g = Some((server.to_string(), token.clone()));
         Ok(())
     }
 
-    fn clear(&self) {
+    fn clear(&self, _server: &str) {
         if let Ok(mut g) = self.0.lock() {
             *g = None;
         }
@@ -156,7 +162,7 @@ impl ServerPane {
     }
 
     /// Does what the window asked. Gives `true` when the person applied new settings: they were written into `s` and the connection was made again with
-    /// them (the login that was kept stays).
+    /// them (the login that was kept stays, and it is only given to the server it came from).
     pub fn handle(&mut self, action: Action, s: &mut Settings) -> bool {
         match self.panel.handle(action, &mut self.conn) {
             Some(applied) => {
@@ -299,14 +305,17 @@ mod tests {
         let a = LoginStore::new();
         let b = a.clone();
         assert!(!a.is_logged() && a == b && a != LoginStore::new());
-        a.save(&sc::Secret::new("very-secret-token")).unwrap();
+        let server = "http://10.20.30.40:18200";
+        a.save(server, &sc::Secret::new("very-secret-token"))
+            .unwrap();
         assert!(b.is_logged());
-        assert_eq!(b.load().unwrap().expose(), "very-secret-token");
+        assert_eq!(b.load(server).unwrap().expose(), "very-secret-token");
+        assert!(b.load("http://10.20.30.41:18200").is_none());
         let shown = format!("{a:?}");
         assert!(!shown.contains("very-secret"), "{shown}");
         assert!(shown.contains("true"), "{shown}");
-        b.clear();
-        assert!(!a.is_logged() && a.load().is_none());
+        b.clear(server);
+        assert!(!a.is_logged() && a.load(server).is_none());
     }
 
     #[test]
@@ -339,6 +348,25 @@ mod tests {
         assert!(!p.handle(Action::Logout, &mut work));
         assert!(!p.is_logged() && p.panel.who().is_none());
         assert_eq!(p.panel.state(), LinkState::NoSession);
+    }
+
+    #[test]
+    fn a_login_is_not_given_to_a_job_on_another_server() {
+        let sim = SimServer::new();
+        let s = settings();
+        let (mut p, store) = pane(&sim, &s);
+        let mut work = s.clone();
+        p.handle(Action::OpenLogin, &mut work);
+        p.panel.login.name = "admin".into();
+        p.panel.login.password = "secret-password".into();
+        p.handle(Action::SubmitLogin, &mut work);
+        assert!(store.is_logged());
+        work.server_address = "10.20.30.41:18200".into();
+        let job = crate::server::Client::from_settings(&work)
+            .unwrap()
+            .with_login(store.clone())
+            .connect();
+        assert!(!job.has_login());
     }
 
     #[test]

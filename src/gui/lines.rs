@@ -11,6 +11,7 @@
 //! and read again when it is opened (`bookmarks`): the file is written only by its button, and replaced only after a question (unless the
 //! settings turn the question off).
 
+use super::keepout::KeepCheck;
 use super::*;
 use crate::bookmarks::{Loaded, SaveError, Saved};
 use crate::startline::{self, Note, Refusal, StartCheck};
@@ -22,6 +23,8 @@ use crate::words::Msg;
 pub(super) struct LinesState {
     pub check: Option<StartCheck>,
     pub confirmed: bool,
+    /// The operator ticked that a program whose keep-out boxes cannot be tested is prepared all the same.
+    pub unchecked_ok: bool,
     pub said: Option<(Msg, Vec<String>)>,
     pub ask_replace: bool,
 }
@@ -167,13 +170,14 @@ impl App {
 
     /// Prepares the program to start from a line (from 0): the controller is brought back to the state the program had there when the
     /// operator presses Resume, and the program waits paused. Nothing is done when a program runs, when the line cannot be started from,
-    /// or when the settings ask for the tick (`startline_confirm`) and it was not given. Says whether the program waits at the line.
+    /// when the settings ask for the tick (`startline_confirm`) and it was not given, or when the keep-out boxes refuse the program or cannot
+    /// test it and the operator has not said yes. Says whether the program waits at the line.
     pub(super) fn prepare_start_at(&mut self, index: usize, confirmed: bool) -> bool {
         if !self.program_free() || (self.settings.tuning.startline_confirm && !confirmed) {
             return false;
         }
         let c = startline::check(&self.session.program, index);
-        if c.refusal.is_some() {
+        if c.refusal.is_some() || self.zones_refused() {
             return false;
         }
         self.session.resume_at_safe(
@@ -194,6 +198,11 @@ impl App {
         let tick = self.settings.tuning.startline_confirm;
         let t = self.theme.clone();
         let check = st.check.clone();
+        // what the keep-out boxes say of a start that could be prepared
+        let zones = check
+            .as_ref()
+            .filter(|c| c.refusal.is_none())
+            .map(|_| self.keepout_check());
         let said = st.said.clone();
         let ask = st.ask_replace;
         let has_file = !self.path.is_empty();
@@ -228,6 +237,19 @@ impl App {
                             if tick {
                                 ui.checkbox(&mut st.confirmed, self.w(Msg::SlConfirm));
                             }
+                            match &zones {
+                                Some(KeepCheck::Refused(why)) => {
+                                    ui.colored_label(col(t.danger), why);
+                                }
+                                Some(KeepCheck::Unchecked(why)) => {
+                                    ui.colored_label(col(t.danger), why);
+                                    ui.checkbox(
+                                        &mut st.unchecked_ok,
+                                        self.w(Msg::KeepUncheckedConfirm),
+                                    );
+                                }
+                                _ => {}
+                            }
                         }
                     }
                     if !free {
@@ -235,7 +257,12 @@ impl App {
                     }
                     ui.separator();
                     ui.horizontal(|ui| {
-                        let ok = c.refusal.is_none() && free && (st.confirmed || !tick);
+                        let zones_ok = match &zones {
+                            Some(KeepCheck::Refused(_)) => false,
+                            Some(KeepCheck::Unchecked(_)) => st.unchecked_ok,
+                            _ => true,
+                        };
+                        let ok = c.refusal.is_none() && free && zones_ok && (st.confirmed || !tick);
                         if ui
                             .add_enabled(ok, egui::Button::new(self.w(Msg::SlPrepare)))
                             .clicked()
@@ -364,11 +391,17 @@ impl App {
             Some(Act::Look(b)) => {
                 st.check = Some(startline::check(&self.session.program, b));
                 st.confirmed = false;
+                st.unchecked_ok = false;
             }
             Some(Act::Back) => st.check = None,
             Some(Act::Prepare) => {
                 let index = st.check.as_ref().map(|c| c.line - 1);
                 if let Some(i) = index {
+                    // the yes is for the run that is being prepared
+                    self.zones_confirmed = false;
+                    if st.unchecked_ok {
+                        self.take_the_yes();
+                    }
                     if self.prepare_start_at(i, st.confirmed) {
                         return None;
                     }
@@ -471,6 +504,46 @@ mod tests {
         b.settings.tuning.startline_confirm = false;
         assert!(b.prepare_start_at(3, false));
         assert_eq!(b.session.next, 3);
+    }
+
+    /// A program that goes into the clamp on its fourth line, and one that goes to another coordinate system on its third.
+    const INTO_THE_CLAMP: &str = "G21 G90\nG0 Y5\nG0 Z5\nG1 X15 F100\nG1 X16\nG1 X17\nM30";
+    const OTHER_SYSTEM: &str = "G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nG1 X31 F100\nM30";
+
+    fn app_with_a_clamp(program: &str) -> App {
+        let mut a = app_with(program);
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = clamp 10 0 -10 20 20 10\n");
+        a
+    }
+
+    #[test]
+    fn a_start_from_a_line_is_not_prepared_when_the_program_enters_a_keep_out_box() {
+        let mut a = app_with_a_clamp(INTO_THE_CLAMP);
+        assert!(!a.prepare_start_at(5, true));
+        assert!(!a.session.running && a.session.resume_preamble.is_empty());
+        assert!(a.session.log.iter().any(|l| l.contains("clamp")));
+    }
+
+    #[test]
+    fn a_start_from_a_line_is_not_prepared_unasked_when_the_zones_cannot_be_checked() {
+        let mut a = app_with_a_clamp(OTHER_SYSTEM);
+        assert!(!a.prepare_start_at(4, true));
+        assert!(!a.session.running && a.session.resume_preamble.is_empty());
+        assert!(a
+            .session
+            .log
+            .iter()
+            .any(|l| l.contains("--unchecked-zones")));
+    }
+
+    #[test]
+    fn a_start_with_unchecked_zones_is_prepared_with_the_yes_and_is_not_asked_again() {
+        let mut a = app_with_a_clamp(OTHER_SYSTEM);
+        a.take_the_yes();
+        assert!(a.prepare_start_at(4, true));
+        assert!(a.session.paused && !a.session.resume_preamble.is_empty());
+        a.request_start();
+        assert!(a.win.is_none() && a.session.resume_preamble.is_empty());
     }
 
     #[test]

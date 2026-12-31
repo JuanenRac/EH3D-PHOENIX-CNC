@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Before updating
+
+- **The saved login of the EH3D server has to be entered again.** The token is now kept under the address of the server it was given for, and one kept in the keychain by an earlier version is discarded: write `server_token` in the settings file, or in the Server section of the settings window, once more.
+
+### Security
+
+- **The token of one server is not given to another (changes behaviour):** with another address in the settings, neither the token kept in the keychain nor the login made in the window goes to that server. A token saved with no server address, or with one that names no server, stays in the settings file and is removed when a server is typed in the settings window.
+- **Shared server client:** a stop is sent before the login is renewed, one try has one time limit and an answer cut short is an error.
+
+### Changed
+
+- **Shared controller and project libraries (changes behaviour):** a line with a character no controller reads, outside a comment, is refused (before, the character was left out and the line sent); a jog on Marlin or Klipper gives the program its `G90` or `G91` back; on GRBL a late `ok` after an alarm or a restart no longer answers the next line; a project with an integer beyond 2^53 is refused. Tried against simulators only.
+
+- **Keep-out boxes are checked when a start from a line is prepared (changes behaviour),** and not only when Start is pressed: a program that enters a box is not prepared, and one whose boxes cannot be checked (`G55` to `G59`) is prepared only after you tick the confirmation. The same applies to a program left in the middle, and a job of the server is not made again from that line without it. Tried against simulators only.
+
 ## [0.3.8] - Safer starts and keep-out zones
 
 ### Before updating
