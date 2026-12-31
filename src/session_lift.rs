@@ -87,7 +87,8 @@ impl Session {
                 if rise > 0.0005 && !past {
                     let up = format!("G0 Z{:.4}", cfg.safe_z_mm);
                     for line in ["G21", "G90", up.as_str()] {
-                        if let Err(e) = self.ctl().send_line(line) {
+                        let sent = self.ctl().send_line(line);
+                        if let Err(e) = sent {
                             self.failed("stop", e);
                             break;
                         }

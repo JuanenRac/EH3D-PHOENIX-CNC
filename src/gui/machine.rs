@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::cncroutes::{self, Axis, Cmd, Jog, Limits, Watch};
+use crate::logwords::Lg;
 use crate::words::Msg;
 
 /// What the window waits for an answer to.
