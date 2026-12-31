@@ -5,8 +5,9 @@
 // =============================================================================
 //! The keep-out boxes in the window: the places of the table where the tool must not go (a clamp, a vise). A small editor lists the boxes of
 //! the settings, takes one more (a name and the two corners in mm of the machine) and takes one out; a program with a move that enters a
-//! box is refused at the start unless the settings say `keepout_reject = no`. The test of the path is `boxes`; the boxes are written in
-//! the settings file with the other values of the tools.
+//! box is refused at the start unless the settings say `keepout_reject = no`. A program that works in another coordinate system (`G55` to
+//! `G59`) cannot be tested from there on: it starts only when the operator confirms it. The test of the path is `boxes`; the boxes are
+//! written in the settings file with the other values of the tools.
 
 use super::*;
 use crate::boxes::{hits_placed, KeepOut};
@@ -16,6 +17,17 @@ use crate::words::Msg;
 
 /// The most boxes the settings keep (the same limit as the reading of the file).
 const MAX_BOXES: usize = 64;
+
+/// What the test of the keep-out boxes says of the loaded program.
+#[derive(Debug, PartialEq)]
+pub(super) enum KeepCheck {
+    /// Nothing keeps it from starting.
+    Clear,
+    /// It is not started, for this reason.
+    Refused(String),
+    /// It could not be tested as a whole: it starts only when the operator says so.
+    Unchecked(String),
+}
 
 /// What is being written in the editor.
 #[derive(Default)]
@@ -62,25 +74,30 @@ impl App {
         }
     }
 
-    /// The reason the start is refused when a move of the program enters a box (and the settings say to refuse), with the first line it happens at.
-    pub(super) fn keepout_refusal(&self) -> Option<String> {
+    /// The reason the start is refused when a move of the program enters a box (and the settings say to refuse), with the first line it
+    /// happens at, or the warning of a program that can only be started unchecked.
+    pub(super) fn keepout_check(&self) -> KeepCheck {
+        use KeepCheck::{Clear, Refused, Unchecked};
         let t = &self.settings.tuning;
         if !t.keepout_reject {
-            return None;
+            return Clear;
         }
         // a box that could not be read is not a box that is not there
         if let Some(line) = t.bad_keepouts.first() {
-            return Some(self.ws(Msg::KeepBadLine, std::slice::from_ref(line)));
+            return Refused(self.ws(Msg::KeepBadLine, std::slice::from_ref(line)));
         }
         if t.keepouts.is_empty() {
-            return None;
+            return Clear;
         }
         let offset = self.work_offset();
         let followed = Followed::of(&self.session.program);
         // a place that cannot be worked out cannot be tested: the start is refused, never let through untested
         if let Some(line) = followed.unplaced() {
-            return Some(self.ws(Msg::KeepUnplaced, &[(line + 1).to_string()]));
+            return Refused(self.ws(Msg::KeepUnplaced, &[(line + 1).to_string()]));
         }
+        // from a change of coordinate system on, the numbers of the path say nothing about the places of the machine: only what
+        // comes before it is tested
+        let other = followed.other_system();
         // past the limit of points the arcs cannot be tested along their curve: the start is refused too
         let curves = match crate::gcode::arc_curves_capped(
             &followed.lines,
@@ -88,7 +105,7 @@ impl App {
             t.arc_points_max,
         ) {
             Ok(c) => c,
-            Err(e) => return Some(e.text(self.settings.lang.code())),
+            Err(e) => return Refused(e.text(self.settings.lang.code())),
         };
         let path = hits_placed(
             &followed.path,
@@ -98,12 +115,13 @@ impl App {
             t.keepout_margin,
             &followed.places,
         );
-        if let Some(first) = path.into_iter().next() {
-            return Some(self.ws(
+        if let Some(first) = path.into_iter().find(|h| other.is_none_or(|o| h.line < o)) {
+            return Refused(self.ws(
                 Msg::KeepRefused,
                 &[(followed.original(first.line) + 1).to_string(), first.name],
             ));
         }
+        let other = other.map(|o| followed.original(o));
         // then the moves of the tool changes, when the changer is on
         let change = crate::atc::collisions(
             &self.session.program,
@@ -113,15 +131,21 @@ impl App {
             t.keepout_margin,
         )
         .into_iter()
-        .next()?;
-        Some(self.ws(
-            Msg::AtcBoxRefused,
-            &[
-                (change.line + 1).to_string(),
-                change.tool.to_string(),
-                change.name,
-            ],
-        ))
+        .find(|c| other.is_none_or(|o| c.line < o));
+        if let Some(change) = change {
+            return Refused(self.ws(
+                Msg::AtcBoxRefused,
+                &[
+                    (change.line + 1).to_string(),
+                    change.tool.to_string(),
+                    change.name,
+                ],
+            ));
+        }
+        match other {
+            Some(line) => Unchecked(self.ws(Msg::KeepUnchecked, &[(line + 1).to_string()])),
+            None => Clear,
+        }
     }
 
     pub(super) fn keepout_window(
@@ -284,7 +308,7 @@ mod tests {
     #[test]
     fn a_program_that_enters_a_box_is_refused_with_its_line_and_the_box() {
         let mut a = with_a_clamp();
-        let why = a.keepout_refusal().unwrap();
+        let why = refusal(&a).unwrap();
         assert!(why.contains('4') && why.contains("clamp"), "{why}");
         assert!(a.start_refused());
         assert!(a.session.log.iter().any(|l| l.contains("clamp")));
@@ -295,14 +319,128 @@ mod tests {
         let _ = std::fs::remove_file(&a.settings_path);
     }
 
-    /// The reason to refuse `program` with the clamp set.
-    fn refused_for(program: &str) -> Option<String> {
+    fn refusal(a: &App) -> Option<String> {
+        match a.keepout_check() {
+            KeepCheck::Refused(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    /// What the test says of `program` with the clamp set.
+    fn checked(program: &str) -> KeepCheck {
         let mut a = with_a_clamp();
         a.session.load(program);
         a.path_toolpath = gcode::toolpath(&a.session.program);
-        let why = a.keepout_refusal();
+        let said = a.keepout_check();
         let _ = std::fs::remove_file(&a.settings_path);
-        why
+        said
+    }
+
+    /// The reason to refuse `program` with the clamp set.
+    fn refused_for(program: &str) -> Option<String> {
+        match checked(program) {
+            KeepCheck::Refused(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    /// Clear of the clamp as its numbers read, in a system whose zero is somewhere else.
+    const OTHER_SYSTEM: &str = "G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nM30";
+
+    fn in_another_system() -> App {
+        let mut a = with_a_clamp();
+        a.session.load(OTHER_SYSTEM);
+        a.path_toolpath = gcode::toolpath(&a.session.program);
+        a
+    }
+
+    #[test]
+    fn another_work_coordinate_system_is_warned_about_with_its_line() {
+        for code in ["G55", "G56", "G57", "G58", "G59", "G59.1"] {
+            match checked(&format!("G21 G90\nG0 Y50\n{code}\nG0 X30 Y50\nM30")) {
+                KeepCheck::Unchecked(why) => assert!(why.contains('3'), "{why}"),
+                other => panic!("{code}: {other:?}"),
+            }
+        }
+        assert_eq!(checked("G21 G90\nG54\nG0 Y50\nM30"), KeepCheck::Clear);
+    }
+
+    #[test]
+    fn what_comes_before_the_other_system_is_still_refused_and_so_are_the_other_changes_of_zero() {
+        assert!(refused_for("G21 G90\nG0 Y5\nG1 X15 F100\nG55\nM30").is_some());
+        assert!(refused_for("G21 G90\nG55\nG10 L20 P1 X0\nG0 X30\nM30").is_some());
+        assert!(refused_for("G21 G90\nG55\nG52 X5\nG0 X30\nM30").is_some());
+    }
+
+    #[test]
+    fn with_no_boxes_or_the_refusal_off_nothing_is_asked() {
+        let mut a = in_another_system();
+        a.settings.tuning.keepout_reject = false;
+        assert_eq!(a.keepout_check(), KeepCheck::Clear);
+        a.settings.tuning.keepout_reject = true;
+        a.settings.tuning.keepouts.clear();
+        assert_eq!(a.keepout_check(), KeepCheck::Clear);
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_tested_does_not_start_without_the_confirmation() {
+        let mut a = in_another_system();
+        assert!(a.start_refused());
+        assert!(a
+            .session
+            .log
+            .iter()
+            .any(|l| l.contains("--unchecked-zones")));
+        a.settings.confirm_start = false;
+        a.request_start();
+        assert!(!a.session.running, "no start without a yes");
+        assert!(matches!(a.win, Some(Win::Summary(_))), "the window asks");
+        // the box of the window is not ticked for the operator
+        let Some(Win::Summary(p)) = &a.win else {
+            unreachable!()
+        };
+        assert!(!p.unchecked_ok);
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    #[test]
+    fn a_confirmed_program_starts_and_goes_on_after_a_pause_but_asks_again_next_time() {
+        let mut a = in_another_system();
+        a.confirm_unchecked();
+        assert!(a.session.running);
+        assert!(a.session.log.iter().any(|l| l.contains("G55")));
+        a.session.paused = true;
+        a.request_start();
+        assert!(!a.session.paused, "the pause goes on without asking again");
+        a.program_stop();
+        a.request_start();
+        assert!(!a.session.running);
+        assert!(matches!(a.win, Some(Win::Summary(_))));
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    #[test]
+    fn a_run_of_the_queue_does_not_take_the_yes_of_the_run_before() {
+        let mut a = in_another_system();
+        a.settings.confirm_start = false;
+        a.confirm_unchecked();
+        // the run ends and the next one is asked for before anything else happens
+        a.session.running = false;
+        a.request_start();
+        assert!(!a.session.running);
+        assert!(matches!(a.win, Some(Win::Summary(_))));
+        let _ = std::fs::remove_file(&a.settings_path);
+    }
+
+    #[test]
+    fn the_command_line_starts_it_only_with_its_option() {
+        for allowed in [false, true] {
+            let mut a = in_another_system();
+            a.start_as_asked(allowed);
+            assert_eq!(a.session.running, allowed, "{allowed}");
+            let _ = std::fs::remove_file(&a.settings_path);
+        }
     }
 
     #[test]
@@ -325,29 +463,23 @@ mod tests {
     }
 
     #[test]
-    fn another_work_coordinate_system_stops_the_start_when_boxes_are_set() {
-        // a path clear of the clamp as the numbers read, in a system whose zero is somewhere else
-        assert!(refused_for("G21 G90\nG0 Y50\nG55\nG0 X30 Y50\nM30").is_some());
-    }
-
-    #[test]
     fn a_box_of_the_settings_that_cannot_be_read_stops_the_start() {
         let mut a = app();
         a.settings.tuning = crate::tuning::Tuning::parse("keepout = vise 0 0 0 10 10\n");
         a.session.load("G21 G90\nG0 X1\nM30");
-        assert!(a.keepout_refusal().is_some());
+        assert!(refusal(&a).is_some());
     }
 
     #[test]
     fn the_refusal_can_be_turned_off_and_a_program_clear_of_the_boxes_starts() {
         let mut a = with_a_clamp();
         a.settings.tuning.keepout_reject = false;
-        assert_eq!(a.keepout_refusal(), None);
+        assert_eq!(refusal(&a), None);
         a.settings.tuning.keepout_reject = true;
         a.session
             .load("G21 G90\nM3 S10000\nG0 Y50\nG1 X15 F100\nM30");
         a.path_toolpath = gcode::toolpath(&a.session.program);
-        assert_eq!(a.keepout_refusal(), None);
+        assert_eq!(refusal(&a), None);
         assert!(!a.start_refused());
         let _ = std::fs::remove_file(&a.settings_path);
     }
@@ -373,17 +505,17 @@ mod tests {
         a.session
             .load("G21 G90\nM3 S10000\nG0 X0 Y0 Z10\nT1 M6\nG0 X0 Y0 Z10\nT2 M6\nM30");
         a.path_toolpath = gcode::toolpath(&a.session.program);
-        let why = a.keepout_refusal().unwrap();
+        let why = refusal(&a).unwrap();
         assert!(why.contains("T2") && why.contains("post"), "{why}");
         assert!(a.start_refused());
         // with the changer off the program itself is clear of the box and starts
         a.settings.tuning.atc.enabled = false;
-        assert_eq!(a.keepout_refusal(), None);
+        assert_eq!(refusal(&a), None);
         assert!(!a.start_refused());
         // with the refusal turned off the changer is only said, not refused
         a.settings.tuning.atc.enabled = true;
         a.settings.tuning.keepout_reject = false;
-        assert_eq!(a.keepout_refusal(), None);
+        assert_eq!(refusal(&a), None);
         let _ = std::fs::remove_file(&a.settings_path);
     }
 }

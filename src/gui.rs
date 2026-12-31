@@ -276,6 +276,10 @@ pub struct App {
     viewer: crate::viewer::State,
     frame: u32,
     start_at: Option<u32>,
+    /// `--unchecked-zones`: the start of `--start` goes on when the keep-out boxes cannot be tested.
+    start_unchecked: bool,
+    /// The operator said yes to the run in progress, whose keep-out boxes cannot be tested.
+    zones_confirmed: bool,
     shot: Option<Shot>,
     /// The line at which the recovery file was last written (None: nothing is saved for the program that runs).
     recovery_saved: Option<usize>,
@@ -444,6 +448,9 @@ impl App {
         if settings.read_controller_travel {
             session.read_controller_travel();
         }
+        for said in crate::settings::switch_warnings(&path, settings.lang.code()) {
+            session.log.push(said);
+        }
         for (line, why) in userkeys::bound(&settings.key_lines, &settings.dock_lines).1 {
             let said = userkeys::message(&line, why, settings.lang.code());
             session.log.push(said);
@@ -478,6 +485,8 @@ impl App {
             viewer: crate::viewer::State::default(),
             frame: 0,
             start_at: o.start.then_some(4),
+            start_unchecked: o.unchecked_zones,
+            zones_confirmed: false,
             recovery_saved: None,
             server: None,
             server_estops: Vec::new(),
@@ -1153,8 +1162,11 @@ impl App {
             apply_visuals(&ctx, &self.theme);
             self.visuals_for = Some(self.theme.clone());
         }
-        if self.start_at == Some(self.frame) && !self.start_refused() {
-            self.session.start();
+        if !self.session.running && !self.server_busy() {
+            self.zones_confirmed = false;
+        }
+        if self.start_at == Some(self.frame) {
+            self.start_as_asked(self.start_unchecked);
         }
         // a file dropped on the panel of the attachments is attached there
         let dropped = self.attachments.take_drop(&ctx, dialogs::opens_file);

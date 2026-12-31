@@ -6,8 +6,10 @@
 //! The summary before a program starts (the dry run of its moves, the time, the reach of the axes and what looks wrong) and the list of the
 //! keys. The measure is made by `plan`; this only asks for it, shows it and starts the program when the operator says so.
 
+use super::keepout::KeepCheck;
 use super::*;
 use crate::plan::{analyse, Checks, Report};
+use crate::words::Msg;
 use eh3d_summary::summary::Limits;
 
 /// A start that waits for the operator's yes.
@@ -15,6 +17,18 @@ pub(super) struct PendingStart {
     pub report: Report,
     /// The program goes to the EH3D server (true) or to the controller of this window (false).
     pub server: bool,
+    /// The operator ticked that a program whose keep-out boxes cannot be tested is started all the same.
+    pub unchecked_ok: bool,
+}
+
+impl PendingStart {
+    pub fn new(report: Report, server: bool) -> PendingStart {
+        PendingStart {
+            report,
+            server,
+            unchecked_ok: false,
+        }
+    }
 }
 
 impl App {
@@ -53,11 +67,16 @@ impl App {
     /// Start asked for: a program that is not running yet waits for the summary (unless the settings turn it off); one that is paused goes on.
     pub(super) fn request_start(&mut self) {
         let fresh = !self.session.running && !self.server_busy();
-        if fresh && self.settings.confirm_start && !self.session.program.is_empty() {
-            self.win = Some(Win::Summary(Box::new(PendingStart {
-                report: self.report(),
-                server: false,
-            })));
+        if fresh {
+            // a yes is for one run
+            self.zones_confirmed = false;
+        }
+        let asked = fresh && self.settings.confirm_start && !self.session.program.is_empty();
+        if asked || self.must_confirm_zones() {
+            self.win = Some(Win::Summary(Box::new(PendingStart::new(
+                self.report(),
+                false,
+            ))));
         } else if self.start_refused() {
             // the summary is off: the refusal of the check still applies, and the reason goes to the log
         } else {
@@ -75,26 +94,67 @@ impl App {
         if let Some(w) = crate::report::machine_warning(&self.session.program, self.lang.code()) {
             self.session.log.push(w.1);
         }
-        match self
-            .report()
-            .refusal(self.lang)
-            .or_else(|| self.keepout_refusal())
-        {
-            Some(why) => {
+        if let Some(why) = self.report().refusal(self.lang) {
+            self.session.log.push(why);
+            return true;
+        }
+        match self.keepout_check() {
+            KeepCheck::Clear => false,
+            KeepCheck::Refused(why) => {
                 self.session.log.push(why);
                 true
             }
-            None => false,
+            KeepCheck::Unchecked(_) if self.zones_confirmed => false,
+            KeepCheck::Unchecked(why) => {
+                self.session.log.push(why);
+                let how = self.ws(Msg::KeepUncheckedNotStarted, &[]);
+                self.session.log.push(how);
+                true
+            }
         }
+    }
+
+    /// Whether the loaded program can only start after the operator says so, and has not said it yet.
+    pub(super) fn must_confirm_zones(&mut self) -> bool {
+        !self.zones_confirmed
+            && !self.session.program.is_empty()
+            && matches!(self.keepout_check(), KeepCheck::Unchecked(_))
+            && self.report().refusal(self.lang).is_none()
+    }
+
+    /// The operator said yes to a program whose keep-out boxes cannot be tested: it goes in the log with the warning.
+    fn take_the_yes(&mut self) {
+        if let KeepCheck::Unchecked(why) = self.keepout_check() {
+            self.zones_confirmed = true;
+            self.session.log.push(why);
+        }
+    }
+
+    /// The start of `--start`: the same checks, with `--unchecked-zones` as the yes of the operator.
+    pub(super) fn start_as_asked(&mut self, unchecked_zones: bool) {
+        self.zones_confirmed = false;
+        if unchecked_zones {
+            self.take_the_yes();
+        }
+        if !self.start_refused() {
+            self.session.start();
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn confirm_unchecked(&mut self) {
+        self.take_the_yes();
+        self.program_start();
     }
 
     /// Send to the server asked for: the same check comes first.
     pub(super) fn request_send(&mut self) {
-        if self.settings.confirm_start && !self.session.program.is_empty() {
-            self.win = Some(Win::Summary(Box::new(PendingStart {
-                report: self.report(),
-                server: true,
-            })));
+        let asked = self.settings.confirm_start && !self.session.program.is_empty();
+        if asked || self.must_confirm_zones() {
+            self.win = Some(Win::Summary(Box::new(PendingStart::new(
+                self.report(),
+                true,
+            ))));
         } else if self.start_refused() {
             // refused: see the log
         } else {
@@ -105,14 +165,17 @@ impl App {
     pub(super) fn summary_window(
         &mut self,
         ctx: &egui::Context,
-        p: Box<PendingStart>,
+        mut p: Box<PendingStart>,
     ) -> Option<Win> {
         let mut go = false;
         let mut cancel = false;
-        let refusal = p
-            .report
-            .refusal(self.lang)
-            .or_else(|| self.keepout_refusal());
+        let mut unchecked_ok = p.unchecked_ok;
+        let (refused, unchecked) = match self.keepout_check() {
+            KeepCheck::Clear => (None, None),
+            KeepCheck::Refused(why) => (Some(why), None),
+            KeepCheck::Unchecked(why) => (None, Some(why)),
+        };
+        let refusal = p.report.refusal(self.lang).or(refused);
         // the figures and checks below leave `G53` moves out when the zero of the machine is not known
         let left =
             crate::report::machine_warning(&self.session.program, self.lang.code()).map(|w| w.1);
@@ -138,6 +201,11 @@ impl App {
                     ui.add_space(6.0);
                     ui.colored_label(col(self.theme.danger), why);
                 }
+                if let Some(why) = &unchecked {
+                    ui.add_space(6.0);
+                    ui.colored_label(col(self.theme.danger), why);
+                    ui.checkbox(&mut unchecked_ok, self.w(Msg::KeepUncheckedConfirm));
+                }
                 ui.separator();
                 ui.horizontal(|ui| {
                     let label = if p.report.has_warnings() {
@@ -145,7 +213,9 @@ impl App {
                     } else {
                         self.t(Text::Start)
                     };
-                    let can = refusal.is_none() && !p.report.is_empty();
+                    let can = refusal.is_none()
+                        && !p.report.is_empty()
+                        && (unchecked.is_none() || unchecked_ok);
                     if ui.add_enabled(can, egui::Button::new(label)).clicked() {
                         go = true;
                     }
@@ -154,7 +224,11 @@ impl App {
                     }
                 });
             });
+        p.unchecked_ok = unchecked_ok;
         if go {
+            if unchecked.is_some() {
+                self.take_the_yes();
+            }
             if p.server {
                 self.send_to_server(0);
             } else {

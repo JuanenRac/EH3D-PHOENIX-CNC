@@ -71,6 +71,9 @@ pub enum Msg {
     KeepRefused,
     KeepUnplaced,
     KeepBadLine,
+    KeepUnchecked,
+    KeepUncheckedConfirm,
+    KeepUncheckedNotStarted,
     StatsWindow,
     SimTime,
     SimLineLabel,
@@ -575,7 +578,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 555] = [
+pub const ALL: [Msg; 558] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -634,6 +637,9 @@ pub const ALL: [Msg; 555] = [
     Msg::KeepRefused,
     Msg::KeepUnplaced,
     Msg::KeepBadLine,
+    Msg::KeepUnchecked,
+    Msg::KeepUncheckedConfirm,
+    Msg::KeepUncheckedNotStarted,
     Msg::StatsWindow,
     Msg::SimTime,
     Msg::SimLineLabel,
@@ -1715,6 +1721,36 @@ fn table(m: Msg) -> [&'static str; 8] {
             "開始を拒否しました。{0} 行目がボックス {1} に入ります",
             "已拒绝启动：第 {0} 行进入了禁区盒 {1}",
             "O arranque é recusado: a linha {0} entra na caixa {1}",
+        ],
+        Msg::KeepUnchecked => [
+            "Warning: from line {0} the program works in another coordinate system (G55 to G59), so the keep-out zones cannot be checked there",
+            "Aviso: desde la línea {0} el programa trabaja en otro sistema de coordenadas (G55 a G59), así que ahí no se pueden comprobar las zonas prohibidas",
+            "Warnung: Ab Zeile {0} arbeitet das Programm in einem anderen Koordinatensystem (G55 bis G59), daher können die Sperrzonen dort nicht geprüft werden",
+            "Attention : à partir de la ligne {0} le programme travaille dans un autre système de coordonnées (G55 à G59), les zones interdites ne peuvent donc pas y être vérifiées",
+            "Attenzione: dalla riga {0} il programma lavora in un altro sistema di coordinate (da G55 a G59), quindi lì le zone vietate non possono essere controllate",
+            "警告：{0} 行目以降、プログラムは別の座標系（G55〜G59）で動作するため、そこでは禁止領域を確認できません",
+            "警告：从第 {0} 行起程序在另一个坐标系（G55 至 G59）中运行，因此无法检查该部分的禁区",
+            "Aviso: a partir da linha {0} o programa trabalha noutro sistema de coordenadas (G55 a G59), pelo que aí as zonas proibidas não podem ser verificadas",
+        ],
+        Msg::KeepUncheckedConfirm => [
+            "I have checked the zones myself: start all the same",
+            "He comprobado yo las zonas: iniciar de todos modos",
+            "Ich habe die Zonen selbst geprüft: trotzdem starten",
+            "J'ai vérifié les zones moi-même : démarrer quand même",
+            "Ho controllato io le zone: avvia comunque",
+            "禁止領域は自分で確認しました。このまま開始する",
+            "我已自行检查禁区：仍然启动",
+            "Verifiquei as zonas eu próprio: iniciar mesmo assim",
+        ],
+        Msg::KeepUncheckedNotStarted => [
+            "Not started: it needs your confirmation (tick the box of the start window, or add --unchecked-zones to --start)",
+            "No se ha iniciado: necesita tu confirmación (marca la casilla de la ventana de inicio o añade --unchecked-zones a --start)",
+            "Nicht gestartet: Ihre Bestätigung ist nötig (das Kästchen im Startfenster ankreuzen oder --unchecked-zones zu --start hinzufügen)",
+            "Non démarré : votre confirmation est nécessaire (cochez la case de la fenêtre de démarrage ou ajoutez --unchecked-zones à --start)",
+            "Non avviato: serve la tua conferma (spunta la casella della finestra di avvio o aggiungi --unchecked-zones a --start)",
+            "開始していません。確認が必要です（開始ウィンドウのチェックを入れるか、--start に --unchecked-zones を追加してください）",
+            "未启动：需要您确认（勾选启动窗口中的复选框，或在 --start 之外加上 --unchecked-zones）",
+            "Não iniciado: é necessária a sua confirmação (assinale a caixa da janela de arranque ou acrescente --unchecked-zones a --start)",
         ],
         Msg::StatsWindow => [
             "Statistics and simulation",
@@ -6749,7 +6785,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 555);
+        assert_eq!(seen.len(), 558);
     }
 
     #[test]

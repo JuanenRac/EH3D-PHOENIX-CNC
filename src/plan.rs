@@ -234,7 +234,8 @@ impl Followed {
     }
 
     /// The first line of the program (from 0) whose place in the machine cannot be worked out: parameters that could not be read, a `G53`
-    /// with no known zero of the machine, or a change of the work zero that is not followed (`G10`, `G52`, `G92.3`, `G55` to `G59`).
+    /// with no known zero of the machine, or a change of the work zero that is not followed (`G10`, `G52`, `G92.3`). Another work
+    /// coordinate system is not one of them: see [`Followed::other_system`].
     pub fn unplaced(&self) -> Option<usize> {
         if let Some(why) = &self.failed {
             return Some(why.line.unwrap_or(0));
@@ -246,6 +247,19 @@ impl Followed {
             .min()
             .map(|n| self.original(n))
     }
+
+    /// The first line of `lines` (from 0) that works in another work coordinate system (`G55` to `G59`), whose zero the path does not
+    /// know: from there on the moves cannot be tested against places of the machine.
+    pub fn other_system(&self) -> Option<usize> {
+        self.lines.iter().position(|l| chooses_another_system(l))
+    }
+}
+
+/// Whether a line chooses another work coordinate system (`G55` to `G59`).
+fn chooses_another_system(line: &str) -> bool {
+    crate::gcode::words(line)
+        .iter()
+        .any(|&(c, v)| c == 'G' && (55.0..60.0).contains(&v))
 }
 
 /// Whether a line changes where the numbers of the program are counted from in a way the path does not follow.
@@ -256,13 +270,7 @@ fn moves_the_zero(line: &str) -> bool {
             .iter()
             .any(|&(c, v)| c == letter && (v - value).abs() < 1e-6)
     };
-    let other_system = words
-        .iter()
-        .any(|&(c, v)| c == 'G' && (55.0..60.0).contains(&v));
-    other_system
-        || has('G', 52.0)
-        || has('G', 92.3)
-        || (has('G', 10.0) && (has('L', 2.0) || has('L', 20.0)))
+    has('G', 52.0) || has('G', 92.3) || (has('G', 10.0) && (has('L', 2.0) || has('L', 20.0)))
 }
 
 /// Replaces the first `{}` of a text.

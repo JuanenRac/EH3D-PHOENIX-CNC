@@ -41,6 +41,18 @@ fn main() -> eframe::Result {
                 .and_then(|s| s.tuning.machine_zero)
         });
     eh3d_phoenix_cnc::gcode::set_machine_zero(machine_zero);
+    if let Ok(o) = &parsed {
+        if !o.version && !o.help {
+            let settings = eh3d_phoenix_cnc::settings::Settings::read(&settings_file);
+            let lang = o
+                .lang
+                .or_else(|| settings.ok().map(|s| s.lang))
+                .map_or("en", |l| l.code());
+            for said in eh3d_phoenix_cnc::settings::switch_warnings(&settings_file, lang) {
+                eprintln!("phoenix-cnc: {said}");
+            }
+        }
+    }
     match parsed {
         Ok(o) if o.version => {
             println!("phoenix-cnc {}", env!("CARGO_PKG_VERSION"));

@@ -39,6 +39,8 @@ pub struct Options {
     pub start: bool,
     /// Says that `--start` with `--grbl` is meant: a real machine starts the program as soon as the window is open.
     pub start_real: bool,
+    /// Says that `--start` goes on when the keep-out boxes cannot be tested (the program uses `G55` to `G59`).
+    pub unchecked_zones: bool,
     /// The machine profile whose values the settings take at the start (`--profile NAME`); the name must be one of the profiles saved.
     pub profile: Option<String>,
     /// Where the zero of the machine is from the zero of the program (`--machine-zero X,Y,Z` in mm, or `off`), instead of the
@@ -239,7 +241,7 @@ pub const WINDOWS: [&str; 22] = [
 
 /// The views of the ribbon, as `--ribbon` names them.
 /// Every option, to suggest the one meant by a mistyped word.
-const OPTION_NAMES: [&str; 66] = [
+const OPTION_NAMES: [&str; 67] = [
     "--autolevel",
     "--centre",
     "--extents",
@@ -302,6 +304,7 @@ const OPTION_NAMES: [&str; 66] = [
     "--tools-export",
     "--tools-import",
     "--tools-units",
+    "--unchecked-zones",
     "--version",
     "--view",
     "--wait",
@@ -446,6 +449,7 @@ pub fn help_text() -> String {
          \x20 --wait FRAMES      the frames --shot waits for\n\
          \x20 --start            start the program as soon as the window is open\n\
          \x20 --start-real       also needed to --start with a real controller (--grbl, --grblhal, --marlin, --klipper)\n\
+         \x20 --unchecked-zones  with --start: go on when the keep-out zones cannot be checked (the program uses G55 to G59)\n\
          \x20 --grbl PORT[@BAUD] drive a GRBL controller on a serial port (a build with --features serial)\n\
          \x20 --grblhal PORT[@BAUD] drive a grblHAL controller on a serial port (a build with --features serial)\n\
          \x20 --marlin PORT[@BAUD]  drive a Marlin controller on a serial port (a build with --features serial; 250000 baud when none is given)\n\
@@ -567,6 +571,7 @@ impl Options {
                 }
                 "--start" => o.start = true,
                 "--start-real" => o.start_real = true,
+                "--unchecked-zones" => o.unchecked_zones = true,
                 "--window" => o.window = Some(value("--window")?),
                 "--profile" => {
                     let v = value("--profile")?;
@@ -896,6 +901,9 @@ impl Options {
         if o.start_real && !o.start {
             return Err("--start-real only goes with --start".to_string());
         }
+        if o.unchecked_zones && !o.start {
+            return Err("--unchecked-zones only goes with --start".to_string());
+        }
         let real = [
             o.grbl.is_some(),
             o.grblhal.is_some(),
@@ -1119,6 +1127,13 @@ mod tests {
         assert!(o.start && o.start_real && o.grbl.is_some());
         // the second word alone says nothing, and without a controller it changes nothing
         assert!(parse("--start-real").is_err());
+        assert!(parse("--unchecked-zones job.nc").is_err());
+        assert!(
+            parse("--start --unchecked-zones job.nc")
+                .unwrap()
+                .unchecked_zones
+        );
+        assert!(!parse("--start job.nc").unwrap().unchecked_zones);
         assert!(!parse("--grbl COM3 job.nc").unwrap().start);
         assert!(parse("--start --start-real").unwrap().start_real);
     }

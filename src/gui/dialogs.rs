@@ -169,10 +169,10 @@ impl App {
             "save" => Some(Win::Save(self.browser(Mode::Save))),
             "edit" => Some(Win::Edit(self.edit_state())),
             "about" => Some(Win::About),
-            "summary" => Some(Win::Summary(Box::new(summary::PendingStart {
-                report: self.report(),
-                server: false,
-            }))),
+            "summary" => Some(Win::Summary(Box::new(summary::PendingStart::new(
+                self.report(),
+                false,
+            )))),
             "keys" => Some(Win::Shortcuts),
             "check" => Some(Win::Check(Box::new(self.check_state()))),
             "keepout" => Some(Win::KeepOut(Box::default())),

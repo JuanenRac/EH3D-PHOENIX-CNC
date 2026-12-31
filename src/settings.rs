@@ -218,15 +218,102 @@ impl Default for Settings {
 /// A yes/no value of the settings: `yes`, `on`, `true`, `1`, `y` or `no`, `off`, `false`, `0`, `n`, in any case. Anything else
 /// keeps the value there was, so that a typing mistake never turns a check off or an output on. One rule for every key of the file.
 pub(crate) fn switch(v: &str, now: bool) -> bool {
+    yes_or_no(v).unwrap_or(now)
+}
+
+fn yes_or_no(v: &str) -> Option<bool> {
     let v = v.trim();
     let is = |words: [&str; 5]| words.iter().any(|w| v.eq_ignore_ascii_case(w));
     if is(["yes", "on", "true", "1", "y"]) {
-        true
+        Some(true)
     } else if is(["no", "off", "false", "0", "n"]) {
-        false
+        Some(false)
     } else {
-        now
+        None
     }
+}
+
+/// Every key of the settings file whose value is yes or no.
+const YES_NO_KEYS: [&str; 32] = [
+    "bookmarks_confirm_replace",
+    "bookmarks_load",
+    "confirm_start",
+    "editor_colours",
+    "grbl_lift_on_pause",
+    "grbl_spindle_stop_on_pause",
+    "keepout_reject",
+    "lint",
+    "lint_arcs",
+    "lint_reversal",
+    "lint_zero_feed",
+    "macros_confirm",
+    "open_preview",
+    "program_system_commands",
+    "progcheck",
+    "queue_confirm_between",
+    "queue_remember",
+    "read_controller_travel",
+    "reject_out_of_travel",
+    "server_mdns",
+    "server_plain_any_host",
+    "server_restore_outputs",
+    "server_tls_pinning",
+    eh3d_serverclient::KEYCHAIN_KEY,
+    "shortcuts",
+    "show_buttons",
+    "show_log",
+    "show_program",
+    "show_rapids",
+    "show_toolbar",
+    "startline_confirm",
+    "view_3d",
+];
+
+/// The yes/no lines of a settings file whose value is neither: the number of the line (from 1) and the key.
+pub fn bad_switches(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for (n, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let k = k.trim().to_ascii_lowercase();
+        if !YES_NO_KEYS.contains(&k.as_str()) {
+            continue;
+        }
+        // the switch of the keychain has the rules of the client of the suite
+        let read = if k == eh3d_serverclient::KEYCHAIN_KEY {
+            eh3d_serverclient::Settings::default()
+                .set(&k, v.trim())
+                .is_ok()
+        } else {
+            yes_or_no(v).is_some()
+        };
+        if !read {
+            out.push((n + 1, k));
+        }
+    }
+    out
+}
+
+/// What to say of the settings file for those lines, in the language of the code. Nothing when the file cannot be read: that is
+/// said on its own.
+pub fn switch_warnings(path: &Path, lang: &str) -> Vec<String> {
+    let Some(text) = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| crate::gcode::config_text(&bytes).ok())
+    else {
+        return Vec::new();
+    };
+    bad_switches(&text)
+        .into_iter()
+        .map(|(line, key)| {
+            crate::logwords::say(
+                lang,
+                crate::logwords::Lg::BadSwitch,
+                &[line.to_string(), key],
+            )
+        })
+        .collect()
 }
 
 /// A value on one line: a line break in it could add keys to the file.
@@ -313,11 +400,7 @@ impl Settings {
                         .filter(|x| *x <= 5)
                         .unwrap_or(s.server_retries)
                 }
-                "server_mdns" => {
-                    s.server_mdns = ["on", "yes", "true", "1"]
-                        .iter()
-                        .any(|t| v.trim().eq_ignore_ascii_case(t))
-                }
+                "server_mdns" => s.server_mdns = switch(v, s.server_mdns),
                 "server_max_answer_mib" => {
                     s.server_max_answer_mib = v
                         .trim()
@@ -1079,6 +1162,50 @@ mod tests {
         assert_eq!(s.tuning.keepout_reject, d.tuning.keepout_reject);
         assert_eq!(s.tuning.progcheck, d.tuning.progcheck);
         assert!(!s.show_log);
+    }
+
+    #[test]
+    fn a_mistyped_yes_or_no_is_told_with_its_key_and_line() {
+        let text = "\u{feff}confirm_start = nope\n# lint = maybe\nstep = 2\n Keepout_Reject = si\nshow_log = no\nserver_mdns = x\nserver_token_keychain = perhaps\n";
+        assert_eq!(
+            bad_switches(text),
+            [
+                (1, "confirm_start".to_string()),
+                (4, "keepout_reject".to_string()),
+                (6, "server_mdns".to_string()),
+                (7, "server_token_keychain".to_string()),
+            ]
+        );
+        let s = Settings::parse("server_mdns = yes\nserver_mdns = x\n");
+        assert!(s.server_mdns, "the value there was is kept");
+    }
+
+    #[test]
+    fn every_key_the_program_writes_as_yes_or_no_is_watched() {
+        let written = Settings::default().to_text() + &Tuning::default().to_text();
+        for line in written.lines() {
+            let Some((k, v)) = line.split_once(" = ") else {
+                continue;
+            };
+            if v == "yes" || v == "no" {
+                assert!(YES_NO_KEYS.contains(&k), "{k}");
+            }
+        }
+        assert!(bad_switches(&written).is_empty());
+    }
+
+    #[test]
+    fn the_warnings_of_the_file_are_said_in_the_language() {
+        let file = std::env::temp_dir().join(format!("cnc-bad-switch-{}.cfg", std::process::id()));
+        std::fs::write(&file, "lang = es\nshow_log = quizá\n").unwrap();
+        let said = switch_warnings(&file, "es");
+        assert_eq!(said.len(), 1);
+        assert!(
+            said[0].contains("línea 2") && said[0].contains("show_log"),
+            "{said:?}"
+        );
+        let _ = std::fs::remove_file(&file);
+        assert!(switch_warnings(&file, "es").is_empty());
     }
 
     #[test]
