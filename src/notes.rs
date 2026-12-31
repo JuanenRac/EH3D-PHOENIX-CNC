@@ -210,12 +210,14 @@ pub enum Fail {
     BadPcbSetting,
     /// The drill file does not say its format, zeros or units, so a hole could be in another place.
     DrillAssumed,
+    /// A drill program stops the spindle for each drill and no speed is set to start it again.
+    DrillNoSpeed,
     /// The drawing uses a unit, a scaling or a plane that is not read: cut as it stands it could come out at another size or place.
     Unmeasured,
 }
 
 impl Fail {
-    pub const ALL: [Fail; 12] = [
+    pub const ALL: [Fail; 13] = [
         Fail::TooBig,
         Fail::TooManyPoints,
         Fail::TooSlow,
@@ -227,6 +229,7 @@ impl Fail {
         Fail::NotACutLayer,
         Fail::BadPcbSetting,
         Fail::DrillAssumed,
+        Fail::DrillNoSpeed,
         Fail::Unmeasured,
     ];
 
@@ -341,6 +344,16 @@ impl Fail {
                 "動作ファイルの pcb_ 設定が CAM の使える範囲外です（セルは工具の半分以下にしてください）。",
                 "运动文件中的某个 pcb_ 设置超出 CAM 可用的范围（单元格最多为刀具的一半）。",
                 "Uma definição pcb_ do ficheiro de movimento está fora do que o CAM pode usar (a célula deve ser no máximo metade da ferramenta).",
+            ],
+            Fail::DrillNoSpeed => [
+                "No spindle speed is set for drilling. The program stops the spindle to change the drill and could not start it again: set pcb_rpm in the motion file.",
+                "No hay revoluciones puestas para taladrar. El programa para el husillo para cambiar la broca y no podría arrancarlo de nuevo: indica pcb_rpm en el archivo de movimiento.",
+                "Keine Spindeldrehzahl zum Bohren eingestellt. Das Programm hält die Spindel zum Bohrerwechsel an und könnte sie nicht wieder starten: pcb_rpm in der Bewegungsdatei setzen.",
+                "Aucune vitesse de broche n'est réglée pour le perçage. Le programme arrête la broche pour changer le foret et ne pourrait pas la relancer : réglez pcb_rpm dans le fichier de mouvement.",
+                "Nessuna velocità del mandrino impostata per forare. Il programma ferma il mandrino per cambiare la punta e non potrebbe riavviarlo: imposta pcb_rpm nel file di movimento.",
+                "穴あけの主軸回転数が設定されていません。プログラムはドリル交換のために主軸を止め、再始動できません。動作ファイルの pcb_rpm を設定してください。",
+                "未设置钻孔的主轴转速。程序会为更换钻头停止主轴，且无法再启动：请在运动文件中设置 pcb_rpm。",
+                "Não há rotações definidas para furar. O programa para o fuso para mudar a broca e não o conseguiria arrancar de novo: defina pcb_rpm no ficheiro de movimento.",
             ],
             Fail::DrillAssumed => [
                 "The drill file does not say its format, zeros or units, so a hole could be in another place. Export it with them, state them with pcb_drill_format in the motion file (in the units of the file), or set pcb_allow_assumed_drill.",

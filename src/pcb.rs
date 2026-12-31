@@ -558,7 +558,13 @@ fn drilling(
     let mut all: Vec<Pt> = Vec::new();
     for (n, group) in groups.values().enumerate() {
         if pcb.tool_change_m6 {
+            // the tool is changed with the spindle up and still, and it turns again before it goes down
+            g.push(format!("G0 Z{}", num(safe_z)));
+            g.push("M5".to_string());
             g.push(format!("T{} M6", n + 1));
+            if pcb.rpm > 0.0 {
+                g.push(format!("M3 S{}", num(pcb.rpm)));
+            }
         } else {
             g.push("M5".to_string());
             g.push(format!("G0 Z{}", num(safe_z)));
@@ -721,6 +727,10 @@ pub fn import_bytes(
             if ask.mirror {
                 notes.push(Note::PcbMirrored);
             }
+            // the program stops the spindle to change the drill: without a speed it could not start it again, and would go down still
+            if pcb.rpm <= 0.0 {
+                return Err(Fail::DrillNoSpeed);
+            }
             let done = drilling(
                 &file,
                 pcb,
@@ -798,7 +808,46 @@ mod tests {
         "M48\nMETRIC,TZ\nT1C0.800\nT2C1.000\n%\nT1\nX5.0Y5.0\nX10.0Y5.0\nT2\nX20.0Y10.0\nM30\n";
 
     fn cfgs() -> (ImportCfg, PcbCfg) {
-        (ImportCfg::default(), PcbCfg::default())
+        // a drill program is only made with a speed for the spindle
+        let pcb = PcbCfg {
+            rpm: 10_000.0,
+            ..PcbCfg::default()
+        };
+        (ImportCfg::default(), pcb)
+    }
+
+    #[test]
+    fn a_drill_program_is_not_made_without_a_speed_for_the_spindle() {
+        let (i, p) = (ImportCfg::default(), PcbCfg::default());
+        assert_eq!(p.rpm, 0.0, "the factory setting");
+        assert_eq!(
+            import_bytes("a.drl", DRILL.as_bytes(), &i, &p, &Ask::default()),
+            Err(Fail::DrillNoSpeed)
+        );
+    }
+
+    #[test]
+    fn the_spindle_is_stopped_for_a_tool_change_and_turns_before_the_next_hole() {
+        for m6 in [false, true] {
+            let (i, mut p) = cfgs();
+            p.tool_change_m6 = m6;
+            let job = import_bytes("a.drl", DRILL.as_bytes(), &i, &p, &Ask::default()).unwrap();
+            let mut turning = false;
+            let mut changes = 0;
+            for line in &job.lines {
+                if line.starts_with("M3") {
+                    turning = true;
+                } else if line == "M5" {
+                    turning = false;
+                } else if line.starts_with("M0") || line.ends_with("M6") {
+                    assert!(!turning, "{m6}: {line} with the spindle on");
+                    changes += 1;
+                } else if line.starts_with("G1 Z-") {
+                    assert!(turning, "{m6}: {line} with the spindle still");
+                }
+            }
+            assert_eq!(changes, 2, "{m6}");
+        }
     }
 
     fn run(name: &str, text: &str, ask: Ask) -> Result<Job, Fail> {
