@@ -28,6 +28,7 @@ pub enum Lg {
     ModesSet,
     PausedBetweenLines,
     StopSpindleOff,
+    BadSwitch,
     ProbeTouched,
     NotConfirmed,
     ProgramRunning,
@@ -111,7 +112,7 @@ pub enum Lg {
 }
 
 impl Lg {
-    pub const ALL: [Lg; 95] = [
+    pub const ALL: [Lg; 96] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -127,6 +128,7 @@ impl Lg {
         Lg::ModesSet,
         Lg::PausedBetweenLines,
         Lg::StopSpindleOff,
+        Lg::BadSwitch,
         Lg::ProbeTouched,
         Lg::NotConfirmed,
         Lg::ProgramRunning,
@@ -330,6 +332,16 @@ impl Lg {
                 "最初の行の前にコントローラーをミリメートルと絶対座標に設定します（{0}）",
                 "在第一行之前将控制器设为毫米和绝对坐标（{0}）",
                 "antes da primeira linha o controlador é posto em milímetros e distâncias absolutas ({0})",
+            ],
+            Lg::BadSwitch => [
+                "settings file, line {0}: {1} is neither yes nor no; the value in force is kept",
+                "archivo de ajustes, línea {0}: {1} no es sí ni no; se conserva el valor anterior",
+                "Einstellungsdatei, Zeile {0}: {1} ist weder ja noch nein; der bisherige Wert bleibt",
+                "fichier de réglages, ligne {0} : {1} n'est ni oui ni non ; la valeur en vigueur est conservée",
+                "file delle impostazioni, riga {0}: {1} non è né sì né no; il valore in uso resta",
+                "設定ファイルの {0} 行目：{1} は yes でも no でもありません。現在の値を保持します",
+                "设置文件第 {0} 行：{1} 既不是 yes 也不是 no；保留当前值",
+                "ficheiro de definições, linha {0}: {1} não é sim nem não; mantém-se o valor em vigor",
             ],
             Lg::PausedBetweenLines => [
                 "pause: this controller cannot hold a move in progress; the moves it already took end and no more lines are sent. The spindle keeps turning",
