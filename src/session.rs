@@ -1516,12 +1516,6 @@ impl Session {
                             if std::mem::take(&mut self.leave_due) {
                                 self.leave_the_cut();
                             }
-                            if ends && self.running {
-                                self.running = false;
-                                self.paused = false;
-                                self.lift = None;
-                                self.note(Lg::ProgramDone);
-                            }
                         }
                         Then::Drained => self.lift_up(),
                         Then::Lifted => self.lift_done(),
@@ -1549,6 +1543,31 @@ impl Session {
         let program = matches!(f.then, Then::Program { .. });
         if program && self.lift_draining() && self.inflight.is_none() && self.running {
             self.lift_drain();
+        } else if f.then == (Then::Program { ends: true }) && self.next >= self.program.len() {
+            self.end_when_still();
+        }
+    }
+
+    /// Calls a program done once every line of it was taken and the machine stands still: the `ok` of the last line only says
+    /// that it was taken, so until then the program counts as running and can still be paused and stopped.
+    fn end_when_still(&mut self) {
+        if !self.running || self.paused || self.inflight.is_some() {
+            return;
+        }
+        if !self.confirm_status() {
+            return;
+        }
+        match self.status.state {
+            State::Run | State::Jog | State::Home | State::Hold | State::Door => {}
+            State::Alarm => {
+                self.running = false;
+                self.lift = None;
+            }
+            _ => {
+                self.running = false;
+                self.lift = None;
+                self.note(Lg::ProgramDone);
+            }
         }
     }
 
@@ -2113,11 +2132,13 @@ impl Session {
             if std::mem::take(&mut self.leave_due) {
                 self.leave_the_cut();
             }
-            if ends && !stopped_here {
-                self.running = false;
-                self.note(Lg::ProgramDone);
+            if !ends || stopped_here {
+                self.refresh();
+            } else if self.live_asked.is_none_or(|at| at.elapsed() >= LIVE_EVERY) {
+                // the last lines may still be moving: it is asked again until the machine stands still
+                self.live_asked = Some(Instant::now());
+                self.end_when_still();
             }
-            self.refresh();
             return;
         }
         let mut lead = 0;
@@ -2742,6 +2763,26 @@ G0 X2",
             s.pump_async(8);
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn a_program_is_not_done_while_the_machine_still_moves() {
+        let (mut s, _, state, _) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        *state.lock().unwrap() = State::Run;
+        s.load("G0 X10");
+        s.start();
+        s.pump(10);
+        assert_eq!(s.next, 1);
+        assert!(s.running, "the last line was only taken, not made");
+        assert!(!s.log.iter().any(|l| l.contains("program done")));
+        *state.lock().unwrap() = State::Idle;
+        let t0 = Instant::now();
+        while s.running {
+            assert!(t0.elapsed() < Duration::from_secs(5), "never done");
+            s.pump_async(8);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(s.log.last().unwrap().contains("program done"));
     }
 
     #[test]
