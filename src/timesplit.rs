@@ -88,8 +88,9 @@ fn rate_of(s: &Segment, r: Rates) -> f64 {
 }
 
 /// The seconds of the dwells of the program: a `G4` with a `P` in seconds, as GRBL and most controllers read it, or with the `S` in seconds of
-/// Marlin when it has no `P`.
-fn dwell_seconds(lines: &[String]) -> f64 {
+/// Marlin when it has no `P`. With `p_in_ms` the `P` is in milliseconds, as Marlin and Klipper read it.
+fn dwell_seconds(lines: &[String], p_in_ms: bool) -> f64 {
+    let per_p = if p_in_ms { 0.001 } else { 1.0 };
     lines
         .iter()
         .map(|l| {
@@ -97,8 +98,9 @@ fn dwell_seconds(lines: &[String]) -> f64 {
             if w.iter().any(|(a, v)| *a == 'G' && *v == 4.0) {
                 let value = |letter| w.iter().find(|(a, _)| *a == letter);
                 value('P')
-                    .or_else(|| value('S'))
-                    .map_or(0.0, |(_, p)| p.clamp(0.0, 86_400.0))
+                    .map(|(_, p)| p * per_p)
+                    .or_else(|| value('S').map(|(_, s)| *s))
+                    .map_or(0.0, |s| s.clamp(0.0, 86_400.0))
             } else {
                 0.0
             }
@@ -109,6 +111,17 @@ fn dwell_seconds(lines: &[String]) -> f64 {
 /// Splits the time of the program. `change_s` is the time of a tool change in seconds and `accel_mm_s2` the acceleration of the machine (0 for none), as
 /// in `stats::measure_accel`.
 pub fn split(lines: &[String], rates: Rates, change_s: f64, accel_mm_s2: f64) -> Split {
+    split_for(lines, rates, change_s, accel_mm_s2, false)
+}
+
+/// [`split`] for a controller that reads the `P` of `G4` in milliseconds (`p_in_ms`).
+pub fn split_for(
+    lines: &[String],
+    rates: Rates,
+    change_s: f64,
+    accel_mm_s2: f64,
+    p_in_ms: bool,
+) -> Split {
     let expanded;
     let lines: &[String] = if crate::cycles::has_cycles(lines) {
         expanded = crate::cycles::expand(lines).lines;
@@ -146,7 +159,7 @@ pub fn split(lines: &[String], rates: Rates, change_s: f64, accel_mm_s2: f64) ->
             }
         }
     }
-    out.dwell_s = dwell_seconds(lines);
+    out.dwell_s = dwell_seconds(lines, p_in_ms);
     if change_s.is_finite() && change_s > 0.0 {
         out.change_s = change_s * change_lines(lines).len() as f64;
     }
@@ -165,6 +178,13 @@ mod tests {
 
     fn lines(text: &str) -> Vec<String> {
         text.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_p_of_a_dwell_is_in_milliseconds_for_a_controller_that_reads_it_so() {
+        let p = lines("G4 P500\nG4 S2");
+        assert!((split(&p, RATES, 0.0, 0.0).dwell_s - 502.0).abs() < 1e-9);
+        assert!((split_for(&p, RATES, 0.0, 0.0, true).dwell_s - 2.5).abs() < 1e-9);
     }
 
     #[test]

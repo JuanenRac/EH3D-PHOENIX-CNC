@@ -173,9 +173,27 @@ pub fn convert(lines: &[String], to_inches: bool, lang: &str) -> Outcome {
 
 /// `--times`: the time of the program by kind of move.
 pub fn times(lines: &[String], s: &Settings, lang: &str) -> Outcome {
+    times_for(lines, s, lang, false)
+}
+
+/// Whether the controller named in the options reads the `P` of `G4` in milliseconds (Marlin and Klipper).
+fn dwell_in_ms(o: &Options) -> bool {
+    let simulated = o.sim.as_deref().and_then(crate::link::Dialect::from_key);
+    o.marlin.is_some()
+        || o.klipper.is_some()
+        || simulated.is_some_and(|d| {
+            matches!(
+                d,
+                crate::link::Dialect::Marlin | crate::link::Dialect::Klipper
+            )
+        })
+}
+
+fn times_for(lines: &[String], s: &Settings, lang: &str, p_in_ms: bool) -> Outcome {
     let eff = Effective::of(lines);
     let change_s = s.tuning.change_seconds(s.rapid_mm_min);
-    let split = crate::timesplit::split(eff.lines(), rates(s), change_s, s.tuning.accel_mm_s2);
+    let accel = s.tuning.accel_mm_s2;
+    let split = crate::timesplit::split_for(eff.lines(), rates(s), change_s, accel, p_in_ms);
     let mut out = split.lines(lang).join("\n");
     out.push('\n');
     Outcome {
@@ -1310,7 +1328,7 @@ fn run_on_lines(
         return compare(lines, &other, (&name(path), &name(second)), s, lang);
     }
     if o.times {
-        return times(lines, s, lang);
+        return times_for(lines, s, lang, dwell_in_ms(o));
     }
     if o.offsets {
         return offsets(lines, s, lang);
