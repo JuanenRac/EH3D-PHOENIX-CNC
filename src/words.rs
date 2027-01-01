@@ -6516,7 +6516,7 @@ fn table(m: Msg) -> [&'static str; 8] {
             "Pausa secondo la famiglia.\nGRBL, grblHAL: sospensione dell'avanzamento, il mandrino continua a girare salvo che un'impostazione di pausa lo fermi.\nMarlin, Klipper: smette solo di inviare righe, ciò che è stato inviato viene terminato e il mandrino continua a girare.\nNiente di questo sostituisce un arresto di emergenza fisico.",
             "ファミリーごとの一時停止。\nGRBL, grblHAL: フィードホールド。一時停止の設定で止めない限りスピンドルは回り続けます。\nMarlin, Klipper: 行の送信を止めるだけです。送信済みの行は実行され、スピンドルは回り続けます。\nいずれも物理的な非常停止の代わりにはなりません。",
             "各系列的暂停方式。\nGRBL, grblHAL: 进给保持，除非暂停设置将其停止，否则主轴继续转动。\nMarlin, Klipper: 仅停止发送指令行，已发送的会执行完，主轴继续转动。\n以上均不能替代实体急停。",
-            "Pausa conforme a família.\nGRBL, grblHAL: retenção do avanço, o fuso continua a rodar salvo se uma definição de pausa o parar.\nMarlin, Klipper: apenas deixa de enviar linhas, o que foi enviado é terminado e o fuso continua a rodar.\nNada disto substitui uma paragem de emergência física.",
+            "Pausa conforme a família.\nGRBL, grblHAL: retenção do avanço, o fuso continua a rodar a menos que uma definição de pausa o pare.\nMarlin, Klipper: apenas deixa de enviar linhas, o que foi enviado é terminado e o fuso continua a rodar.\nNada disto substitui uma paragem de emergência física.",
         ],
         Msg::StopFamilies => [
             "Stop — GRBL, grblHAL: feed hold, then a reset once still; spindle and coolant off.\nMarlin: quick stop (M410), then M5 and M9; home again.\nKlipper: cancels its own print, otherwise its emergency stop.\nEmergency stop — GRBL, grblHAL: reset at once, the position may be lost.\nMarlin: M112, the board halts until it is restarted.\nKlipper: shuts down until FIRMWARE_RESTART.",
