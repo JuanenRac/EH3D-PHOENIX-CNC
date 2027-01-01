@@ -739,6 +739,7 @@ pub fn import_bytes(
                 let b = scene.bounds();
                 if !b.is_empty() {
                     move_scene(&mut scene, -b.min_x, -b.min_y);
+                    notes.push(Note::PcbOwnOrigin);
                 }
             }
             if kind != Kind::Isolation
@@ -801,6 +802,9 @@ pub fn import_bytes(
             // the program stops the spindle to change the drill: without a speed it could not start it again, and would go down still
             if pcb.rpm <= 0.0 {
                 return Err(Fail::DrillNoSpeed);
+            }
+            if pcb.zero_origin {
+                notes.push(Note::PcbOwnOrigin);
             }
             let done = drilling(
                 &file,
@@ -1096,6 +1100,8 @@ mod tests {
             (y0 + 0.5).abs() < 0.01 && (y1 - 30.5).abs() < 0.01,
             "{y0} {y1}"
         );
+        // moved to its own corner, and it is said
+        assert!(job.notes.contains(&Note::PcbOwnOrigin), "{:?}", job.notes);
         // 1.7 mm in passes of 0.6 is three passes
         let plunges = job.lines.iter().filter(|l| l.starts_with("G1 Z-")).count();
         assert_eq!(plunges, 3);

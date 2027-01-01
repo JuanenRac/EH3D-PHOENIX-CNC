@@ -35,6 +35,7 @@ All notable changes to this project are documented here.
 - **A program is called done when the machine stands still (changes behaviour),** not when its last line is taken: until then it can be paused and stopped, and a queue waits. Tried against simulators only.
 - **A depth that takes more than 1000 passes or pecks makes no program (changes behaviour),** instead of a cut that ends short of the depth without a word.
 - **A post-processor whose script fails makes the import of a drawing or a board fail (changes behaviour),** instead of giving the program with none of its rules.
+- With `pcb_zero_origin` on, the import of each layer of a board says that it was moved to its own corner and may not line up with the others.
 - The start summary is measured again when the program, the zero or the travel changed under it.
 - A program stopped by its own `M0` can be gone on with from the window.
 - A lost order to pause or to go on says what the job may still be doing.

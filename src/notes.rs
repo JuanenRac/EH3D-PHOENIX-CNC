@@ -42,10 +42,12 @@ pub enum Note {
     PcbChosenDrillFormat,
     /// Something on a layer that is off or frozen, or marked as not seen, was left out.
     HiddenSkipped,
+    /// Each layer was moved to its own lower left corner (`pcb_zero_origin`), so the layers of one board need not line up.
+    PcbOwnOrigin,
 }
 
 impl Note {
-    pub const ALL: [Note; 13] = [
+    pub const ALL: [Note; 14] = [
         Note::UnsupportedCommand,
         Note::UnitsAssumedMm,
         Note::UnitsAssumedPixels,
@@ -59,10 +61,21 @@ impl Note {
         Note::PcbAssumedDrill,
         Note::PcbChosenDrillFormat,
         Note::HiddenSkipped,
+        Note::PcbOwnOrigin,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
         let row: [&str; 8] = match self {
+            Note::PcbOwnOrigin => [
+                "This layer was moved to its own lower left corner (pcb_zero_origin): copper, drills and outline line up only if their corners are the same.",
+                "Esta capa se ha llevado a su propia esquina inferior izquierda (pcb_zero_origin): cobre, taladros y contorno solo coinciden si sus esquinas son la misma.",
+                "Diese Lage wurde auf ihre eigene linke untere Ecke verschoben (pcb_zero_origin): Kupfer, Bohrungen und Kontur passen nur aufeinander, wenn ihre Ecken gleich sind.",
+                "Cette couche a été ramenée à son propre coin inférieur gauche (pcb_zero_origin) : cuivre, perçages et contour ne coïncident que si leurs coins sont les mêmes.",
+                "Questo livello è stato portato al proprio angolo inferiore sinistro (pcb_zero_origin): rame, fori e contorno coincidono solo se i loro angoli sono gli stessi.",
+                "このレイヤーは自身の左下の角に移動されました（pcb_zero_origin）。銅箔、穴、外形は角が同じ場合にのみ一致します。",
+                "该层已移到它自己的左下角（pcb_zero_origin）：只有各层的角点相同时，铜层、钻孔和轮廓才会对齐。",
+                "Esta camada foi levada ao seu próprio canto inferior esquerdo (pcb_zero_origin): cobre, furos e contorno só coincidem se os cantos forem os mesmos.",
+            ],
             Note::UnsupportedCommand => [
                 "Some commands or elements of the file are not read.",
                 "Algunos comandos o elementos del archivo no se leen.",
