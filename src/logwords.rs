@@ -44,6 +44,8 @@ pub enum Lg {
     MapDone,
     MapBack,
     ResumedAt,
+    MovedInPause,
+    ResumeNotHomed,
     SystemLine,
     LineWhat,
     DescentWait,
@@ -112,7 +114,7 @@ pub enum Lg {
 }
 
 impl Lg {
-    pub const ALL: [Lg; 96] = [
+    pub const ALL: [Lg; 98] = [
         Lg::Busy,
         Lg::NoUrgent,
         Lg::JogRunning,
@@ -144,6 +146,8 @@ impl Lg {
         Lg::MapDone,
         Lg::MapBack,
         Lg::ResumedAt,
+        Lg::MovedInPause,
+        Lg::ResumeNotHomed,
         Lg::SystemLine,
         Lg::LineWhat,
         Lg::DescentWait,
@@ -522,6 +526,26 @@ impl Lg {
                 "プログラムを {0} 行目から再開します",
                 "程序从第 {0} 行继续",
                 "programa retomado na linha {0}",
+            ],
+            Lg::MovedInPause => [
+                "the machine was moved or given a line by hand during the pause: check where the tool is and the modes in force, then press Start again to go on",
+                "la máquina se movió o recibió una línea a mano durante la pausa: comprueba dónde está la herramienta y los modos en vigor, y pulsa Inicio otra vez para seguir",
+                "die Maschine wurde während der Pause von Hand bewegt oder erhielt eine Zeile: Werkzeuglage und aktive Modi prüfen, dann erneut Start drücken",
+                "la machine a été déplacée ou a reçu une ligne à la main pendant la pause : vérifiez la position de l'outil et les modes actifs, puis appuyez de nouveau sur Démarrer",
+                "la macchina è stata mossa o ha ricevuto una riga a mano durante la pausa: controllare dove si trova l'utensile e i modi attivi, poi premere di nuovo Avvia",
+                "一時停止中に機械が手動で動かされたか行が送られました。工具の位置と有効なモードを確認し、もう一度「開始」を押してください",
+                "暂停期间机器被手动移动或收到了指令行：请检查刀具位置和当前模式，然后再次按“开始”继续",
+                "a máquina foi movida ou recebeu uma linha à mão durante a pausa: verifique onde está a ferramenta e os modos em vigor e prima Iniciar outra vez para continuar",
+            ],
+            Lg::ResumeNotHomed => [
+                "the homing was lost: home again or check the origin, then press Start again to go on",
+                "se perdió la referencia: vuelve a referenciar o comprueba el origen, y pulsa Inicio otra vez para seguir",
+                "die Referenz ging verloren: neu referenzieren oder den Nullpunkt prüfen, dann erneut Start drücken",
+                "la prise d'origine est perdue : refaites-la ou vérifiez l'origine, puis appuyez de nouveau sur Démarrer",
+                "lo zero macchina è andato perso: rifarlo o controllare l'origine, poi premere di nuovo Avvia",
+                "原点復帰の状態が失われました。原点復帰をやり直すか原点を確認してから、もう一度「開始」を押してください",
+                "回零状态已丢失：请重新回零或检查原点，然后再次按“开始”继续",
+                "a referência perdeu-se: referencie de novo ou verifique a origem e prima Iniciar outra vez para continuar",
             ],
             Lg::SystemLine => [
                 "line {0} ({1}): a line that starts with $ would change the controller itself, so the program stops here (program_system_commands in the settings file allows it)",

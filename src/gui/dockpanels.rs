@@ -279,12 +279,24 @@ impl App {
                 self.request_start();
             }
             if self.can_pause()
-                && ribbonui::panel_button(ui, Glyph::Pause, Tint::Amber, self.t(Text::Pause))
+                && ribbonui::panel_button_hint(
+                    ui,
+                    Glyph::Pause,
+                    Tint::Amber,
+                    self.t(Text::Pause),
+                    self.w(crate::words::Msg::PauseFamilies),
+                )
             {
                 self.program_pause();
             }
             if self.can_stop()
-                && ribbonui::panel_button(ui, Glyph::Stop, Tint::Red, self.t(Text::Stop))
+                && ribbonui::panel_button_hint(
+                    ui,
+                    Glyph::Stop,
+                    Tint::Red,
+                    self.t(Text::Stop),
+                    self.w(crate::words::Msg::StopFamilies),
+                )
             {
                 self.program_stop();
             }

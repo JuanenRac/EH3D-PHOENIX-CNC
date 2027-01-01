@@ -1778,6 +1778,9 @@ pub fn to_gcode(d: &Drawing, cfg: &ImportCfg) -> Vec<String> {
         "G21 G90 G17".to_string(),
         format!("G0 Z{}", num(cfg.safe_z_mm)),
     ];
+    if cfg.rpm > 0.0 {
+        g.push(format!("M3 S{}", num(cfg.rpm)));
+    }
     let passes = ((cfg.depth_mm / cfg.pass_mm).ceil() as usize).clamp(1, MAX_PASSES);
     for p in &d.paths {
         let first = p.points[0];
@@ -1802,6 +1805,9 @@ pub fn to_gcode(d: &Drawing, cfg: &ImportCfg) -> Vec<String> {
         }
         g.push(format!("G0 Z{}", num(cfg.safe_z_mm)));
     }
+    if cfg.rpm > 0.0 {
+        g.push("M5".to_string());
+    }
     g
 }
 
@@ -1811,6 +1817,19 @@ mod tests {
 
     fn cfg() -> ImportCfg {
         ImportCfg::default()
+    }
+
+    #[test]
+    fn a_drawing_turns_the_spindle_only_when_a_speed_is_set() {
+        let d = read(Format::Hpgl, b"PU0,0;PD400,0;PU;", &cfg()).unwrap();
+        assert!(!to_gcode(&d, &cfg()).iter().any(|l| l.starts_with('M')));
+        let on = ImportCfg {
+            rpm: 9000.0,
+            ..cfg()
+        };
+        let g = to_gcode(&d, &on);
+        assert_eq!(g[2], "M3 S9000");
+        assert_eq!(g.last().map(String::as_str), Some("M5"));
     }
 
     /// The plot shared with EH3D-BUNGARD-GUI: a square of 20 mm with a square hole of 10 mm in its middle, and one open line.

@@ -1427,6 +1427,19 @@
           }
         },
         {
+          "name": "gui/leave.rs",
+          "desc": {
+            "en": "closing the window while the machine works: held until the stop is confirmed",
+            "es": "cerrar la ventana con la máquina trabajando: se retiene hasta confirmar la parada",
+            "de": "Schließen des Fensters bei laufender Maschine: zurückgehalten, bis der Stopp bestätigt ist",
+            "fr": "fermer la fenêtre pendant que la machine travaille : retenue jusqu'à la confirmation de l'arrêt",
+            "it": "chiusura della finestra con la macchina al lavoro: trattenuta finché l'arresto è confermato",
+            "ja": "機械の稼働中にウィンドウを閉じる場合：停止が確認されるまで保留します",
+            "zh": "机器工作时关闭窗口：在确认停止之前予以拦截",
+            "pt": "fechar a janela com a máquina a trabalhar: fica retido até a paragem ser confirmada"
+          }
+        },
+        {
           "name": "gui/userkeys.rs",
           "desc": {
             "en": "keys changed in the settings file, and the ones refused",

@@ -195,6 +195,10 @@ pub struct Session {
     pub limits_need_homing: bool,
     /// The machine was homed, and nothing since (reset, alarm, stop, lost link, failed homing) took the homing away.
     homed: bool,
+    /// The homing was there and something took it away: going on after a stop asks for a second Start.
+    homing_lost: bool,
+    /// Something was moved or typed by hand during the pause: going on asks for a second Start.
+    moved_in_pause: bool,
     /// The height map measured with the probe, and the program as it was before the map corrected it (to put it back).
     pub height_map: Option<HeightMap>,
     uncorrected: Option<Vec<String>>,
@@ -365,6 +369,8 @@ impl Session {
             soft_limits: None,
             limits_need_homing: false,
             homed: false,
+            homing_lost: false,
+            moved_in_pause: false,
             height_map: None,
             uncorrected: None,
             samples: Arc::new(Mutex::new(Vec::new())),
@@ -623,6 +629,7 @@ impl Session {
             }
         }
         self.last_jog = Some(way);
+        self.hand_move();
         let command = Command::Jog {
             axis,
             distance_mm,
@@ -654,6 +661,7 @@ impl Session {
         if self.refuse_busy(what) {
             return;
         }
+        self.hand_move();
         if self.live {
             self.post_order(what, vec![Step::Line(line.to_string())]);
             return;
@@ -711,6 +719,7 @@ impl Session {
             self.own_line("zero", &format!("G10 L20 P0{words}"));
             return;
         }
+        self.hand_move();
         if self.live {
             if !self.refuse_busy("zero") {
                 self.post_order("zero", vec![Step::Order(Command::ZeroWork(axes.to_vec()))]);
@@ -857,6 +866,7 @@ impl Session {
         if self.refuse_busy("home") {
             return;
         }
+        self.hand_move();
         if self.live {
             self.post_order("home", vec![Step::Order(Command::Home(Vec::new()))]);
             return;
@@ -879,9 +889,19 @@ impl Session {
 
     /// Forgets the homing. When the limits of the jog were waiting for it, the log says that they no longer hold.
     pub fn lose_homing(&mut self) {
-        if std::mem::take(&mut self.homed) && self.limits_need_homing && self.soft_limits.is_some()
-        {
+        if !std::mem::take(&mut self.homed) {
+            return;
+        }
+        self.homing_lost = true;
+        if self.limits_need_homing && self.soft_limits.is_some() {
             self.note(Lg::HomingLost);
+        }
+    }
+
+    /// Keeps in mind that the machine was touched by hand while the program waited paused.
+    fn hand_move(&mut self) {
+        if self.paused {
+            self.moved_in_pause = true;
         }
     }
 
@@ -928,6 +948,7 @@ impl Session {
                 return false;
             }
         }
+        self.hand_move();
         self.post_order("mdi", lines.into_iter().map(Step::Line).collect());
         true
     }
@@ -993,6 +1014,7 @@ impl Session {
             self.tell(Lg::SpindleCycle, &["1".to_string(), code.to_string()]);
             return false;
         }
+        self.hand_move();
         if self.live {
             self.post_order("mdi", vec![Step::Line(line.to_string())]);
             return true;
@@ -1870,6 +1892,21 @@ impl Session {
             return;
         }
         if self.paused {
+            if self.resume_preamble.is_empty()
+                && self.resume_descent.is_none()
+                && std::mem::take(&mut self.moved_in_pause)
+            {
+                self.note(Lg::MovedInPause);
+                return;
+            }
+            // what was stopped or cut short lost the homing: the origin is looked at before the first move
+            if !self.resume_preamble.is_empty()
+                && std::mem::take(&mut self.homing_lost)
+                && !self.homed
+            {
+                self.note(Lg::ResumeNotHomed);
+                return;
+            }
             if self.inflight.is_some() {
                 // the pause came while a line was waiting: the controller is only told to go on (out of turn, it is busy with that line)
                 self.halt.store(false, Ordering::SeqCst);
@@ -1986,6 +2023,7 @@ impl Session {
 
     /// The ordinary pause: the feed hold, with the safety door when the spindle stop is on.
     fn hold_now(&mut self) {
+        self.moved_in_pause = false;
         self.paused = true;
         self.halt.store(true, Ordering::SeqCst);
         if self.pauses_between_lines() {
@@ -2430,6 +2468,40 @@ mod tests {
         assert!(!s.alarm());
         s.start();
         assert!(s.running);
+    }
+
+    #[test]
+    fn a_move_by_hand_during_a_pause_asks_for_a_second_start() {
+        let mut s = session();
+        s.load("G0 X1\nG0 X2");
+        s.start();
+        s.pause();
+        s.jog(1, 1.0);
+        s.start();
+        assert!(s.paused, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::MovedInPause), 1, "{:?}", s.log);
+        s.start();
+        assert!(!s.paused, "{:?}", s.log);
+        // a pause with nothing touched goes on at once
+        s.pause();
+        s.start();
+        assert!(!s.paused, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::MovedInPause), 1, "{:?}", s.log);
+    }
+
+    #[test]
+    fn going_on_after_the_homing_was_lost_asks_for_a_second_start() {
+        let mut s = session();
+        s.load("G21 G90 F100\nG0 X1 Y1\nG0 X2\nG0 X3");
+        s.home();
+        s.estop();
+        s.unlock();
+        assert!(s.resume_at_safe(2, 4.0, 0.0), "{:?}", s.log);
+        s.start();
+        assert!(s.paused, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::ResumeNotHomed), 1, "{:?}", s.log);
+        s.start();
+        assert_eq!(said(&s, Lg::ResumeNotHomed), 1, "{:?}", s.log);
     }
 
     #[test]

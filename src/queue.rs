@@ -317,6 +317,13 @@ impl Queue {
         Some(q)
     }
 
+    /// Whether the file of a program that was kept from a queue read again is still not there.
+    pub fn file_missing(&self, i: usize) -> bool {
+        self.items
+            .get(i)
+            .is_some_and(|it| it.gone && !it.path.is_file())
+    }
+
     /// The name of a program of the queue, for the list.
     pub fn name_of(&self, i: usize) -> String {
         self.items.get(i).map_or_else(String::new, |it| {

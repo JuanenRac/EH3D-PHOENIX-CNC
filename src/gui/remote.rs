@@ -360,6 +360,39 @@ mod tests {
     }
 
     #[test]
+    fn with_the_server_lost_stop_stays_and_the_mark_to_go_on_from_is_kept() {
+        let mut a = App::isolated();
+        // nothing answers at this address
+        a.settings.server_address = "127.0.0.1:1".to_string();
+        a.settings.server_machine = "router".to_string();
+        let client = a.server_client().expect("a server is set");
+        a.start_following(Follow::start(
+            client,
+            Start::Attach {
+                id: "1".to_string(),
+                again: Err("no".to_string()),
+            },
+        ));
+        a.server_snap = crate::server::Snapshot {
+            over: true,
+            unknown: true,
+            ..Default::default()
+        };
+        assert!(a.server_busy() && a.can_stop() && !a.can_send_to_server());
+        assert!(!a.server_held() && !a.can_start());
+        let folder =
+            std::env::temp_dir().join(format!("eh3d-phoenix-cnc-lost-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        a.settings_path = folder.join("settings.cfg");
+        let kept = recovery::recovery_path(&a.settings_path);
+        std::fs::write(&kept, "kept").unwrap();
+        a.program_stop();
+        assert!(kept.is_file(), "the mark to go on from was dropped");
+        assert!(!a.server_busy() && !a.can_stop());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
     fn a_program_held_by_its_own_stop_can_be_gone_on_with() {
         let mut a = App::isolated();
         a.session.load("G0 X1\nM0\nG0 X2");

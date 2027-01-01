@@ -549,6 +549,9 @@ pub enum Msg {
     SpindleStopPauseHelp,
     LiftOnPause,
     LiftOnPauseHelp,
+    PauseFamilies,
+    StopFamilies,
+    QueueFileMissing,
     ArrayOff,
     ArrayNumbers,
     ArrayTooMany,
@@ -578,7 +581,7 @@ pub enum Msg {
 }
 
 /// All the messages, so a test can walk through them.
-pub const ALL: [Msg; 558] = [
+pub const ALL: [Msg; 561] = [
     Msg::NoUnits,
     Msg::UnitSwitch,
     Msg::Stored,
@@ -1115,6 +1118,9 @@ pub const ALL: [Msg; 558] = [
     Msg::SpindleStopPauseHelp,
     Msg::LiftOnPause,
     Msg::LiftOnPauseHelp,
+    Msg::PauseFamilies,
+    Msg::StopFamilies,
+    Msg::QueueFileMissing,
     Msg::ArrayOff,
     Msg::ArrayNumbers,
     Msg::ArrayTooMany,
@@ -6502,6 +6508,36 @@ fn table(m: Msg) -> [&'static str; 8] {
             "默认关闭。仅在回零后生效。暂停先完成已发送的移动（再次按“暂停”立即保持），然后将 Z 抬到 resume_safe_z 并停止主轴和冷却液。第一次按“开始”重启主轴，第二次下刀。未在实机上试过：请先空跑测试。",
             "Desligada de origem. Só depois da referência. A pausa termina primeiro os movimentos enviados (Pausa outra vez retém já), depois sobe Z para resume_safe_z e para o fuso e o refrigerante. O primeiro Iniciar liga o fuso, o segundo baixa a ferramenta. Não testada numa máquina real: experimente primeiro no ar.",
         ],
+        Msg::PauseFamilies => [
+            "Pause by family.\nGRBL, grblHAL: Feed hold, the spindle keeps turning unless a pause setting stops it.\nMarlin, Klipper: only stops sending lines, what was sent is finished and the spindle keeps turning.\nNone of them replaces a physical emergency stop.",
+            "Pausa según la familia.\nGRBL, grblHAL: retención del avance, el husillo sigue girando salvo que un ajuste de pausa lo pare.\nMarlin, Klipper: solo deja de enviar líneas, lo enviado se termina y el husillo sigue girando.\nNada de esto sustituye a una parada de emergencia física.",
+            "Pause je nach Familie.\nGRBL, grblHAL: Vorschubhalt, die Spindel dreht weiter, sofern keine Pauseneinstellung sie stoppt.\nMarlin, Klipper: es werden nur keine Zeilen mehr gesendet, Gesendetes wird beendet und die Spindel dreht weiter.\nNichts davon ersetzt einen physischen Not-Halt.",
+            "Pause selon la famille.\nGRBL, grblHAL: suspension de l'avance, la broche continue de tourner sauf si un réglage de pause l'arrête.\nMarlin, Klipper: seul l'envoi des lignes s'arrête, ce qui est envoyé se termine et la broche continue de tourner.\nRien de cela ne remplace un arrêt d'urgence physique.",
+            "Pausa secondo la famiglia.\nGRBL, grblHAL: sospensione dell'avanzamento, il mandrino continua a girare salvo che un'impostazione di pausa lo fermi.\nMarlin, Klipper: smette solo di inviare righe, ciò che è stato inviato viene terminato e il mandrino continua a girare.\nNiente di questo sostituisce un arresto di emergenza fisico.",
+            "ファミリーごとの一時停止。\nGRBL, grblHAL: フィードホールド。一時停止の設定で止めない限りスピンドルは回り続けます。\nMarlin, Klipper: 行の送信を止めるだけです。送信済みの行は実行され、スピンドルは回り続けます。\nいずれも物理的な非常停止の代わりにはなりません。",
+            "各系列的暂停方式。\nGRBL, grblHAL: 进给保持，除非暂停设置将其停止，否则主轴继续转动。\nMarlin, Klipper: 仅停止发送指令行，已发送的会执行完，主轴继续转动。\n以上均不能替代实体急停。",
+            "Pausa conforme a família.\nGRBL, grblHAL: retenção do avanço, o fuso continua a rodar salvo se uma definição de pausa o parar.\nMarlin, Klipper: apenas deixa de enviar linhas, o que foi enviado é terminado e o fuso continua a rodar.\nNada disto substitui uma paragem de emergência física.",
+        ],
+        Msg::StopFamilies => [
+            "Stop — GRBL, grblHAL: feed hold, then a reset once still; spindle and coolant off.\nMarlin: quick stop (M410), then M5 and M9; home again.\nKlipper: cancels its own print, otherwise its emergency stop.\nEmergency stop — GRBL, grblHAL: reset at once, the position may be lost.\nMarlin: M112, the board halts until it is restarted.\nKlipper: shuts down until FIRMWARE_RESTART.",
+            "Parar — GRBL, grblHAL: retención y reset al quedar quieta; husillo y refrigerante apagados.\nMarlin: parada rápida (M410), después M5 y M9; vuelve a referenciar.\nKlipper: cancela su propia impresión; si no, su parada de emergencia.\nParada de emergencia — GRBL, grblHAL: reset inmediato, se puede perder la posición.\nMarlin: M112, la placa se detiene hasta reiniciarla.\nKlipper: se apaga hasta FIRMWARE_RESTART.",
+            "Stopp — GRBL, grblHAL: Vorschubhalt, nach Stillstand Reset; Spindel und Kühlmittel aus.\nMarlin: Schnellstopp (M410), dann M5 und M9; neu referenzieren.\nKlipper: bricht den eigenen Druck ab, sonst sein Not-Halt.\nNot-Halt — GRBL, grblHAL: sofortiger Reset, die Position kann verloren gehen.\nMarlin: M112, die Platine hält bis zum Neustart an.\nKlipper: fährt bis FIRMWARE_RESTART herunter.",
+            "Arrêter — GRBL, grblHAL: suspension puis réinitialisation à l'arrêt ; broche et arrosage coupés.\nMarlin: arrêt rapide (M410), puis M5 et M9 ; refaire la prise d'origine.\nKlipper: annule sa propre impression, sinon son arrêt d'urgence.\nArrêt d'urgence — GRBL, grblHAL: réinitialisation immédiate, la position peut être perdue.\nMarlin: M112, la carte s'arrête jusqu'à son redémarrage.\nKlipper: reste arrêté jusqu'à FIRMWARE_RESTART.",
+            "Ferma — GRBL, grblHAL: sospensione e poi reset a macchina ferma; mandrino e refrigerante spenti.\nMarlin: arresto rapido (M410), poi M5 e M9; rifare lo zero macchina.\nKlipper: annulla la propria stampa, altrimenti il suo arresto di emergenza.\nArresto di emergenza — GRBL, grblHAL: reset immediato, la posizione può andare persa.\nMarlin: M112, la scheda si blocca fino al riavvio.\nKlipper: resta spento fino a FIRMWARE_RESTART.",
+            "停止 — GRBL, grblHAL: フィードホールド後、静止してからリセット。スピンドルとクーラントは停止。\nMarlin: クイックストップ（M410）の後に M5 と M9。原点復帰をやり直してください。\nKlipper: 自身の印刷を取り消し、それ以外は非常停止します。\n非常停止 — GRBL, grblHAL: 直ちにリセット。位置が失われることがあります。\nMarlin: M112。再起動するまで基板は停止します。\nKlipper: FIRMWARE_RESTART まで停止します。",
+            "停止 — GRBL, grblHAL: 进给保持，静止后复位；主轴和冷却液关闭。\nMarlin: 快速停止（M410），然后 M5 和 M9；请重新回零。\nKlipper: 取消其自身的打印，否则执行急停。\n急停 — GRBL, grblHAL: 立即复位，位置可能丢失。\nMarlin: M112，控制板停机直到重启。\nKlipper: 关闭直到 FIRMWARE_RESTART。",
+            "Parar — GRBL, grblHAL: retenção e reset quando parada; fuso e refrigerante desligados.\nMarlin: paragem rápida (M410), depois M5 e M9; referencie de novo.\nKlipper: cancela a própria impressão, senão a sua paragem de emergência.\nParagem de emergência — GRBL, grblHAL: reset imediato, a posição pode perder-se.\nMarlin: M112, a placa pára até ser reiniciada.\nKlipper: fica desligado até FIRMWARE_RESTART.",
+        ],
+        Msg::QueueFileMissing => [
+            "{0}: file not found",
+            "{0}: archivo no encontrado",
+            "{0}: Datei nicht gefunden",
+            "{0} : fichier introuvable",
+            "{0}: file non trovato",
+            "{0}：ファイルがありません",
+            "{0}：找不到文件",
+            "{0}: ficheiro não encontrado",
+        ],
         Msg::ArrayOff => [
             "The drill array is off: set drill_array = on in the motion file to make the program",
             "La matriz de taladros está apagada: pon drill_array = on en el archivo de movimiento para hacer el programa",
@@ -6785,7 +6821,7 @@ mod tests {
         for m in ALL {
             assert!(seen.insert(m), "{m:?} twice");
         }
-        assert_eq!(seen.len(), 558);
+        assert_eq!(seen.len(), 561);
     }
 
     #[test]

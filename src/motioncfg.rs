@@ -109,6 +109,8 @@ pub struct ImportCfg {
     pub feed_mm_min: f64,
     pub plunge_mm_min: f64,
     pub safe_z_mm: f64,
+    /// The speed of the spindle of the program made from a drawing (`import_rpm`); 0, as it comes, writes no `M3` nor `M5`.
+    pub rpm: f64,
     /// How far the straight pieces of a curve may leave it, in mm.
     pub curve_tolerance_mm: f64,
     /// The closed shapes of a drawing are also filled with straight cuts (`import_fill`, off until the file says otherwise): a shape inside
@@ -135,6 +137,7 @@ impl Default for ImportCfg {
             feed_mm_min: 300.0,
             plunge_mm_min: 100.0,
             safe_z_mm: 5.0,
+            rpm: 0.0,
             curve_tolerance_mm: 0.05,
             fill: false,
             fill_tool_mm: 1.0,
@@ -843,6 +846,7 @@ impl MotionCfg {
             "import_feed" => i.feed_mm_min = ranged(v, 1.0, 100_000.0)?,
             "import_plunge" => i.plunge_mm_min = ranged(v, 1.0, 100_000.0)?,
             "import_safe_z" => i.safe_z_mm = ranged(v, 0.1, 1000.0)?,
+            "import_rpm" => i.rpm = ranged(v, 0.0, 100_000.0)?,
             "import_fill" => i.fill = flag(v)?,
             "import_fill_tool" => i.fill_tool_mm = ranged(v, 0.02, 100.0)?,
             "import_fill_step" => i.fill_step_mm = ranged(v, 0.01, 100.0)?,
@@ -1041,6 +1045,7 @@ impl MotionCfg {
             ("import_feed", i.feed_mm_min),
             ("import_plunge", i.plunge_mm_min),
             ("import_safe_z", i.safe_z_mm),
+            ("import_rpm", i.rpm),
             ("import_curve_tolerance", i.curve_tolerance_mm),
             ("import_fill_tool", i.fill_tool_mm),
             ("import_fill_step", i.fill_step_mm),

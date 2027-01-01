@@ -170,6 +170,30 @@ fn the_documents_state_the_number_of_tests_that_exist() {
     );
 }
 
+fn rust_files(folder: &std::path::Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    }
+}
+
+#[test]
+fn the_tree_of_every_readme_names_every_source_file() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut names = Vec::new();
+    rust_files(&dir.join("src"), &mut names);
+    for code in ["", "_spa", "_deu", "_fra", "_ita", "_jpn", "_zho", "_por"] {
+        let text = std::fs::read_to_string(dir.join(format!("README{code}.md"))).unwrap();
+        for name in &names {
+            assert!(text.contains(name.as_str()), "README{code}.md: {name}");
+        }
+    }
+}
+
 #[test]
 fn every_readme_says_what_the_stops_do_in_each_family() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

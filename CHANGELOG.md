@@ -27,7 +27,11 @@ All notable changes to this project are documented here.
 - **Tools that make a program stop on a bad motion file (changes behaviour):** the wizards, `--import` and `--autolevel` make nothing, with exit code 1, while a line of the motion file cannot be used.
 - **Drawings:** what is on a hidden or frozen DXF layer is not cut, and the import says so.
 - **Restart files** written by `--from-line` also turn off tool compensation and canned cycles, set feed per minute and drop a tool length offset the program did not have.
-- **A queue read again keeps the programs whose file is not there now** and marks them with `(!)`.
+- **A queue read again keeps the programs whose file is not there now** and marks them with `(!)`; the list also says in words that the file was not found.
+- **Going on after a pause in which the machine was moved or given a line by hand asks for a second Start (changes behaviour),** and so does going on after a stop that took the homing away. Tried against simulators only.
+- **Restart files** written by `--from-line` name the height the tool was at, when the program had said one.
+- **The Pause and Stop buttons say under the pointer** what they and the emergency stop do in each family of controllers.
+- **A drawing can turn the spindle:** `import_rpm` in the motion file (0, as it comes, writes neither `M3` nor `M5`).
 - **A mistyped option with one dash is refused** instead of being taken for a file name.
 
 ### Fixed

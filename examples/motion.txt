@@ -36,6 +36,7 @@ import_pass = 0.5
 import_feed = 300
 import_plunge = 100
 import_safe_z = 5
+import_rpm = 0
 import_curve_tolerance = 0.05
 import_fill_tool = 1
 import_fill_step = 0.5
