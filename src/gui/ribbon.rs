@@ -709,16 +709,36 @@ pub fn groups(f: &Facts) -> Vec<Group> {
 }
 
 /// What is not in the program yet (`docs/NOT_YET.md`), in short words: it is listed in a window of its own, turned off.
-pub const NOT_YET: [Word; 10] = [
+pub const NOT_YET: [Word; 12] = [
     Text8([
-        "Choose a real controller from the window",
-        "Elegir un controlador real desde la ventana",
-        "Scegliere un controller reale dalla finestra",
-        "Echte Steuerung im Fenster wählen",
-        "Choisir un contrôleur réel dans la fenêtre",
-        "Escolher um controlador real na janela",
-        "在窗口中选择真实控制器",
-        "ウィンドウから実機コントローラーを選択",
+        "First proof on a real machine",
+        "Primera prueba en una máquina real",
+        "Prima prova su una macchina reale",
+        "Erster Nachweis an einer echten Maschine",
+        "Premier essai sur une vraie machine",
+        "Primeira prova numa máquina real",
+        "在真实机器上的首次验证",
+        "実機での最初の確認",
+    ]),
+    Text8([
+        "Filling HPGL drawings in polygon mode",
+        "Rellenar dibujos HPGL en modo polígono",
+        "Riempire disegni HPGL in modalità poligono",
+        "HPGL-Zeichnungen im Polygonmodus füllen",
+        "Remplir les dessins HPGL en mode polygone",
+        "Preencher desenhos HPGL em modo polígono",
+        "填充多边形模式的 HPGL 图形",
+        "ポリゴンモードの HPGL 図面の塗りつぶし",
+    ]),
+    Text8([
+        "Script post-processor for a real controller",
+        "Post-procesador en guion para un controlador real",
+        "Post-processore a script per un controller reale",
+        "Skript-Postprozessor für eine echte Steuerung",
+        "Post-processeur en script pour un vrai contrôleur",
+        "Pós-processador em script para um controlador real",
+        "用于真实控制器的脚本后处理器",
+        "実機コントローラー用のスクリプトポストプロセッサ",
     ]),
     Text8([
         "Controller of HYDRA-UMC and other families not driven yet",
@@ -729,16 +749,6 @@ pub const NOT_YET: [Word; 10] = [
         "Controlador do HYDRA-UMC e outras famílias ainda não suportadas",
         "HYDRA-UMC 控制器及其他尚未支持的系列",
         "HYDRA-UMCのコントローラーなど未対応の系列",
-    ]),
-    Text8([
-        "Lua scripts of the post-processors",
-        "Guiones Lua de los post-procesadores",
-        "Script Lua dei post-processori",
-        "Lua-Skripte der Postprozessoren",
-        "Scripts Lua des post-processeurs",
-        "Scripts Lua dos pós-processadores",
-        "后处理器的 Lua 脚本",
-        "ポストプロセッサの Lua スクリプト",
     ]),
     Text8([
         "Drill and route in one job",
@@ -791,24 +801,34 @@ pub const NOT_YET: [Word; 10] = [
         "プログラムのクラウド保存",
     ]),
     Text8([
-        "Colouring of the G-code in the editor",
-        "Colores del G-code en el editor",
-        "Colorazione del G-code nell'editor",
-        "Farbige Hervorhebung des G-Codes im Editor",
-        "Coloration du G-code dans l'éditeur",
-        "Coloração do G-code no editor",
-        "编辑器中的 G 代码高亮",
-        "エディターでの G コード色分け",
+        "Canned cycles in the autolevel",
+        "Ciclos fijos en el auto-nivelado",
+        "Cicli fissi nell'autolivellamento",
+        "Bohrzyklen in der Auto-Nivellierung",
+        "Cycles fixes dans la mise à niveau automatique",
+        "Ciclos fixos no nivelamento automático",
+        "自动调平中的固定循环",
+        "オートレベリングでの固定サイクル",
     ]),
     Text8([
-        "Auto-levelling from a panel of the window",
-        "Auto-nivelado desde un panel de la ventana",
-        "Autolivellamento da un pannello della finestra",
-        "Auto-Nivellierung aus einem Fensterbereich",
-        "Mise à niveau automatique depuis un panneau",
-        "Nivelamento automático a partir de um painel",
-        "在窗口面板中自动调平",
-        "パネルからのオートレベリング",
+        "G87, G88 and the taper of G76",
+        "G87, G88 y la salida cónica de G76",
+        "G87, G88 e la conicità di G76",
+        "G87, G88 und der Kegel von G76",
+        "G87, G88 et le cône de G76",
+        "G87, G88 e o cone de G76",
+        "G87、G88 和 G76 的锥度",
+        "G87、G88 と G76 のテーパー",
+    ]),
+    Text8([
+        "Macro calls (G65) and IF, WHILE, GOTO",
+        "Llamadas de macro (G65) e IF, WHILE, GOTO",
+        "Chiamate di macro (G65) e IF, WHILE, GOTO",
+        "Makroaufrufe (G65) und IF, WHILE, GOTO",
+        "Appels de macro (G65) et IF, WHILE, GOTO",
+        "Chamadas de macro (G65) e IF, WHILE, GOTO",
+        "宏调用（G65）与 IF、WHILE、GOTO",
+        "マクロ呼び出し（G65）と IF、WHILE、GOTO",
     ]),
 ];
 
@@ -1858,6 +1878,14 @@ mod tests {
         for line in NOT_YET {
             assert!(line.0.iter().all(|w| !w.trim().is_empty()));
         }
+    }
+
+    #[test]
+    fn the_list_of_what_is_not_there_yet_has_a_line_for_each_idea_of_the_page() {
+        let page = include_str!("../../docs/NOT_YET.md");
+        // the rows of the table, without its head and the line under it
+        let rows = page.lines().filter(|l| l.starts_with('|')).count() - 2;
+        assert_eq!(NOT_YET.len(), rows);
     }
 
     /// The button that stands for "not yet" is the only one that opens the list; the others with that placeholder open their own list instead.
