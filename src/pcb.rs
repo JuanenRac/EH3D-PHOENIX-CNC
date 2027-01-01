@@ -269,7 +269,19 @@ fn size_of(points: impl Iterator<Item = Pt>) -> (f64, f64) {
 
 // ------------------------------------------------------------------------------------------------------------------ isolation
 
-fn isolation(scene: &Scene, pcb: &PcbCfg, safe_z: f64) -> Result<Cutting, Fail> {
+/// The cells of one side up to which the distance map of the grid is exact (`f32` squares of the raster library).
+const EXACT_SIDE_CELLS: f64 = 4096.0;
+
+fn long_side(width_mm: f64, height_mm: f64, res_mm: f64) -> bool {
+    width_mm.max(height_mm) / res_mm > EXACT_SIDE_CELLS
+}
+
+fn isolation(
+    scene: &Scene,
+    pcb: &PcbCfg,
+    safe_z: f64,
+    notes: &mut Vec<Note>,
+) -> Result<Cutting, Fail> {
     let params = Params {
         tool_diameter_mm: pcb.tool_mm,
         passes: pcb.passes,
@@ -286,6 +298,9 @@ fn isolation(scene: &Scene, pcb: &PcbCfg, safe_z: f64) -> Result<Cutting, Fail> 
     let cells = ((b.width() + reach) / pcb.res_mm) * ((b.height() + reach) / pcb.res_mm);
     if !cells.is_finite() || cells > pcb.max_cells as f64 {
         return Err(Fail::GridTooBig);
+    }
+    if long_side(b.width() + reach, b.height() + reach, pcb.res_mm) {
+        notes.push(Note::PcbLongGrid);
     }
     let passes = isolate::isolate(scene, &params).map_err(|_| Fail::GridTooBig)?;
     let mut g = header(pcb, safe_z);
@@ -748,7 +763,7 @@ pub fn import_bytes(
                 return Err(Fail::TooManyPasses);
             }
             let done = match kind {
-                Kind::Isolation => isolation(&scene, pcb, import.safe_z_mm)?,
+                Kind::Isolation => isolation(&scene, pcb, import.safe_z_mm, &mut notes)?,
                 _ => profile(&scene, pcb, import.safe_z_mm, &mut notes)?,
             };
             Ok(Job {
@@ -1014,6 +1029,13 @@ mod tests {
             import_bytes("a.gbr", COPPER.as_bytes(), &i, &p, &Ask::default()),
             Err(Fail::BadPcbSetting)
         );
+    }
+
+    #[test]
+    fn a_side_longer_than_the_exact_distances_is_found() {
+        assert!(!long_side(204.0, 300.0 / 2.0, 0.05));
+        assert!(long_side(10.0, 206.0, 0.05));
+        assert!(!long_side(206.0, 10.0, 0.06));
     }
 
     #[test]

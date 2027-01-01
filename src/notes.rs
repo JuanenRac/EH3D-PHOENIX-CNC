@@ -44,10 +44,12 @@ pub enum Note {
     HiddenSkipped,
     /// Each layer was moved to its own lower left corner (`pcb_zero_origin`), so the layers of one board need not line up.
     PcbOwnOrigin,
+    /// A side of the grid of the isolation is longer than the distances are exact for: a path may be off by one cell.
+    PcbLongGrid,
 }
 
 impl Note {
-    pub const ALL: [Note; 14] = [
+    pub const ALL: [Note; 15] = [
         Note::UnsupportedCommand,
         Note::UnitsAssumedMm,
         Note::UnitsAssumedPixels,
@@ -62,10 +64,21 @@ impl Note {
         Note::PcbChosenDrillFormat,
         Note::HiddenSkipped,
         Note::PcbOwnOrigin,
+        Note::PcbLongGrid,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
         let row: [&str; 8] = match self {
+            Note::PcbLongGrid => [
+                "A side of the board is more than 4096 cells of pcb_res: an isolation path may be off by one cell. A bigger pcb_res avoids it.",
+                "Un lado de la placa pasa de 4096 celdas de pcb_res: una trayectoria de aislamiento puede desviarse una celda. Un pcb_res mayor lo evita.",
+                "Eine Seite der Platine hat mehr als 4096 Zellen von pcb_res: ein Isolationspfad kann um eine Zelle abweichen. Ein größeres pcb_res vermeidet das.",
+                "Un côté de la carte dépasse 4096 cellules de pcb_res : un trajet d'isolation peut être décalé d'une cellule. Un pcb_res plus grand l'évite.",
+                "Un lato della scheda supera 4096 celle di pcb_res: un percorso di isolamento può scostarsi di una cella. Un pcb_res più grande lo evita.",
+                "基板の一辺が pcb_res の 4096 セルを超えています。絶縁の経路が 1 セルずれる可能性があります。pcb_res を大きくすると避けられます。",
+                "电路板的一边超过 4096 个 pcb_res 单元：隔离路径可能偏差一个单元。增大 pcb_res 可避免。",
+                "Um lado da placa passa de 4096 células de pcb_res: um percurso de isolamento pode desviar-se uma célula. Um pcb_res maior evita-o.",
+            ],
             Note::PcbOwnOrigin => [
                 "This layer was moved to its own lower left corner (pcb_zero_origin): copper, drills and outline line up only if their corners are the same.",
                 "Esta capa se ha llevado a su propia esquina inferior izquierda (pcb_zero_origin): cobre, taladros y contorno solo coinciden si sus esquinas son la misma.",
