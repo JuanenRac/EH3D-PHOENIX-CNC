@@ -35,6 +35,8 @@ pub struct Checks {
     pub rapid_mm_min: f64,
     /// The seconds a tool change adds to the time (the tool-change time of the settings).
     pub change_s: f64,
+    /// The acceleration of the machine in mm/s2 for the time of each move (0 for none), as in the statistics and the report.
+    pub accel_mm_s2: f64,
     /// The thresholds of the sanity checks and whether a program that leaves the travel is refused.
     pub limits: Limits,
     /// Which of the checks of the program itself are made (see `lint`).
@@ -70,7 +72,7 @@ pub fn analyse(lines: &[String], c: &Checks) -> Report {
     // a `G53` move gives the place in the machine itself, and `G92` renumbers the places
     let places = &followed.places;
     // an arc is as long as its curve when that can be worked out (its chord otherwise), and a tool change adds its time
-    let extras = Extras::of(&followed.lines);
+    let extras = Extras::of(&followed.lines).with_accel(c.accel_mm_s2);
     let timeline = Timeline::build_with(
         path,
         Rates {
@@ -389,6 +391,7 @@ mod tests {
             default_feed: 600.0,
             rapid_mm_min: 3000.0,
             change_s: 0.0,
+            accel_mm_s2: 0.0,
             limits: Limits {
                 tiny_mm: 5.0,
                 far_mm: 1000.0,
@@ -410,6 +413,18 @@ mod tests {
     fn a_move_written_with_a_parameter_is_checked_against_the_travel() {
         let r = analyse(&lines("#1=450\nG0 X#1\nM30"), &checks());
         assert!(!r.within_travel());
+    }
+
+    #[test]
+    fn the_time_of_the_summary_takes_the_acceleration_of_the_machine() {
+        let p = lines("M3 S1000\nG0 X100\nG1 X150 F600\nM30");
+        let slow = Checks {
+            accel_mm_s2: 10.0,
+            ..checks()
+        };
+        assert!(
+            analyse(&p, &slow).summary.dry.seconds > analyse(&p, &checks()).summary.dry.seconds
+        );
     }
 
     #[test]

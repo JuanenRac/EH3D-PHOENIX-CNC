@@ -39,6 +39,7 @@ All notable changes to this project are documented here.
 - A setting past line 512 of the motion file is said to be left out, and a motion file that cannot be looked at is no longer taken for one that is not there.
 - The programs of the pockets and of the drill array set the XY plane (`G17`), so a plane left from before does not turn their arcs.
 - `--times` with `--marlin`, `--klipper` or the simulator of one of them reads the `P` of `G4` in milliseconds, not in seconds.
+- The time of the summary shown before a start takes the acceleration of the machine, like the statistics and the report.
 - Typing in the box of the Files panel no longer renames the loaded program: saving in the editor, the marks and the reports stay on its file
   until another one is opened.
 - The start summary is measured again when the program, the zero or the travel changed under it.

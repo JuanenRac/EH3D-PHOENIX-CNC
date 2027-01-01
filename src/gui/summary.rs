@@ -52,6 +52,7 @@ impl App {
                 .settings
                 .tuning
                 .change_seconds(self.settings.rapid_mm_min),
+            accel_mm_s2: self.settings.tuning.accel_mm_s2,
             limits: Limits {
                 tiny_mm: self.settings.summary_tiny_mm,
                 far_mm: self.settings.summary_far_mm,
