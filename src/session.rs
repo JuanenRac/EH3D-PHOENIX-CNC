@@ -1512,7 +1512,7 @@ impl Session {
                                 self.say("ok");
                             }
                         }
-                        Then::Program { ends } => {
+                        Then::Program { .. } => {
                             if std::mem::take(&mut self.leave_due) {
                                 self.leave_the_cut();
                             }

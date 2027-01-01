@@ -250,10 +250,13 @@ mod tests {
 
     #[test]
     fn a_dwell_is_read_from_p_only_on_a_g4_and_a_silly_value_is_kept_in_bounds() {
-        assert_eq!(dwell_seconds(&lines("G4 P2\nG1 X1 P9\nG4\nG4 P-3")), 2.0);
-        assert_eq!(dwell_seconds(&lines("G4 P-1")), 0.0);
-        assert_eq!(dwell_seconds(&lines("G4 P999999")), 86_400.0);
-        assert_eq!(dwell_seconds(&lines("(G4 P5)\n; G4 P5")), 0.0);
+        assert_eq!(
+            dwell_seconds(&lines("G4 P2\nG1 X1 P9\nG4\nG4 P-3"), false),
+            2.0
+        );
+        assert_eq!(dwell_seconds(&lines("G4 P-1"), false), 0.0);
+        assert_eq!(dwell_seconds(&lines("G4 P999999"), false), 86_400.0);
+        assert_eq!(dwell_seconds(&lines("(G4 P5)\n; G4 P5"), false), 0.0);
     }
 
     #[test]
@@ -306,6 +309,9 @@ mod tests {
 
     #[test]
     fn the_wait_of_marlin_in_s_is_counted_when_there_is_no_p() {
-        assert_eq!(dwell_seconds(&lines("G4 S3\nG4 P1 S9\nM3 S1000")), 4.0);
+        assert_eq!(
+            dwell_seconds(&lines("G4 S3\nG4 P1 S9\nM3 S1000"), false),
+            4.0
+        );
     }
 }
