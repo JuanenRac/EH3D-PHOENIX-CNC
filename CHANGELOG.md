@@ -33,6 +33,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **A program is called done when the machine stands still (changes behaviour),** not when its last line is taken: until then it can be paused and stopped, and a queue waits. Tried against simulators only.
+- **A depth that takes more than 1000 passes or pecks makes no program (changes behaviour),** instead of a cut that ends short of the depth without a word.
 - **A post-processor whose script fails makes the import of a drawing or a board fail (changes behaviour),** instead of giving the program with none of its rules.
 - The start summary is measured again when the program, the zero or the travel changed under it.
 - A program stopped by its own `M0` can be gone on with from the window.

@@ -137,6 +137,14 @@ impl<'a> Sink<'a> {
     }
 }
 
+/// The most passes a cut is made in.
+pub const MAX_PASSES: usize = 1000;
+
+/// Whether reaching `depth` in steps of `step` takes more than [`MAX_PASSES`].
+pub fn too_many_passes(depth: f64, step: f64) -> bool {
+    (depth / step - 1e-9).ceil() > MAX_PASSES as f64
+}
+
 /// The choice made for single figures: by the number of the closed shape (from 1, in the order of the file), `true` to clear its inside and
 /// `false` to cut its outline only. A shape that is not named here does what `import_fill` says.
 pub type FillChoices = std::collections::BTreeMap<usize, bool>;
@@ -205,6 +213,9 @@ pub fn read_choosing(
 ) -> Result<Drawing, Fail> {
     if bytes.len() as u64 > cfg.max_bytes {
         return Err(Fail::TooBig);
+    }
+    if too_many_passes(cfg.depth_mm, cfg.pass_mm) {
+        return Err(Fail::TooManyPasses);
     }
     let text = String::from_utf8_lossy(bytes);
     // the mark of a UTF-8 file is not part of the first line
@@ -1739,7 +1750,7 @@ pub fn to_gcode(d: &Drawing, cfg: &ImportCfg) -> Vec<String> {
         "G21 G90 G17".to_string(),
         format!("G0 Z{}", num(cfg.safe_z_mm)),
     ];
-    let passes = ((cfg.depth_mm / cfg.pass_mm).ceil() as usize).clamp(1, 1000);
+    let passes = ((cfg.depth_mm / cfg.pass_mm).ceil() as usize).clamp(1, MAX_PASSES);
     for p in &d.paths {
         let first = p.points[0];
         g.push(format!("G0 X{} Y{}", num(first.0), num(first.1)));
@@ -1796,6 +1807,27 @@ mod tests {
                 (false, vec![(0.0, 0.0), (5.0, 0.0)]),
             ]
         );
+    }
+
+    #[test]
+    fn a_depth_that_takes_more_passes_than_are_made_is_refused() {
+        let deep = ImportCfg {
+            depth_mm: 20.0,
+            pass_mm: 0.01,
+            ..ImportCfg::default()
+        };
+        assert_eq!(
+            read(Format::Hpgl, COMMON_PLOT.as_bytes(), &deep),
+            Err(Fail::TooManyPasses)
+        );
+        let limit = ImportCfg {
+            depth_mm: 10.0,
+            ..deep
+        };
+        let d = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &limit).unwrap();
+        assert!(to_gcode(&d, &limit)
+            .iter()
+            .any(|l| l.starts_with("G1 Z-10 ")));
     }
 
     fn distance_to_side(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {

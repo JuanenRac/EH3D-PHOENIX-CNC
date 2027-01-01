@@ -231,10 +231,12 @@ pub enum Fail {
     NoCompensation,
     /// The Gerber layer draws with clear polarity, as a negative image or by step and repeat, which are not drawn.
     NotDrawable,
+    /// The depth over the step of a pass asks for more passes than are made, so the cut would end short of the depth.
+    TooManyPasses,
 }
 
 impl Fail {
-    pub const ALL: [Fail; 15] = [
+    pub const ALL: [Fail; 16] = [
         Fail::TooBig,
         Fail::TooManyPoints,
         Fail::TooSlow,
@@ -250,10 +252,21 @@ impl Fail {
         Fail::Unmeasured,
         Fail::NoCompensation,
         Fail::NotDrawable,
+        Fail::TooManyPasses,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
         let row: [&str; 8] = match self {
+            Fail::TooManyPasses => [
+                "The depth needs more than 1000 passes of the step set, so the cut would end short of it and no program is made. Use a bigger pass or peck, or a smaller depth.",
+                "La profundidad necesita más de 1000 pasadas del paso puesto, así que el corte se quedaría corto y no se genera el programa. Usa una pasada o picoteo mayor, o menos profundidad.",
+                "Die Tiefe braucht mehr als 1000 Zustellungen der eingestellten Schrittweite, der Schnitt bliebe zu flach, daher wird kein Programm erzeugt. Eine größere Zustellung oder eine kleinere Tiefe verwenden.",
+                "La profondeur demande plus de 1000 passes du pas réglé : la coupe s'arrêterait avant, aucun programme n'est donc créé. Utilisez une passe ou un débourrage plus grands, ou une profondeur moindre.",
+                "La profondità richiede più di 1000 passate del passo impostato, il taglio resterebbe corto e non si crea il programma. Usa una passata o un passo di foratura maggiore, o meno profondità.",
+                "設定した切り込み量では 1000 回を超えるパスが必要で、指定の深さに届かないため、プログラムは作成しません。切り込み量を大きくするか、深さを小さくしてください。",
+                "按设定的每刀深度需要超过 1000 刀，切不到指定深度，因此不生成程序。请增大每刀深度或减小总深度。",
+                "A profundidade precisa de mais de 1000 passagens do passo definido, o corte ficaria aquém e não é criado nenhum programa. Use uma passagem maior ou uma profundidade menor.",
+            ],
             Fail::NoCompensation => [
                 "The outline cannot be moved by the radius of the tool: the tool does not fit somewhere, so no program is made. Use a smaller tool (pcb_profile_tool).",
                 "El contorno no se puede desplazar el radio de la herramienta: en algún sitio no cabe, así que no se genera el programa. Usa una fresa menor (pcb_profile_tool).",

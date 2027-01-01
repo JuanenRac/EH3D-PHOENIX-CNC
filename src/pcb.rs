@@ -741,6 +741,11 @@ pub fn import_bytes(
                     move_scene(&mut scene, -b.min_x, -b.min_y);
                 }
             }
+            if kind != Kind::Isolation
+                && crate::import::too_many_passes(pcb.profile_depth_mm, pcb.profile_pass_mm)
+            {
+                return Err(Fail::TooManyPasses);
+            }
             let done = match kind {
                 Kind::Isolation => isolation(&scene, pcb, import.safe_z_mm)?,
                 _ => profile(&scene, pcb, import.safe_z_mm, &mut notes)?,
@@ -789,6 +794,9 @@ pub fn import_bytes(
             }
             if ask.mirror {
                 notes.push(Note::PcbMirrored);
+            }
+            if crate::import::too_many_passes(pcb.drill_depth_mm, pcb.peck_mm) {
+                return Err(Fail::TooManyPasses);
             }
             // the program stops the spindle to change the drill: without a speed it could not start it again, and would go down still
             if pcb.rpm <= 0.0 {
@@ -1001,6 +1009,19 @@ mod tests {
         assert_eq!(
             import_bytes("a.gbr", COPPER.as_bytes(), &i, &p, &Ask::default()),
             Err(Fail::BadPcbSetting)
+        );
+    }
+
+    #[test]
+    fn a_drill_that_takes_more_pecks_than_are_made_is_refused() {
+        let (i, mut p) = cfgs();
+        p.rpm = 12000.0;
+        p.drill_depth_mm = 20.0;
+        p.peck_mm = 0.01;
+        let holes = "M48\nMETRIC,TZ\nT1C0.800\n%\nT1\nX5.0Y5.0\nM30\n";
+        assert_eq!(
+            import_bytes("a.drl", holes.as_bytes(), &i, &p, &Ask::default()),
+            Err(Fail::TooManyPasses)
         );
     }
 
