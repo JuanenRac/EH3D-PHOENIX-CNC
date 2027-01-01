@@ -349,3 +349,18 @@ fn every_workflow_builds_against_the_same_core_libraries() {
     }
     assert!(refs.len() <= 1, "{refs:?}");
 }
+
+#[test]
+fn the_status_page_names_what_the_workflows_take() {
+    let flow = read(".github/workflows/ci.yml");
+    let status = read("docs/STATUS.md");
+    let taken = |name: &str| {
+        let at = flow.find(name).expect("the sibling of the workflow") + name.len();
+        let rest = &flow[at..];
+        rest[..rest.find([' ', '"']).unwrap_or(rest.len())].to_string()
+    };
+    let common = taken("EH3D-COMMON=");
+    let core = taken("EH3D-CORE-LIBS=");
+    assert!(status.contains(&common[..7]), "{common}");
+    assert!(status.contains(&core), "{core}");
+}
