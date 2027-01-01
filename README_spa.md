@@ -230,6 +230,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui.rs                                   la ventana: estado, barras, bloques de posición y jog, inicio y fin de cada fotograma
 │   ├── session.rs                               lo que se hace con un controlador: jog, cero, referencia, un programa línea a línea, pausa, parada, alarmas
 │   ├── session_lift.rs                          la pausa que sube la herramienta y para el husillo, y los dos Inicio que la devuelven
+│   ├── outside.rs                               ficheros que otro cambió desde que se leyeron
+│   ├── session_lift_tests.rs                    pruebas de la pausa que sube la herramienta
 │   ├── queue.rs                                 la cola: orden, estado, pasadas, omitir, quitar, reordenar, parar al fallar, archivo de estado
 │   ├── progcheck.rs                             segunda revisión de un programa: unidades, desplazamientos, palpado, planos
 │   ├── boxes.rs                                 cajas prohibidas y límites de recorrido, movimiento a movimiento
@@ -331,6 +333,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/numfield.rs                          un número que se fija con los botones menos y más o escribiéndolo
 │   ├── gui/notice.rs                            el interruptor y la línea del aviso de versiones nuevas
 │   ├── gui/keys.rs                              las teclas del teclado y la tabla que lee la lista de teclas
+│   ├── gui/userkeys.rs                          teclas cambiadas en el fichero de ajustes y las rechazadas
+│   ├── gui/paneltests.rs                        pruebas de los paneles y ventanas dibujados sin pantalla
 │   ├── gui/queue.rs                             la cola en la ventana: pasadas, repeticiones, una pregunta o una espera entre pasadas
 │   ├── gui/check.rs                             la ventana de comprobación: lo que encuentran las comprobaciones, línea por línea
 │   ├── gui/keepout.rs                           el editor de las cajas prohibidas y el rechazo de un programa que entra en una

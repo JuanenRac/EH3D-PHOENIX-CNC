@@ -230,6 +230,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui.rs                                   窗口：状态、工具栏、位置与点动区块、每帧的开始与结束
 │   ├── session.rs                               对控制器所做的事：点动、清零、回零、逐行运行程序、暂停、停止、报警
 │   ├── session_lift.rs                          抬刀并停主轴的暂停，以及恢复所需的两次“开始”
+│   ├── outside.rs                               读取之后被他人改动的文件
+│   ├── session_lift_tests.rs                    抬刀暂停的测试
 │   ├── queue.rs                                 队列：顺序、状态、运行次数、跳过、移除、失败时停止、状态文件
 │   ├── progcheck.rs                             程序第二项检查：单位、偏置、探测、平面
 │   ├── boxes.rs                                 禁区盒与行程限位检查
@@ -331,6 +333,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/numfield.rs                          用减号和加号按钮或直接输入设置的数值
 │   ├── gui/notice.rs                            新版本通知的开关和提示行
 │   ├── gui/keys.rs                              键盘按键以及按键列表所读取的表
+│   ├── gui/userkeys.rs                          在设置文件中改过的按键，以及被拒绝的按键
+│   ├── gui/paneltests.rs                        无屏幕绘制的面板与窗口测试
 │   ├── gui/queue.rs                             窗口中的队列：运行、重复，两次运行之间询问或等待
 │   ├── gui/check.rs                             检查窗口：按行显示检查发现的问题
 │   ├── gui/keepout.rs                           禁区盒编辑器，以及对进入禁区盒的程序的拒绝

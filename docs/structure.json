@@ -77,7 +77,7 @@
         {
           "name": "session_lift.rs",
           "desc": {
-            "en": "the pause that lifts the tool and stops the spindle, and the two Starts that bring it back",
+            "en": "the pause that lifts the tool and stops the spindle, and the two Starts back",
             "es": "la pausa que sube la herramienta y para el husillo, y los dos Inicio que la devuelven",
             "de": "die Pause, die das Werkzeug anhebt und die Spindel stoppt, und die zwei Starts zurück",
             "fr": "la pause qui relève l'outil et arrête la broche, et les deux Démarrer pour reprendre",
@@ -85,6 +85,32 @@
             "ja": "工具を上げてスピンドルを止める一時停止と、戻るための 2 回の「開始」",
             "zh": "抬刀并停主轴的暂停，以及恢复所需的两次“开始”",
             "pt": "a pausa que sobe a ferramenta e para o fuso, e os dois Iniciar que a retomam"
+          }
+        },
+        {
+          "name": "outside.rs",
+          "desc": {
+            "en": "files changed by somebody else since they were read",
+            "es": "ficheros que otro cambió desde que se leyeron",
+            "de": "Dateien, die seit dem Lesen von jemand anderem geändert wurden",
+            "fr": "fichiers modifiés par quelqu'un d'autre depuis leur lecture",
+            "it": "file cambiati da altri dopo la lettura",
+            "ja": "読み込んだ後に他で変更されたファイル",
+            "zh": "读取之后被他人改动的文件",
+            "pt": "ficheiros alterados por outrem desde que foram lidos"
+          }
+        },
+        {
+          "name": "session_lift_tests.rs",
+          "desc": {
+            "en": "tests of the pause that lifts the tool",
+            "es": "pruebas de la pausa que sube la herramienta",
+            "de": "Tests der Pause, die das Werkzeug anhebt",
+            "fr": "tests de la pause qui relève l'outil",
+            "it": "test della pausa che solleva l'utensile",
+            "ja": "工具を上げる一時停止のテスト",
+            "zh": "抬刀暂停的测试",
+            "pt": "testes da pausa que sobe a ferramenta"
           }
         },
         {
@@ -142,7 +168,7 @@
         {
           "name": "estimate.rs",
           "desc": {
-            "en": "the time of a program measured once and kept: the loaded path and the files of the queue",
+            "en": "the time of a program measured once and kept: loaded path and queue files",
             "es": "el tiempo de un programa medido una vez y guardado: la trayectoria cargada y los archivos de la cola",
             "de": "die Zeit eines Programms, einmal gemessen und gemerkt: der geladene Pfad und die Dateien der Warteschlange",
             "fr": "le temps d'un programme mesuré une fois et gardé : la trajectoire chargée et les fichiers de la file",
@@ -207,7 +233,7 @@
         {
           "name": "toolio.rs",
           "desc": {
-            "en": "the table of tools in and out of csv and LinuxCNC files (--tools-export, --tools-import)",
+            "en": "the table of tools to and from csv and LinuxCNC (--tools-export, --tools-import)",
             "es": "la tabla de herramientas de entrada y salida de archivos csv y LinuxCNC (--tools-export, --tools-import)",
             "de": "die Werkzeugtabelle aus und in csv- und LinuxCNC-Dateien (--tools-export, --tools-import)",
             "fr": "la table d'outils depuis et vers des fichiers csv et LinuxCNC (--tools-export, --tools-import)",
@@ -532,7 +558,7 @@
         {
           "name": "atc.rs",
           "desc": {
-            "en": "the tool changer worked out in simulation: lock, blow, the steps, the G-code and the time",
+            "en": "the tool changer in simulation: lock, blow, the steps, the G-code and the time",
             "es": "el cambiador de herramientas en simulación: bloqueo, soplado, los pasos, el G-code y el tiempo",
             "de": "der Werkzeugwechsler in der Simulation: Verriegelung, Ausblasen, Schritte, G-Code und Zeit",
             "fr": "le changeur d'outils en simulation : verrou, soufflage, les étapes, le G-code et le temps",
@@ -571,7 +597,7 @@
         {
           "name": "materials.rs",
           "desc": {
-            "en": "the library of materials: suggested feed and speed ranges the checks hold a program to",
+            "en": "the library of materials: feed and speed ranges the checks hold a program to",
             "es": "la biblioteca de materiales: rangos de avance y velocidad que las comprobaciones exigen",
             "de": "die Materialbibliothek: empfohlene Vorschub- und Drehzahlbereiche für die Prüfungen",
             "fr": "la bibliothèque de matériaux : plages d'avance et de vitesse que les vérifications exigent",
@@ -610,7 +636,7 @@
         {
           "name": "wcs.rs",
           "desc": {
-            "en": "the work coordinate systems (G54 to G59) and the offsets a program writes into them",
+            "en": "the work coordinates (G54 to G59) and the offsets a program writes into them",
             "es": "los sistemas de coordenadas de trabajo (G54 a G59) y los desplazamientos que se escriben en ellos",
             "de": "die Arbeitskoordinatensysteme (G54 bis G59) und die Verschiebungen, die ein Programm schreibt",
             "fr": "les systèmes de coordonnées de travail (G54 à G59) et les décalages qu'un programme y écrit",
@@ -675,7 +701,7 @@
         {
           "name": "life.rs",
           "desc": {
-            "en": "the wear of the tools pass by pass against their life, and the pass where one runs out",
+            "en": "the wear of the tools pass by pass against their life, and where one runs out",
             "es": "el desgaste de las herramientas pasada a pasada frente a su vida, y la pasada en que una se agota",
             "de": "der Verschleiß der Werkzeuge Durchgang für Durchgang gegen ihre Standzeit und der Durchgang, in dem eines verbraucht ist",
             "fr": "l'usure des outils passe après passe face à leur durée de vie, et la passe où l'un s'épuise",
@@ -805,7 +831,7 @@
         {
           "name": "timesplit.rs",
           "desc": {
-            "en": "the time of a program split by kind of move: rapid, cutting, plunges, arcs, dwells, changes",
+            "en": "program time by kind of move: rapid, cutting, plunges, arcs, dwells, changes",
             "es": "el tiempo de un programa por tipo de movimiento: rápido, corte, penetraciones, arcos, pausas, cambios",
             "de": "die Zeit eines Programms nach Bewegungsart: Eilgang, Schnitt, Eintauchen, Bögen, Pausen, Wechsel",
             "fr": "le temps d'un programme par type de mouvement : rapide, coupe, plongées, arcs, temporisations, changements",
@@ -1091,7 +1117,7 @@
         {
           "name": "workflow.rs",
           "desc": {
-            "en": "what the panels decide: time with and without look-ahead, drawing import, setter rules",
+            "en": "what the panels decide: time with or without look-ahead, import, setter rules",
             "es": "lo que deciden los paneles: tiempo con y sin anticipación, importación, reglas del medidor",
             "de": "was die Panels entscheiden: Zeit mit/ohne Vorausschau, Zeichnungsimport, Sensorregeln",
             "fr": "ce que décident les panneaux : temps avec/sans anticipation, import, règles du capteur",
@@ -1195,7 +1221,7 @@
         {
           "name": "gui/prefs.rs",
           "desc": {
-            "en": "the settings sections of the program tools: checks, probe, queue, tool changer, materials",
+            "en": "settings of the program tools: checks, probe, queue, tool changer, materials",
             "es": "las secciones de ajustes de las herramientas: revisiones, sonda, cola, cambiador, materiales",
             "de": "die Einstellungsgruppen der Werkzeuge: Prüfungen, Taster, Warteschlange, Wechsler, Materialien",
             "fr": "les sections de réglages des outils : vérifications, palpeur, file, changeur, matériaux",
@@ -1398,6 +1424,32 @@
             "ja": "キーボードのキーと、キー一覧が読む表",
             "zh": "键盘按键以及按键列表所读取的表",
             "pt": "as teclas do teclado e a tabela que a lista de teclas lê"
+          }
+        },
+        {
+          "name": "gui/userkeys.rs",
+          "desc": {
+            "en": "keys changed in the settings file, and the ones refused",
+            "es": "teclas cambiadas en el fichero de ajustes y las rechazadas",
+            "de": "in der Einstellungsdatei geänderte Tasten und die abgelehnten",
+            "fr": "touches changées dans le fichier de réglages, et celles refusées",
+            "it": "tasti cambiati nel file delle impostazioni e quelli rifiutati",
+            "ja": "設定ファイルで変えたキーと、拒否されるキー",
+            "zh": "在设置文件中改过的按键，以及被拒绝的按键",
+            "pt": "teclas alteradas no ficheiro de definições e as recusadas"
+          }
+        },
+        {
+          "name": "gui/paneltests.rs",
+          "desc": {
+            "en": "tests of the panels and windows drawn with no screen",
+            "es": "pruebas de los paneles y ventanas dibujados sin pantalla",
+            "de": "Tests der Panels und Fenster, ohne Bildschirm gezeichnet",
+            "fr": "tests des panneaux et fenêtres dessinés sans écran",
+            "it": "test dei pannelli e delle finestre disegnati senza schermo",
+            "ja": "画面なしで描くパネルとウィンドウのテスト",
+            "zh": "无屏幕绘制的面板与窗口测试",
+            "pt": "testes dos painéis e janelas desenhados sem ecrã"
           }
         },
         {

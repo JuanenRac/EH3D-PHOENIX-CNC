@@ -230,6 +230,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui.rs                                   la finestra: stato, barre, blocchi posizione e jog, inizio e fine di ogni fotogramma
 │   ├── session.rs                               ciò che si fa con un controllore: jog, zero, origine, un programma riga per riga, pausa, stop, allarmi
 │   ├── session_lift.rs                          la pausa che solleva l'utensile e ferma il mandrino, e i due Avvia per riprendere
+│   ├── outside.rs                               file cambiati da altri dopo la lettura
+│   ├── session_lift_tests.rs                    test della pausa che solleva l'utensile
 │   ├── queue.rs                                 la coda: ordine, stato, passate, saltare, rimuovere, stop in caso di errore, file di stato
 │   ├── progcheck.rs                             seconda verifica di un programma: unità, offset, tastatura, piani
 │   ├── boxes.rs                                 riquadri vietati e limiti di corsa, movimento per movimento
@@ -331,6 +333,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/numfield.rs                          un numero impostato con i pulsanti meno e più o scrivendolo
 │   ├── gui/notice.rs                            l'interruttore e la riga dell'avviso di nuove versioni
 │   ├── gui/keys.rs                              i tasti della tastiera e la tabella che legge l'elenco dei tasti
+│   ├── gui/userkeys.rs                          tasti cambiati nel file delle impostazioni e quelli rifiutati
+│   ├── gui/paneltests.rs                        test dei pannelli e delle finestre disegnati senza schermo
 │   ├── gui/queue.rs                             la coda nella finestra: passate, ripetizioni, una domanda o un'attesa tra le passate
 │   ├── gui/check.rs                             la finestra di controllo: ciò che trovano i controlli, riga per riga
 │   ├── gui/keepout.rs                           l'editor dei riquadri vietati e il rifiuto di un programma che ne attraversa uno

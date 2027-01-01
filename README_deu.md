@@ -230,6 +230,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui.rs                                   das Fenster: Zustand, Leisten, Positions- und Jog-Blöcke, Anfang und Ende jedes Bildes
 │   ├── session.rs                               was mit einer Steuerung getan wird: Jog, Nullpunkt, Referenz, ein Programm Zeile für Zeile, Pause, Stopp, Alarme
 │   ├── session_lift.rs                          die Pause, die das Werkzeug anhebt und die Spindel stoppt, und die zwei Starts zurück
+│   ├── outside.rs                               Dateien, die seit dem Lesen von jemand anderem geändert wurden
+│   ├── session_lift_tests.rs                    Tests der Pause, die das Werkzeug anhebt
 │   ├── queue.rs                                 die Warteschlange: Reihenfolge, Zustand, Durchläufe, Stopp bei Fehler, Zustandsdatei
 │   ├── progcheck.rs                             zweite Programmprüfung: Einheiten, Versätze, Antasten, Ebenen
 │   ├── boxes.rs                                 Sperrboxen und Verfahrgrenzen, Bewegung für Bewegung
@@ -331,6 +333,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/numfield.rs                          eine Zahl, die mit den Tasten Minus und Plus oder durch Eintippen gesetzt wird
 │   ├── gui/notice.rs                            der Schalter und die Zeile des Hinweises auf neue Versionen
 │   ├── gui/keys.rs                              die Tasten der Tastatur und die Tabelle, die die Tastenliste liest
+│   ├── gui/userkeys.rs                          in der Einstellungsdatei geänderte Tasten und die abgelehnten
+│   ├── gui/paneltests.rs                        Tests der Panels und Fenster, ohne Bildschirm gezeichnet
 │   ├── gui/queue.rs                             die Warteschlange im Fenster: Durchläufe, Wiederholungen, Rückfrage oder Wartezeit dazwischen
 │   ├── gui/check.rs                             das Prüffenster: was die Prüfungen finden, Zeile für Zeile
 │   ├── gui/keepout.rs                           der Editor der Sperrboxen und die Ablehnung eines Programms, das in eine hineinfährt

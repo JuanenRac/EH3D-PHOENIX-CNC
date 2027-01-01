@@ -229,17 +229,19 @@ EH3D-PHOENIX-CNC/
 │   ├── lib.rs                                   the modules, and the view of eh3d-view re-exported under this program's name
 │   ├── gui.rs                                   the window: state, top bars, position and jog blocks, start and end of each frame
 │   ├── session.rs                               what is done with a controller: jog, zero, home, a program, pause, stop, alarms
-│   ├── session_lift.rs                          the pause that lifts the tool and stops the spindle, and the two Starts that bring it back
+│   ├── session_lift.rs                          the pause that lifts the tool and stops the spindle, and the two Starts back
+│   ├── outside.rs                               files changed by somebody else since they were read
+│   ├── session_lift_tests.rs                    tests of the pause that lifts the tool
 │   ├── queue.rs                                 the queue: order, state, runs, skip, remove, reorder, stop on failure, state file
 │   ├── progcheck.rs                             second check of a program: units, offsets, probing, planes
 │   ├── boxes.rs                                 keep-out boxes and travel limits, move by move
 │   ├── sim.rs                                   the path in time: the tool at any moment, the time left
-│   ├── estimate.rs                              the time of a program measured once and kept: the loaded path and the files of the queue
+│   ├── estimate.rs                              the time of a program measured once and kept: loaded path and queue files
 │   ├── stats.rs                                 statistics of a program: distances, time, tool changes
 │   ├── stocksim.rs                              the stock simulation: what the path takes away and where it meets material
 │   ├── gcolor.rs                                what each piece of a G-code text is, to colour it in the editor
 │   ├── autolevel.rs                             the program corrected to a map of the stock height, with a report
-│   ├── toolio.rs                                the table of tools in and out of csv and LinuxCNC files (--tools-export, --tools-import)
+│   ├── toolio.rs                                the table of tools to and from csv and LinuxCNC (--tools-export, --tools-import)
 │   ├── tools.rs                                 the table of tools (name, diameter, flutes) read from a file and listed in the report
 │   ├── jobs.rs                                  repeats and pauses between the programs of the queue
 │   ├── macros.rs                                the library of macros: named G-code that asks before it runs
@@ -264,18 +266,18 @@ EH3D-PHOENIX-CNC/
 │   ├── editor.rs                                the editor of the program: find, replace, go to a line, notes
 │   ├── profiles.rs                              machine profiles: travel, spindle, feeds and probe of each machine
 │   ├── transform.rs                             shift, turn, scale and mirror a program, with its rules and refusals
-│   ├── atc.rs                                   the tool changer worked out in simulation: lock, blow, the steps, the G-code and the time
+│   ├── atc.rs                                   the tool changer in simulation: lock, blow, the steps, the G-code and the time
 │   ├── bookmarks.rs                             bookmarks on the lines of a program: toggle, next, previous
 │   ├── startline.rs                             what a program has in force at a line, and when starting there is refused
-│   ├── materials.rs                             the library of materials: suggested feed and speed ranges the checks hold a program to
+│   ├── materials.rs                             the library of materials: feed and speed ranges the checks hold a program to
 │   ├── cycles.rs                                the canned cycles (G73, G81 to G89) worked out into their moves and checked
 │   ├── cutcomp.rs                               cutter compensation (G41, G42, G40) worked out in simulation and checked
-│   ├── wcs.rs                                   the work coordinate systems (G54 to G59) and the offsets a program writes into them
+│   ├── wcs.rs                                   the work coordinates (G54 to G59) and the offsets a program writes into them
 │   ├── consumption.rs                           what a program uses up of each tool, by the material that is cut
 │   ├── macrocheck.rs                            the validator of the macros: what each one leaves on when it ends
 │   ├── gcodehelp.rs                             the help of the G-code words in eight languages: how a code is written, what it does
 │   ├── holder.rs                                the tool holder against the material, with the reach of each tool in the table
-│   ├── life.rs                                  the wear of the tools pass by pass against their life, and the pass where one runs out
+│   ├── life.rs                                  the wear of the tools pass by pass against their life, and where one runs out
 │   ├── restart.rs                               a program restarted from a line, with the state before it rebuilt
 │   ├── sharedmat.rs                             the materials of the shared database: starting points, chip load and cutting speed
 │   ├── fuzz.rs                                  tests from a fixed seed: made-up programs through every analysis
@@ -285,7 +287,7 @@ EH3D-PHOENIX-CNC/
 │   ├── offsets.rs                               the H and D words and the length offsets of the tools against the table of tools
 │   ├── postcheck.rs                             the format a controller takes (or one of yours): line length, decimals, codes, groups
 │   ├── templates.rs                             templates of a machine: the travel, speeds and limits of four kinds of machine
-│   ├── timesplit.rs                             the time of a program split by kind of move: rapid, cutting, plunges, arcs, dwells, changes
+│   ├── timesplit.rs                             program time by kind of move: rapid, cutting, plunges, arcs, dwells, changes
 │   ├── units.rs                                 converts a program between millimetres and inches and says what it left
 │   ├── dialect.rs                               the reports of GRBL and grblHAL as data: build, $$ settings and the parser state
 │   ├── drillarray.rs                            the drill array wizard: a grid of holes as a program, off by default
@@ -307,7 +309,7 @@ EH3D-PHOENIX-CNC/
 │   ├── panels.rs                                the panels, workspaces and menus of the window as data
 │   ├── paneltext.rs                             the words of the new panels and menu entries in eight languages
 │   ├── params.rs                                parameters, expressions, subroutines and loops worked out into plain lines
-│   ├── workflow.rs                              what the panels decide: time with and without look-ahead, drawing import, setter rules
+│   ├── workflow.rs                              what the panels decide: time with or without look-ahead, import, setter rules
 │   ├── notes.rs                                 words of the importers and the planner tool in eight languages
 │   ├── problem.rs                               what is wrong with a line of a motion or post file, said in eight languages
 │   ├── bin/phoenix-cnc.rs                       the program that opens the window
@@ -315,7 +317,7 @@ EH3D-PHOENIX-CNC/
 │   ├── serverlink.rs                            the settings of the server link over the panel of the suite, and the login the job uses
 │   ├── settings.rs                              what is kept between runs
 │   ├── gui/dialogs.rs                           settings, Open, Save, editor, About
-│   ├── gui/prefs.rs                             the settings sections of the program tools: checks, probe, queue, tool changer, materials
+│   ├── gui/prefs.rs                             settings of the program tools: checks, probe, queue, tool changer, materials
 │   ├── gui/remote.rs                            the program on the server: Start, Pause, Stop and going on
 │   ├── gui/machine.rs                           the machine on the server: position, jog, emergency stop and release
 │   ├── gui/views.rs                             the viewer panel: the path from above or in 3D, with the tool
@@ -331,6 +333,8 @@ EH3D-PHOENIX-CNC/
 │   ├── gui/numfield.rs                          a number set with the minus and plus buttons or by writing it
 │   ├── gui/notice.rs                            the switch and the line of the notice of new versions
 │   ├── gui/keys.rs                              the keys of the keyboard and the table the list of keys reads
+│   ├── gui/userkeys.rs                          keys changed in the settings file, and the ones refused
+│   ├── gui/paneltests.rs                        tests of the panels and windows drawn with no screen
 │   ├── gui/queue.rs                             the queue in the window: runs, repeats, a question or a wait between runs
 │   ├── gui/check.rs                             the Check window: what the checkers find, line by line
 │   ├── gui/keepout.rs                           the editor of the keep-out boxes and the refusal of a program that enters one
