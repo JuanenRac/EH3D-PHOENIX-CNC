@@ -189,6 +189,14 @@ Ce programme n'ouvre un port série que s'il est lancé pour GRBL, grblHAL ou Ma
 
 La fenêtre peut aussi ouvrir un port série ou la liaison avec Moonraker : seulement après qu'un contrôleur réel y a été choisi, l'avertissement accepté et Connecter pressé.
 
+Ce que font les trois boutons selon la famille de contrôleurs, pour un programme exécuté par la fenêtre (essayé contre des simulateurs uniquement ; aucun ne remplace un arrêt d'urgence physique) :
+
+| Contrôleur | Pause | Arrêt | Arrêt d'urgence |
+|---|---|---|---|
+| GRBL, grblHAL | Suspension de l'avance. **La broche continue de tourner**, sauf avec `grbl_spindle_stop_on_pause` ou `grbl_lift_on_pause`. | Suspension, puis, machine immobile, réinitialisation (`0x18`) : broche et arrosage coupés. | Réinitialisation (`0x18`) immédiate : broche coupée, la position peut être perdue. |
+| Marlin | Cesse seulement d'envoyer des lignes : ce qui est envoyé se termine. **La broche continue de tourner.** | Arrêt rapide (`M410`), puis `M5` et `M9`. Refaire l'origine. | `M112` : la carte s'arrête jusqu'à son redémarrage. Vérifiez la broche. |
+| Klipper | Cesse seulement d'envoyer des lignes : ce qui est envoyé se termine. **La broche continue de tourner.** | Annule une impression propre à Klipper ; sinon l'arrêt d'urgence de Klipper. | Klipper s'éteint jusqu'à `FIRMWARE_RESTART` ; le comportement de la sortie de broche dépend de sa configuration. |
+
 ## 🚀 Démarrage rapide
 
 Il faut une chaîne d'outils Rust stable et le dossier `EH3D-COMMON` à côté de celui-ci.

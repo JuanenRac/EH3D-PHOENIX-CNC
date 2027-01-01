@@ -189,6 +189,14 @@ This program opens a serial port only when it is started for GRBL, grblHAL or Ma
 
 The window can also open a serial port or the connection to Moonraker: only after a real controller is chosen there, the warning is accepted and Connect is pressed.
 
+What the three buttons do in each family of controllers, for a program the window runs (tried against simulators only; none of them replaces a physical emergency stop):
+
+| Controller | Pause | Stop | Emergency stop |
+|---|---|---|---|
+| GRBL, grblHAL | Feed hold. **The spindle keeps turning**, unless `grbl_spindle_stop_on_pause` or `grbl_lift_on_pause` is on. | Feed hold, then a reset (`0x18`) once the machine stands still: spindle and coolant off. | Reset (`0x18`) at once: spindle off, and the position may be lost. |
+| Marlin | Only stops sending lines: what was sent is finished. **The spindle keeps turning.** | Quick stop (`M410`), then `M5` and `M9`. Home again. | `M112`: the board halts until it is restarted. Check the spindle. |
+| Klipper | Only stops sending lines: what was sent is finished. **The spindle keeps turning.** | Cancels a print of Klipper's own; otherwise the emergency stop of Klipper. | Klipper shuts down until `FIRMWARE_RESTART`; what the spindle output does is up to its configuration. |
+
 ## 🚀 Quick start
 
 You need a stable Rust toolchain and the folder `EH3D-COMMON` next to this one.

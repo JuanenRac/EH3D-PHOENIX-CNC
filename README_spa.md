@@ -189,6 +189,14 @@ Este programa abre un puerto serie solo si se arranca para GRBL, grblHAL o Marli
 
 La ventana también puede abrir un puerto serie o la conexión con Moonraker: solo después de elegir allí un controlador real, aceptar el aviso y pulsar Conectar.
 
+Qué hacen los tres botones en cada familia de controladores, con un programa que ejecuta la ventana (probado solo contra simuladores; ninguno sustituye a una seta de emergencia física):
+
+| Controlador | Pausa | Parar | Parada de emergencia |
+|---|---|---|---|
+| GRBL, grblHAL | Retención del avance. **El husillo sigue girando**, salvo con `grbl_spindle_stop_on_pause` o `grbl_lift_on_pause` activados. | Retención y, con la máquina quieta, reinicio (`0x18`): husillo y refrigerante apagados. | Reinicio (`0x18`) inmediato: husillo apagado y la posición puede perderse. |
+| Marlin | Solo deja de enviar líneas: lo enviado se termina. **El husillo sigue girando.** | Parada rápida (`M410`) y después `M5` y `M9`. Vuelva a buscar el origen. | `M112`: la placa se detiene hasta reiniciarla. Compruebe el husillo. |
+| Klipper | Solo deja de enviar líneas: lo enviado se termina. **El husillo sigue girando.** | Cancela una impresión propia de Klipper; si no, la parada de emergencia de Klipper. | Klipper se apaga hasta `FIRMWARE_RESTART`; lo que haga la salida del husillo depende de su configuración. |
+
 ## 🚀 Inicio rápido
 
 Necesitas una cadena de herramientas estable de Rust y la carpeta `EH3D-COMMON` al lado de esta.

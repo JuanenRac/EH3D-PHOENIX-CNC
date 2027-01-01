@@ -189,6 +189,14 @@ Dieses Programm öffnet eine serielle Schnittstelle nur, wenn es für GRBL, grbl
 
 Auch das Fenster kann eine serielle Schnittstelle oder die Verbindung zu Moonraker öffnen: erst nachdem dort eine echte Steuerung gewählt, die Warnung angenommen und Verbinden gedrückt wurde.
 
+Was die drei Tasten bei jeder Steuerungsfamilie tun, bei einem Programm, das das Fenster ausführt (nur gegen Simulatoren erprobt; keine ersetzt einen mechanischen Not-Halt):
+
+| Steuerung | Pause | Stopp | Not-Halt |
+|---|---|---|---|
+| GRBL, grblHAL | Vorschubhalt. **Die Spindel dreht weiter**, außer mit `grbl_spindle_stop_on_pause` oder `grbl_lift_on_pause`. | Vorschubhalt, dann bei Stillstand ein Reset (`0x18`): Spindel und Kühlmittel aus. | Sofortiger Reset (`0x18`): Spindel aus, die Position kann verloren gehen. |
+| Marlin | Es werden nur keine Zeilen mehr gesendet: Gesendetes wird beendet. **Die Spindel dreht weiter.** | Schnellstopp (`M410`), dann `M5` und `M9`. Neu referenzieren. | `M112`: Die Platine hält an bis zum Neustart. Spindel prüfen. |
+| Klipper | Es werden nur keine Zeilen mehr gesendet: Gesendetes wird beendet. **Die Spindel dreht weiter.** | Bricht einen eigenen Druck von Klipper ab; sonst der Not-Halt von Klipper. | Klipper schaltet sich ab bis `FIRMWARE_RESTART`; was der Spindelausgang tut, bestimmt seine Konfiguration. |
+
 ## 🚀 Schnellstart
 
 Du brauchst eine stabile Rust-Toolchain und den Ordner `EH3D-COMMON` neben diesem.

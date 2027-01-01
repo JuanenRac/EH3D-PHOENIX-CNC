@@ -189,6 +189,14 @@ Este programa só abre uma porta série quando é arrancado para GRBL, grblHAL o
 
 A janela também pode abrir uma porta série ou a ligação ao Moonraker: só depois de aí escolher um controlador real, aceitar o aviso e premir Ligar.
 
+O que fazem os três botões em cada família de controladores, num programa executado pela janela (experimentado apenas contra simuladores; nenhum substitui um botão de emergência físico):
+
+| Controlador | Pausa | Parar | Paragem de emergência |
+|---|---|---|---|
+| GRBL, grblHAL | Retenção do avanço. **O fuso continua a rodar**, salvo com `grbl_spindle_stop_on_pause` ou `grbl_lift_on_pause` ligados. | Retenção e, com a máquina parada, reinício (`0x18`): fuso e refrigeração desligados. | Reinício (`0x18`) imediato: fuso desligado e a posição pode perder-se. |
+| Marlin | Apenas deixa de enviar linhas: o que foi enviado é terminado. **O fuso continua a rodar.** | Paragem rápida (`M410`), depois `M5` e `M9`. Volte a referenciar. | `M112`: a placa para até ser reiniciada. Verifique o fuso. |
+| Klipper | Apenas deixa de enviar linhas: o que foi enviado é terminado. **O fuso continua a rodar.** | Cancela uma impressão do próprio Klipper; caso contrário, a paragem de emergência do Klipper. | O Klipper desliga-se até `FIRMWARE_RESTART`; o que a saída do fuso faz depende da sua configuração. |
+
 ## 🚀 Início rápido
 
 Precisa de uma cadeia de ferramentas Rust estável e da pasta `EH3D-COMMON` ao lado desta.

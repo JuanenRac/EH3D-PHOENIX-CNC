@@ -189,6 +189,14 @@ Questo programma apre una porta seriale solo se avviato per GRBL, grblHAL o Marl
 
 Anche la finestra può aprire una porta seriale o il collegamento con Moonraker: solo dopo che vi è stato scelto un controllore reale, accettato l'avviso e premuto Collega.
 
+Che cosa fanno i tre pulsanti in ogni famiglia di controllori, con un programma eseguito dalla finestra (provato solo contro simulatori; nessuno sostituisce un arresto di emergenza fisico):
+
+| Controllore | Pausa | Stop | Arresto di emergenza |
+|---|---|---|---|
+| GRBL, grblHAL | Blocco dell'avanzamento. **Il mandrino continua a girare**, salvo con `grbl_spindle_stop_on_pause` o `grbl_lift_on_pause`. | Blocco e, a macchina ferma, reset (`0x18`): mandrino e refrigerante spenti. | Reset (`0x18`) immediato: mandrino spento, la posizione può andare persa. |
+| Marlin | Smette solo di inviare righe: ciò che è stato inviato viene finito. **Il mandrino continua a girare.** | Arresto rapido (`M410`), poi `M5` e `M9`. Rifare l'origine. | `M112`: la scheda si ferma fino al riavvio. Controllare il mandrino. |
+| Klipper | Smette solo di inviare righe: ciò che è stato inviato viene finito. **Il mandrino continua a girare.** | Annulla una stampa propria di Klipper; altrimenti l'arresto di emergenza di Klipper. | Klipper si spegne fino a `FIRMWARE_RESTART`; il comportamento dell'uscita del mandrino dipende dalla sua configurazione. |
+
 ## 🚀 Avvio rapido
 
 Serve una toolchain Rust stabile e la cartella `EH3D-COMMON` accanto a questa.

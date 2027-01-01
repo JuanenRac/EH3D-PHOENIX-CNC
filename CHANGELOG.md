@@ -44,6 +44,7 @@ All notable changes to this project are documented here.
 - The file tree of the READMEs and its picture list `outside.rs`, `gui/userkeys.rs` and the two files of tests that were missing.
 - The security, support and contribution notes, the manifest and the status page describe the program as it is now.
 - The window of what is not available yet lists what `docs/NOT_YET.md` says, and no longer what the program already does.
+- The READMEs say what Pause, Stop and Emergency stop do with each family of controllers, the spindle included.
 - Typing in the box of the Files panel no longer renames the loaded program: saving in the editor, the marks and the reports stay on its file
   until another one is opened.
 - The start summary is measured again when the program, the zero or the travel changed under it.
