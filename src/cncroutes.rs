@@ -129,6 +129,7 @@ impl Refusal {
         Failure {
             text: self.text(lang),
             needs_login: false,
+            may_run: false,
         }
     }
 }
@@ -281,6 +282,7 @@ fn fail(e: &sc::ClientError, lang: &str) -> Failure {
     Failure {
         text: error_message(e, sc::Lang::from_tag(lang).unwrap_or(sc::Lang::En)),
         needs_login: e.needs_login(),
+        may_run: false,
     }
 }
 
@@ -318,7 +320,11 @@ pub fn emergency_stop(c: &mut sc::Client, lang: &str) -> Result<String, Failure>
     let latched = Json::parse(&reply.body)
         .ok()
         .and_then(|j| j.get("latched").and_then(Json::as_bool))
-        .unwrap_or(true);
+        // an answer that does not say it is not a stop: the plain stop is tried and the person is told
+        .ok_or_else(|| {
+            let what = "the emergency stop".to_string();
+            fail(&sc::ClientError::BadReply(what), lang)
+        })?;
     let msg = if latched {
         Msg::CncStopLatched
     } else {
@@ -944,5 +950,18 @@ mod tests {
                 assert!(!t.is_empty() && !t.contains('{'), "{r:?} {lang}: {t}");
             }
         }
+    }
+
+    #[test]
+    fn an_answer_that_does_not_say_latched_is_not_taken_for_a_stop() {
+        let (mut c, _) = client(
+            "router",
+            vec![(
+                "POST /api/v1/work/machines/router/emergency-stop",
+                200,
+                "<html>sign in</html>".to_string(),
+            )],
+        );
+        assert!(emergency_stop(&mut c, "en").is_err());
     }
 }

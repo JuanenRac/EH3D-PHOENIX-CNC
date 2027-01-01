@@ -15,9 +15,56 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **A program sent to the EH3D server takes the keep-out boxes of the settings with it (changes behaviour),** also with `keepout_reject = no`. The server adds them to the ones of its machine, never instead of them, and tests both when a stopped job goes on; a `keepout` line that is not a box makes it refuse the job. The server does not test the moves of the program against them, and an older server does not look at them. Tried with no server only.
 - **Shared controller and project libraries (changes behaviour):** a line with a character no controller reads, outside a comment, is refused (before, the character was left out and the line sent); a jog on Marlin or Klipper gives the program its `G90` or `G91` back; on GRBL a late `ok` after an alarm or a restart no longer answers the next line; a project with an integer beyond 2^53 is refused. Tried against simulators only.
 
 - **Keep-out boxes are checked when a start from a line is prepared (changes behaviour),** and not only when Start is pressed: a program that enters a box is not prepared, and one whose boxes cannot be checked (`G55` to `G59`) is prepared only after you tick the confirmation. The same applies to a program left in the middle, and a job of the server is not made again from that line without it. Tried against simulators only.
+
+- **The way back to a resumed program is checked against the keep-out boxes (changes behaviour):** the move up to the safe height, over to the point and down to it is tested from where the tool is, when the resume is prepared and again when Start is pressed; if one goes through a box, the program is not resumed and the log says which box, in the eight languages. Only with the boxes set to refuse, and for programs in `G54`. A job of the server is not checked this way. Tried against simulators only.
+- **The emergency stop also goes to the machine of the configured server when this window sent it no job (changes behaviour).** Tried against stand-in servers only.
+- **A server that stops answering no longer counts as a job that is over (changes behaviour):** the window stays busy until you press Stop, and the mark to go on from is kept. A start that was not confirmed nor cancelled is followed if the job runs, and said if nobody can tell. A stop does not wait for the request the window is making.
+- **A real controller with the spindle or the coolant on is not let go (changes behaviour):** turn them off before choosing another controller.
+- **Tools that make a program stop on a bad motion file (changes behaviour):** the wizards, `--import` and `--autolevel` make nothing, with exit code 1, while a line of the motion file cannot be used.
+- **Drawings:** what is on a hidden or frozen DXF layer is not cut, and the import says so.
+- **Restart files** written by `--from-line` also turn off tool compensation and canned cycles, set feed per minute and drop a tool length offset the program did not have.
+- **A queue read again keeps the programs whose file is not there now** and marks them with `(!)`; the list also says in words that the file was not found.
+- **Going on after a pause in which the machine was moved or given a line by hand asks for a second Start (changes behaviour),** and so does going on after a stop that took the homing away. Tried against simulators only.
+- **Restart files** written by `--from-line` name the height the tool was at, when the program had said one.
+- **The Pause and Stop buttons say under the pointer** what they and the emergency stop do in each family of controllers.
+- **A drawing can turn the spindle:** `import_rpm` in the motion file (0, as it comes, writes neither `M3` nor `M5`).
+- **A mistyped option with one dash is refused** instead of being taken for a file name.
+
+### Fixed
+
+- **A program is called done when the machine stands still (changes behaviour),** not when its last line is taken: until then it can be paused and stopped, and a queue waits. Tried against simulators only.
+- **A depth that takes more than 1000 passes or pecks makes no program (changes behaviour),** instead of a cut that ends short of the depth without a word.
+- **A post-processor whose script fails makes the import of a drawing or a board fail (changes behaviour),** instead of giving the program with none of its rules.
+- With `pcb_zero_origin` on, the import of each layer of a board says that it was moved to its own corner and may not line up with the others.
+- A setting past line 512 of the motion file is said to be left out, and a motion file that cannot be looked at is no longer taken for one that is not there.
+- The programs of the pockets and of the drill array set the XY plane (`G17`), so a plane left from before does not turn their arcs.
+- `--times` with `--marlin`, `--klipper` or the simulator of one of them reads the `P` of `G4` in milliseconds, not in seconds.
+- The time of the summary shown before a start takes the acceleration of the machine, like the statistics and the report.
+- The isolation of a board with a side of more than 4096 cells of `pcb_res` says that a path may be off by one cell.
+- The file tree of the READMEs and its picture list `outside.rs`, `gui/userkeys.rs` and the two files of tests that were missing.
+- The security, support and contribution notes, the manifest and the status page describe the program as it is now.
+- The window of what is not available yet lists what `docs/NOT_YET.md` says, and no longer what the program already does.
+- The READMEs say what Pause, Stop and Emergency stop do with each family of controllers, the spindle included.
+- The import of a DXF says which kinds of entity were not cut and how many of each.
+- Typing in the box of the Files panel no longer renames the loaded program: saving in the editor, the marks and the reports stay on its file
+  until another one is opened.
+- The start summary is measured again when the program, the zero or the travel changed under it.
+- A program stopped by its own `M0` can be gone on with from the window.
+- A lost order to pause or to go on says what the job may still be doing.
+- An answer to the emergency stop that does not say whether the machine is latched is not taken for a stop.
+- A board outline with a shape drawn by a single flash says that it was left out.
+- A plotter command cut over lines, or written against the next one, is read whole.
+- An SVG with no real width takes its scale from its height, or says that its size was supposed.
+- A mirror with a scale refuses a compensation given by its diameter.
+- A post-processor header and footer stay inside the `%` marks, and the footer comes before `M2` or `M30`.
+- A material library is replaced as a whole, and a material or macro file that is too big or cannot be read is said instead of being taken for an empty one.
+- A subprogram written twice and a branch after `else` are refused.
+- The HTML work report works out parameters and loops like `--report`.
+- The window pictures are built against the same core libraries as everything else.
 
 ## [0.3.8] - Safer starts and keep-out zones
 

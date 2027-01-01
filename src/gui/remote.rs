@@ -9,23 +9,24 @@
 use super::keepout::KeepCheck;
 use super::*;
 use crate::logwords::Lg;
-use crate::server::{job_request, Client, Follow, Start};
+use crate::server::{add_keepouts, job_request, Client, Follow, Start};
 
 impl App {
     pub(super) fn server_client(&self) -> Option<Client> {
         Client::from_settings(&self.settings).map(|c| c.with_login(self.server_login.clone()))
     }
 
-    /// A job on the server is being followed (it runs or waits).
+    /// A job on the server is being followed (it runs or waits), or the server was lost and nobody knows whether it still does.
     pub(super) fn server_busy(&self) -> bool {
-        self.server.is_some() && !self.server_snap.over
+        self.server.is_some()
+            && (!self.server_snap.over || (self.server_snap.unknown && !self.server_let_go))
     }
 
     fn server_state(&self) -> Option<&str> {
         self.server_snap
             .info
             .as_ref()
-            .filter(|_| self.server_busy())
+            .filter(|_| self.server_busy() && !self.server_snap.unknown)
             .map(|i| i.state.as_str())
     }
 
@@ -37,8 +38,8 @@ impl App {
         matches!(self.server_state(), Some("connecting" | "running"))
     }
 
-    /// The emergency stop of the window: the controller of this computer at once and, while a job was sent to the server and it is not known to be over,
-    /// the machine of the server too.
+    /// The emergency stop of the window: the controller of this computer at once and the machine of the server that is configured, whoever
+    /// moves it.
     pub(super) fn emergency_stop(&mut self) {
         self.session.estop();
         let may_run = self.server.is_some()
@@ -47,13 +48,12 @@ impl App {
                 .info
                 .as_ref()
                 .is_some_and(crate::server::JobInfo::finished);
-        if !may_run {
-            return;
-        }
         let Some(client) = self.server_client() else {
-            let lang = self.server_lang();
-            let said = crate::server::estop_lost_notice(lang);
-            self.log_tell(Lg::SrvSays, &[said.to_string()]);
+            if may_run {
+                let lang = self.server_lang();
+                let said = crate::server::estop_lost_notice(lang);
+                self.log_tell(Lg::SrvSays, &[said.to_string()]);
+            }
             return;
         };
         self.server_estops.push(crate::server::emergency_now(
@@ -116,7 +116,9 @@ impl App {
         if self.server_busy() {
             return self.server_held();
         }
-        !(self.session.running && !self.session.paused) || self.session.held_at_door()
+        !(self.session.running && !self.session.paused)
+            || self.session.held_at_door()
+            || self.session.held_by_program()
     }
 
     pub(super) fn can_pause(&self) -> bool {
@@ -135,7 +137,10 @@ impl App {
     pub(super) fn program_start(&mut self) {
         match (&self.server, self.server_busy()) {
             (Some(f), true) => f.resume(),
-            _ => self.session.start(),
+            _ => {
+                self.hand_boxes();
+                self.session.start()
+            }
         }
     }
 
@@ -159,11 +164,16 @@ impl App {
     pub(super) fn program_stop(&mut self) {
         // stopping a single order leaves the program left in the middle by an earlier run to be offered again
         let program = self.server_busy() || self.session.running || self.session.paused;
+        // with the server lost the stop is sent all the same, the window is given back and the mark to go on from is kept
+        let unknown = self.server_busy() && self.server_snap.unknown;
         match (&self.server, self.server_busy()) {
             (Some(f), true) => f.cancel(),
             _ => self.session.stop(),
         }
-        if program {
+        if unknown {
+            self.server_let_go = true;
+        }
+        if program && !unknown {
             self.forget_recovery();
         }
     }
@@ -176,12 +186,14 @@ impl App {
     }
 
     fn program_request(&self, skip: usize) -> serde_json::Value {
-        job_request(
+        let mut request = job_request(
             &self.program_name(),
             &self.session.program.join("\n"),
             skip,
             self.settings.server_restore_outputs,
-        )
+        );
+        add_keepouts(&mut request, &self.settings.tuning);
+        request
     }
 
     /// Sends the program to the server and starts it there. `skip` is how many lines are already done.
@@ -232,6 +244,7 @@ impl App {
     fn start_following(&mut self, f: Follow) {
         self.server = Some(f);
         self.server_snap = crate::server::Snapshot::default();
+        self.server_let_go = false;
         self.server_key = None;
         self.server_err = None;
     }
@@ -316,8 +329,79 @@ impl App {
         }
         let over = snap.over;
         self.server_snap = snap;
-        if !over {
+        if !over || self.server_snap.unknown {
             ctx.request_repaint_after(std::time::Duration::from_millis(crate::server::POLL_MS));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eh3d_controller::State;
+
+    #[test]
+    fn a_program_sent_to_the_server_takes_the_keep_out_boxes_along() {
+        let mut a = App::isolated();
+        a.settings.tuning = crate::tuning::Tuning::parse("keepout = clamp 10 0 -10 20 20 10\n");
+        let request = a.program_request(0);
+        assert_eq!(request["keepouts"][0], "clamp 10 0 -10 20 20 10");
+        assert_eq!(request["keepout_margin_mm"], 1.0);
+    }
+
+    #[test]
+    fn the_emergency_stop_reaches_the_server_machine_that_was_given_no_job() {
+        let mut a = App::isolated();
+        // nothing answers at this address
+        a.settings.server_address = "127.0.0.1:1".to_string();
+        a.settings.server_machine = "router".to_string();
+        a.emergency_stop();
+        assert_eq!(a.server_estops.len(), 1);
+    }
+
+    #[test]
+    fn with_the_server_lost_stop_stays_and_the_mark_to_go_on_from_is_kept() {
+        let mut a = App::isolated();
+        // nothing answers at this address
+        a.settings.server_address = "127.0.0.1:1".to_string();
+        a.settings.server_machine = "router".to_string();
+        let client = a.server_client().expect("a server is set");
+        a.start_following(Follow::start(
+            client,
+            Start::Attach {
+                id: "1".to_string(),
+                again: Err("no".to_string()),
+            },
+        ));
+        a.server_snap = crate::server::Snapshot {
+            over: true,
+            unknown: true,
+            ..Default::default()
+        };
+        assert!(a.server_busy() && a.can_stop() && !a.can_send_to_server());
+        assert!(!a.server_held() && !a.can_start());
+        let folder =
+            std::env::temp_dir().join(format!("eh3d-phoenix-cnc-lost-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        a.settings_path = folder.join("settings.cfg");
+        let kept = recovery::recovery_path(&a.settings_path);
+        std::fs::write(&kept, "kept").unwrap();
+        a.program_stop();
+        assert!(kept.is_file(), "the mark to go on from was dropped");
+        assert!(!a.server_busy() && !a.can_stop());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_program_held_by_its_own_stop_can_be_gone_on_with() {
+        let mut a = App::isolated();
+        a.session.load("G0 X1\nM0\nG0 X2");
+        a.session.running = true;
+        a.session.next = 2;
+        a.session.status.state = State::Hold;
+        assert!(a.can_start());
+        a.session.start();
+        // it goes on: it does not start over
+        assert_eq!(a.session.next, 2);
     }
 }

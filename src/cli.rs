@@ -397,7 +397,7 @@ pub fn help_text() -> String {
          \x20 --macros FILE      check a file of macros (what a macro leaves on, an empty one, one that ends the program), and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --convert UNIT     print the program in the other unit (in or mm) and say what was converted, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --compare FILE2    compare the program with another one (lengths, time, tools, reach, depth, findings), and leave (exit code 0 equal, 1 different or not done, 2 wrong use)\n\
-         \x20 --times            print the time of the program by kind of move (rapid, cutting, plunges, arcs, dwells, tool changes), and leave (exit code 0 done, 1 not done, 2 wrong use)\n\
+         \x20 --times            print the time of the program by kind of move (rapid, cutting, plunges, arcs, dwells, tool changes), and leave; with --marlin, --klipper or --sim of one of them the P of G4 is read in milliseconds (exit code 0 done, 1 not done, 2 wrong use)\n\
          \x20 --offsets          check the H and D words and the length offsets against the table of tools, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --format PROFILE   check the format of the program for a kind of controller (grbl, full, generic, or the name or the path of a profile file of your own), and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
          \x20 --holder           check the tool holder against the material with the reach of each tool in the table of tools, and leave (exit code 0 clean, 1 something to read or not done, 2 wrong use)\n\
@@ -787,7 +787,12 @@ impl Options {
                 "--out" => o.out = Some(PathBuf::from(value("--out")?)),
                 "--version" | "-V" => o.version = true,
                 "--help" | "-h" => o.help = true,
-                other if !other.starts_with("--") => {
+                // a word with a dash in front is a mistyped option, unless there is a file of that name
+                other
+                    if !other.starts_with('-')
+                        || other.len() == 1
+                        || std::path::Path::new(other).is_file() =>
+                {
                     if o.file.is_none() {
                         o.file = Some(PathBuf::from(other));
                     } else {
@@ -1592,5 +1597,12 @@ mod tests {
         ] {
             assert!(h.contains(w), "{w}");
         }
+    }
+
+    #[test]
+    fn a_mistyped_option_with_one_dash_is_not_taken_for_a_file() {
+        assert!(parse("-import board.gbr").is_err());
+        assert!(parse("-x").is_err());
+        assert!(parse("part.nc").is_ok());
     }
 }

@@ -43,6 +43,8 @@ pub struct Item {
     /// How many times the program runs, and the run it is at (from 1) while it is the loaded one.
     pub repeat: u32,
     pub round: u32,
+    /// The file was not there when the queue was read again.
+    gone: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -62,6 +64,7 @@ impl Queue {
                     state: State::Waiting,
                     repeat: 1,
                     round: 1,
+                    gone: false,
                 })
                 .collect(),
             active: false,
@@ -281,6 +284,7 @@ impl Queue {
                 state: State::Waiting,
                 repeat: runs.trim().parse::<u32>().ok()?.clamp(1, repeat_max.max(1)),
                 round: 1,
+                gone: false,
             });
         }
         (!q.items.is_empty()).then_some(q)
@@ -300,24 +304,39 @@ impl Queue {
         std::fs::rename(&tmp, file)
     }
 
-    /// Reads the state file. Programs whose file is not there any more are left out; `None` when the file is missing, too big, not a state,
-    /// or nothing is left.
+    /// Reads the state file. A program whose file is not there now (a drive that is not connected) is kept, and marked in its name; `None`
+    /// when the file is missing, too big, not a state, or holds nothing.
     pub fn load_state(file: &Path, repeat_max: u32) -> Option<Queue> {
         if std::fs::metadata(file).ok()?.len() > 1024 * 1024 {
             return None;
         }
         let mut q = Queue::from_state(&std::fs::read_to_string(file).ok()?, repeat_max)?;
-        q.items.retain(|i| i.path.is_file());
-        (!q.items.is_empty()).then_some(q)
+        for item in &mut q.items {
+            item.gone = !item.path.is_file();
+        }
+        Some(q)
+    }
+
+    /// Whether the file of a program that was kept from a queue read again is still not there.
+    pub fn file_missing(&self, i: usize) -> bool {
+        self.items
+            .get(i)
+            .is_some_and(|it| it.gone && !it.path.is_file())
     }
 
     /// The name of a program of the queue, for the list.
     pub fn name_of(&self, i: usize) -> String {
         self.items.get(i).map_or_else(String::new, |it| {
-            Path::new(&it.path).file_name().map_or_else(
+            let name = Path::new(&it.path).file_name().map_or_else(
                 || it.path.display().to_string(),
                 |n| n.to_string_lossy().to_string(),
-            )
+            );
+            // the mark goes away when the drive is connected again
+            if it.gone && !it.path.is_file() {
+                format!("{name} (!)")
+            } else {
+                name
+            }
         })
     }
 }
@@ -592,11 +611,16 @@ mod tests {
         a.save_state(&state).unwrap();
         let b = Queue::load_state(&state, 100).unwrap();
         assert_eq!(b.items.len(), 2);
-        // a program whose file is gone is left out
+        // a program whose file is gone (a drive that is not connected) is kept and marked, so the next save does not lose it
         std::fs::remove_file(&files[0]).unwrap();
-        assert_eq!(Queue::load_state(&state, 100).unwrap().items.len(), 1);
+        let c = Queue::load_state(&state, 100).unwrap();
+        assert_eq!(c.items.len(), 2);
+        assert!(c.name_of(0).ends_with("(!)") && !c.name_of(1).ends_with("(!)"));
+        std::fs::write(&files[0], "G0 X0\n").unwrap();
+        assert!(!c.name_of(0).ends_with("(!)"));
+        std::fs::remove_file(&files[0]).unwrap();
         std::fs::remove_file(&files[1]).unwrap();
-        assert!(Queue::load_state(&state, 100).is_none());
+        assert_eq!(Queue::load_state(&state, 100).unwrap().items.len(), 2);
         // a queue with nothing to run takes the file away, and taking it away twice is not an error
         a.skip(0);
         a.skip(1);

@@ -109,6 +109,16 @@ impl App {
         }
     }
 
+    /// The name of a program in the list, and in words that its file is not there when it is not.
+    pub(super) fn queue_label(&self, i: usize) -> String {
+        let name = self.queue.name_of(i);
+        if self.queue.file_missing(i) {
+            self.ws(Msg::QueueFileMissing, &[name])
+        } else {
+            name
+        }
+    }
+
     /// `name (run 2 of 5)` for the program `i` of the queue.
     fn queue_run_text(&self, i: usize) -> String {
         let it = &self.queue.items[i];
@@ -340,7 +350,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("{}.", i + 1)).monospace());
                         ui.label(RichText::new(word).color(col(color)));
-                        ui.label(self.queue.name_of(i))
+                        ui.label(self.queue_label(i))
                             .on_hover_text(self.queue.items[i].path.display().to_string());
                         let item = &self.queue.items[i];
                         if state == State::Waiting {

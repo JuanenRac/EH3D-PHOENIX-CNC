@@ -19,14 +19,17 @@ pub(super) struct PendingStart {
     pub server: bool,
     /// The operator ticked that a program whose keep-out boxes cannot be tested is started all the same.
     pub unchecked_ok: bool,
+    /// The program, the zero and the travel the report was measured with.
+    key: String,
 }
 
 impl PendingStart {
-    pub fn new(report: Report, server: bool) -> PendingStart {
+    pub fn new(report: Report, server: bool, key: String) -> PendingStart {
         PendingStart {
             report,
             server,
             unchecked_ok: false,
+            key,
         }
     }
 }
@@ -49,6 +52,7 @@ impl App {
                 .settings
                 .tuning
                 .change_seconds(self.settings.rapid_mm_min),
+            accel_mm_s2: self.settings.tuning.accel_mm_s2,
             limits: Limits {
                 tiny_mm: self.settings.summary_tiny_mm,
                 far_mm: self.settings.summary_far_mm,
@@ -57,6 +61,21 @@ impl App {
             },
             lint: self.settings.lint,
         }
+    }
+
+    /// What a summary was measured with: another program, zero or travel needs another measure.
+    pub(super) fn start_key(&self) -> String {
+        format!(
+            "{} {:?} {:?}",
+            crate::recovery::program_hash(&self.session.program),
+            self.work_offset(),
+            self.checks().travel
+        )
+    }
+
+    /// A summary of the program that is loaded now.
+    pub(super) fn pending_start(&self, server: bool) -> Box<PendingStart> {
+        Box::new(PendingStart::new(self.report(), server, self.start_key()))
     }
 
     /// The measure of the program that is loaded.
@@ -73,10 +92,7 @@ impl App {
         }
         let asked = fresh && self.settings.confirm_start && !self.session.program.is_empty();
         if asked || self.must_confirm_zones() {
-            self.win = Some(Win::Summary(Box::new(PendingStart::new(
-                self.report(),
-                false,
-            ))));
+            self.win = Some(Win::Summary(self.pending_start(false)));
         } else if self.start_refused() {
             // the summary is off: the refusal of the check still applies, and the reason goes to the log
         } else {
@@ -142,6 +158,7 @@ impl App {
     /// The start of `--start`: the same checks, with `--unchecked-zones` as the yes of the operator.
     pub(super) fn start_as_asked(&mut self, unchecked_zones: bool) {
         self.zones_confirmed = false;
+        self.hand_boxes();
         if unchecked_zones {
             self.take_the_yes();
         }
@@ -160,10 +177,7 @@ impl App {
     pub(super) fn request_send(&mut self) {
         let asked = self.settings.confirm_start && !self.session.program.is_empty();
         if asked || self.must_confirm_zones() {
-            self.win = Some(Win::Summary(Box::new(PendingStart::new(
-                self.report(),
-                true,
-            ))));
+            self.win = Some(Win::Summary(self.pending_start(true)));
         } else if self.start_refused() {
             // refused: see the log
         } else {
@@ -176,6 +190,10 @@ impl App {
         ctx: &egui::Context,
         mut p: Box<PendingStart>,
     ) -> Option<Win> {
+        // what was loaded or zeroed since the summary was opened is measured again, and the yes given before is not kept
+        if p.key != self.start_key() {
+            p = self.pending_start(p.server);
+        }
         let mut go = false;
         let mut cancel = false;
         let mut unchecked_ok = p.unchecked_ok;
@@ -363,5 +381,30 @@ mod tests {
             panic!("no summary")
         };
         assert!(p.server);
+    }
+
+    #[test]
+    fn a_summary_is_measured_again_when_another_program_is_loaded_under_it() {
+        let mut a = app();
+        a.session.load("G1 X10 F100");
+        a.request_start();
+        let Some(Win::Summary(p)) = a.win.take() else {
+            panic!("no summary")
+        };
+        a.session.load("G1 X450 F100");
+        a.settings.travel[0] = (0.0, 300.0);
+        let ctx = egui::Context::default();
+        let mut given = Some(p);
+        let mut back = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            if let Some(p) = given.take() {
+                back = a.summary_window(ui.ctx(), p);
+            }
+        })
+        .drop_without_applying_deltas();
+        let Some(Win::Summary(p)) = back else {
+            panic!("the summary was closed")
+        };
+        assert!(!p.report.within_travel());
     }
 }

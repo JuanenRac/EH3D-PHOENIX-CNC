@@ -269,7 +269,19 @@ fn size_of(points: impl Iterator<Item = Pt>) -> (f64, f64) {
 
 // ------------------------------------------------------------------------------------------------------------------ isolation
 
-fn isolation(scene: &Scene, pcb: &PcbCfg, safe_z: f64) -> Result<Cutting, Fail> {
+/// The cells of one side up to which the distance map of the grid is exact (`f32` squares of the raster library).
+const EXACT_SIDE_CELLS: f64 = 4096.0;
+
+fn long_side(width_mm: f64, height_mm: f64, res_mm: f64) -> bool {
+    width_mm.max(height_mm) / res_mm > EXACT_SIDE_CELLS
+}
+
+fn isolation(
+    scene: &Scene,
+    pcb: &PcbCfg,
+    safe_z: f64,
+    notes: &mut Vec<Note>,
+) -> Result<Cutting, Fail> {
     let params = Params {
         tool_diameter_mm: pcb.tool_mm,
         passes: pcb.passes,
@@ -286,6 +298,9 @@ fn isolation(scene: &Scene, pcb: &PcbCfg, safe_z: f64) -> Result<Cutting, Fail> 
     let cells = ((b.width() + reach) / pcb.res_mm) * ((b.height() + reach) / pcb.res_mm);
     if !cells.is_finite() || cells > pcb.max_cells as f64 {
         return Err(Fail::GridTooBig);
+    }
+    if long_side(b.width() + reach, b.height() + reach, pcb.res_mm) {
+        notes.push(Note::PcbLongGrid);
     }
     let passes = isolate::isolate(scene, &params).map_err(|_| Fail::GridTooBig)?;
     let mut g = header(pcb, safe_z);
@@ -434,6 +449,16 @@ fn profile(
     let (loops, open) = outline_paths(scene, pcb.join_mm);
     if loops.is_empty() && open.is_empty() {
         return Err(Fail::Empty);
+    }
+    // a hole or a shape flashed with an aperture is not among the strokes and regions that are cut
+    let flashed = scene.shapes.iter().any(|s| {
+        matches!(
+            s,
+            Shape::Disc { .. } | Shape::Rect { .. } | Shape::Obround { .. }
+        )
+    });
+    if flashed && !notes.contains(&Note::PcbNotDrawn) {
+        notes.push(Note::PcbNotDrawn);
     }
     let r = pcb.profile_tool_mm / 2.0;
     let opts = OffsetOptions {
@@ -729,10 +754,16 @@ pub fn import_bytes(
                 let b = scene.bounds();
                 if !b.is_empty() {
                     move_scene(&mut scene, -b.min_x, -b.min_y);
+                    notes.push(Note::PcbOwnOrigin);
                 }
             }
+            if kind != Kind::Isolation
+                && crate::import::too_many_passes(pcb.profile_depth_mm, pcb.profile_pass_mm)
+            {
+                return Err(Fail::TooManyPasses);
+            }
             let done = match kind {
-                Kind::Isolation => isolation(&scene, pcb, import.safe_z_mm)?,
+                Kind::Isolation => isolation(&scene, pcb, import.safe_z_mm, &mut notes)?,
                 _ => profile(&scene, pcb, import.safe_z_mm, &mut notes)?,
             };
             Ok(Job {
@@ -780,9 +811,15 @@ pub fn import_bytes(
             if ask.mirror {
                 notes.push(Note::PcbMirrored);
             }
+            if crate::import::too_many_passes(pcb.drill_depth_mm, pcb.peck_mm) {
+                return Err(Fail::TooManyPasses);
+            }
             // the program stops the spindle to change the drill: without a speed it could not start it again, and would go down still
             if pcb.rpm <= 0.0 {
                 return Err(Fail::DrillNoSpeed);
+            }
+            if pcb.zero_origin {
+                notes.push(Note::PcbOwnOrigin);
             }
             let done = drilling(
                 &file,
@@ -995,6 +1032,26 @@ mod tests {
     }
 
     #[test]
+    fn a_side_longer_than_the_exact_distances_is_found() {
+        assert!(!long_side(204.0, 300.0 / 2.0, 0.05));
+        assert!(long_side(10.0, 206.0, 0.05));
+        assert!(!long_side(206.0, 10.0, 0.06));
+    }
+
+    #[test]
+    fn a_drill_that_takes_more_pecks_than_are_made_is_refused() {
+        let (i, mut p) = cfgs();
+        p.rpm = 12000.0;
+        p.drill_depth_mm = 20.0;
+        p.peck_mm = 0.01;
+        let holes = "M48\nMETRIC,TZ\nT1C0.800\n%\nT1\nX5.0Y5.0\nM30\n";
+        assert_eq!(
+            import_bytes("a.drl", holes.as_bytes(), &i, &p, &Ask::default()),
+            Err(Fail::TooManyPasses)
+        );
+    }
+
+    #[test]
     fn a_grid_bigger_than_the_setting_is_refused_before_it_is_made() {
         let (i, mut p) = cfgs();
         p.max_cells = 1000;
@@ -1039,6 +1096,13 @@ mod tests {
         p.zero_origin = true;
         let moved = import_bytes("a.gbr", shifted.as_bytes(), &i, &p, &Ask::default()).unwrap();
         assert!(values(&moved.lines, 'X').iter().all(|x| *x < 15.0));
+        // moved to its own corner, and it is said
+        assert!(
+            moved.notes.contains(&Note::PcbOwnOrigin),
+            "{:?}",
+            moved.notes
+        );
+        assert!(!kept.notes.contains(&Note::PcbOwnOrigin));
     }
 
     #[test]
@@ -1373,5 +1437,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_shape_flashed_on_the_outline_is_said_to_be_left_out() {
+        let (i, p) = cfgs();
+        let flashed = OUTLINE.replace("M02*", "%ADD11C,5.000*%\nD11*\nX200000Y150000D03*\nM02*");
+        let job = import_bytes("e.gko", flashed.as_bytes(), &i, &p, &Ask::default()).unwrap();
+        assert!(job.notes.contains(&Note::PcbNotDrawn), "{:?}", job.notes);
     }
 }

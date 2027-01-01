@@ -177,7 +177,7 @@ impl App {
             return false;
         }
         let c = startline::check(&self.session.program, index);
-        if c.refusal.is_some() || self.zones_refused() {
+        if c.refusal.is_some() || self.zones_refused() || self.return_refused(c.line - 1) {
             return false;
         }
         self.session.resume_at_safe(
@@ -773,5 +773,20 @@ mod tests {
         std::fs::write(crate::bookmarks::marks_path(&other), "nonsense\n").unwrap();
         assert_eq!(c.load_marks_button().0, Msg::BmUnreadable);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_start_from_a_line_is_not_prepared_when_the_way_back_to_it_crosses_a_box() {
+        // the program passes over the box; the way back to it, at the safe height, would go through it
+        let mut a =
+            app_with_a_clamp("G21 G90\nM3 S1000\nG0 Z20\nG0 X30 Y5\nG1 Z15 F100\nG1 X40\nM30");
+        a.settings.resume_safe_z_mm = 5.0;
+        assert!(!a.prepare_start_at(5, true));
+        assert!(!a.session.paused && !a.session.running);
+        assert!(
+            a.session.log.iter().any(|l| l.contains("clamp")),
+            "{:?}",
+            a.session.log
+        );
     }
 }

@@ -224,7 +224,6 @@ impl Post {
     pub fn apply(&self, lines: &[String]) -> Vec<String> {
         let mut out: Vec<String> =
             Vec::with_capacity(lines.len() + self.header.len() + self.footer.len());
-        out.extend(self.header.iter().cloned());
         let mut n = self.numbers.map(|(s, _)| s);
         for raw in lines.iter().take(MAX_PROGRAM_LINES) {
             // the marks of a program (`%`, `O1000`) and the lines of the controller (`$`) are neither rewritten nor numbered
@@ -260,7 +259,17 @@ impl Post {
             }
             out.push(done);
         }
-        out.extend(self.footer.iter().cloned());
+        // the header goes inside the mark that opens a tape, the footer before the mark that closes it and before the end of the program
+        let head = usize::from(out.first().is_some_and(|l| l.starts_with('%')));
+        let mut foot = out.len();
+        while foot > head && (out[foot - 1].is_empty() || out[foot - 1].starts_with('%')) {
+            foot -= 1;
+        }
+        if foot > head && ends_program(&out[foot - 1]) {
+            foot -= 1;
+        }
+        out.splice(foot..foot, self.footer.iter().cloned());
+        out.splice(head..head, self.header.iter().cloned());
         out
     }
 
@@ -342,6 +351,13 @@ fn stands_alone(line: &str) -> bool {
             .strip_prefix(['O', 'o'])
             .and_then(|rest| rest.chars().next())
             .is_some_and(|c| c.is_ascii_digit() || c == '<')
+}
+
+/// Whether the line ends the program (`M2` or `M30`).
+fn ends_program(line: &str) -> bool {
+    crate::gcode::words(line)
+        .iter()
+        .any(|&(c, v)| c == 'M' && (v == 2.0 || v == 30.0))
 }
 
 fn is_word(s: &str) -> bool {
@@ -868,6 +884,19 @@ decimals = 2\ncomments = strip\ncase = upper\n";
         assert_eq!(
             p.apply(&lines("N3 G1 X5*57\nN4 G0 X1*12")),
             ["N3 G01 X5", "N4 G0 X1*12"]
+        );
+    }
+
+    #[test]
+    fn the_header_and_the_footer_stay_inside_the_marks_and_before_the_end() {
+        let (p, _) = Post::parse("header = (made by the post)\nfooter = M5\n");
+        assert_eq!(
+            p.apply(&lines("%\nG0 X0\nM30\n%")),
+            ["%", "(made by the post)", "G0 X0", "M5", "M30", "%"]
+        );
+        assert_eq!(
+            p.apply(&lines("G0 X0\nM2")),
+            ["(made by the post)", "G0 X0", "M5", "M2"]
         );
     }
 }

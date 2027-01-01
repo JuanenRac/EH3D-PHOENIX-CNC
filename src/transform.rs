@@ -294,6 +294,8 @@ impl Transform {
                     0 => line_motion = Some(0),
                     10 => line_motion = Some(1),
                     800 => line_motion = None,
+                    // the diameter of the cutter is in the line and would stay as it was
+                    411 | 421 if self.scale != 1.0 => return Err(refuse(Why::Unsupported)),
                     // a mirrored shape is cut from the other side of the tool
                     410 | 420 | 411 | 421 if self.flips() => {
                         let tenths = (w.value * 10.0).round() as i32;
@@ -322,8 +324,6 @@ impl Transform {
                     }
                     // words the change does not know: the pitch of a thread, the control points of a spline, a rotation of the coordinates
                     50..=52 | 330 | 331 | 500 | 510 | 680 => return Err(refuse(Why::Unsupported)),
-                    // the diameter of the cutter is in the line and would stay as it was
-                    411 | 421 if self.scale != 1.0 => return Err(refuse(Why::Unsupported)),
                     _ => {}
                 }
             }
@@ -854,5 +854,17 @@ mod tests {
             ..Transform::default()
         };
         assert_eq!(run(&t, "G21 G90\nG1 X10 F100\nM30")[1], "G1 X10 Y4 F100");
+    }
+
+    #[test]
+    fn a_mirror_with_a_scale_refuses_a_compensation_given_by_its_diameter() {
+        let both = Transform {
+            mirror_y: true,
+            scale: 2.0,
+            ..Transform::default()
+        };
+        for code in ["G41.1 D3", "G42.1 D3"] {
+            assert!(both.apply(&[code.to_string()]).is_err(), "{code}");
+        }
     }
 }

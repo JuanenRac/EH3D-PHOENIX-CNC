@@ -622,6 +622,8 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
         headers: HashMap::new(),
     };
     let mut stack: Vec<Open> = Vec::new();
+    // the lines of the `else` words: nothing but the end may follow one
+    let mut elses: Vec<usize> = Vec::new();
     for (i, st) in stmts.iter_mut().enumerate() {
         let wrong = |k: &Kind| (i, fail(Msg::ParamBlock, word_of(k)));
         match st.kind.clone() {
@@ -641,7 +643,10 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
                     close(&mut stack, &Kind::Sub, &st.label).ok_or_else(|| wrong(&Kind::EndSub))?;
                 plan.jump[o.start] = i;
                 plan.jump[i] = o.start;
-                plan.subs.insert(st.label.clone(), o.start);
+                // a second subprogram of the same name would take the calls of the first without a word
+                if plan.subs.insert(st.label.clone(), o.start).is_some() {
+                    return Err(wrong(&Kind::Sub));
+                }
             }
             Kind::If | Kind::Do | Kind::Repeat => stack.push(Open {
                 kind: st.kind.clone(),
@@ -657,9 +662,15 @@ fn scan(stmts: &mut [Stmt]) -> Result<Plan, (usize, Fail)> {
                     return Err(wrong(&st.kind));
                 };
                 if let Some(&last) = o.members.last() {
+                    if elses.contains(&last) {
+                        return Err(wrong(&st.kind));
+                    }
                     plan.jump[last] = i;
                 }
                 o.members.push(i);
+                if st.kind == Kind::Else {
+                    elses.push(i);
+                }
             }
             Kind::EndIf => {
                 let o =
@@ -1576,5 +1587,12 @@ mod tests {
         );
         assert_eq!(e.remark().as_ref(), Some(why));
         assert!(e.remark_text("en").starts_with("Line 1: the parameter"));
+    }
+
+    #[test]
+    fn a_subprogram_written_twice_and_a_branch_after_the_else_are_refused() {
+        refused("o100 sub\nG1 X1\no100 endsub\no100 sub\nG1 X2\no100 endsub\no100 call\nM30");
+        refused("o1 if [1]\nG1 X1\no1 else\nG1 X2\no1 elseif [1]\nG1 X3\no1 endif\nM30");
+        refused("o1 if [1]\nG1 X1\no1 else\nG1 X2\no1 else\nG1 X3\no1 endif\nM30");
     }
 }

@@ -134,6 +134,17 @@ const SAID: [&str; 8] = [
     "Controlador simulado: {0}. A posição e os zeros recomeçam; nada é real.",
 ];
 
+const OUTPUTS_ON: [&str; 8] = [
+    "Turn the spindle and the coolant off before leaving this controller.",
+    "Apaga el husillo y el refrigerante antes de dejar este controlador.",
+    "Spindel und Kühlmittel ausschalten, bevor diese Steuerung verlassen wird.",
+    "Arrêtez la broche et l'arrosage avant de quitter ce contrôleur.",
+    "Spegni il mandrino e il refrigerante prima di lasciare questo controllore.",
+    "このコントローラーを離れる前に、主軸とクーラントを停止してください。",
+    "离开此控制器前，请先关闭主轴和冷却液。",
+    "Desligue a árvore e o refrigerante antes de deixar este controlador.",
+];
+
 fn word(lang: Lang, t: &'static [&'static str; 8]) -> &'static str {
     let i = ["es", "de", "fr", "it", "ja", "zh", "pt"]
         .iter()
@@ -154,6 +165,14 @@ impl App {
         }
     }
 
+    /// Whether the spindle or the coolant of a real controller is on: it is not let go, nothing here could turn them off afterwards.
+    fn outputs_on(&self) -> bool {
+        self.window_link.is_some()
+            && (self.session.modal.spindle != 5
+                || self.session.modal.coolant != 9
+                || self.session.status.spindle_rpm > 0.0)
+    }
+
     /// Whether the controller can be changed now.
     fn change_allowed(&self) -> bool {
         // a machine that is real may still move after the last line was taken: its own state has to say that it rests
@@ -164,6 +183,7 @@ impl App {
             );
         (self.sim_only || self.window_link.is_some())
             && rests
+            && !self.outputs_on()
             && self.machine_idle()
             && !self.session.paused
             && !self.session.corrected()
@@ -315,6 +335,9 @@ impl App {
                     });
                 });
         });
+        if self.outputs_on() {
+            ui.colored_label(col(self.theme.warn), word(self.lang, &OUTPUTS_ON));
+        }
         if picked != shown {
             match picked {
                 (true, Some(d)) => {
@@ -498,5 +521,20 @@ mod tests {
         assert!(!a.connect_real());
         assert!(a.sim_only && a.window_link.is_none());
         assert!(a.session.log.iter().any(|l| l.contains("serial")));
+    }
+
+    #[test]
+    fn a_real_controller_is_not_left_with_its_spindle_on() {
+        let mut a = App::isolated();
+        a.window_link = Some(Dialect::Grbl);
+        a.session.status.state = State::Idle;
+        a.session.modal.spindle = 3;
+        assert!(!a.use_simulated(None), "{:?}", a.session.log);
+        assert_eq!(a.window_link, Some(Dialect::Grbl));
+        a.session.modal.spindle = 5;
+        a.session.modal.coolant = 8;
+        assert!(!a.use_simulated(None), "{:?}", a.session.log);
+        a.session.modal.coolant = 9;
+        assert!(a.use_simulated(None), "{:?}", a.session.log);
     }
 }

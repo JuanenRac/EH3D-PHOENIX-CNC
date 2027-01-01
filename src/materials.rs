@@ -194,13 +194,13 @@ fn write_file(path: &Path, text: &str, replace: bool) -> Result<(), SaveError> {
     if text.len() as u64 > MAX_FILE_BYTES {
         return Err(SaveError::Io("too big".to_string()));
     }
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true);
+    // a library that is replaced is written beside and put in place whole, so a failure never leaves half of it
     if replace {
-        open.create(true).truncate(true);
-    } else {
-        open.create_new(true);
+        return crate::workflow::write_whole(path, text.as_bytes())
+            .map_err(|e| SaveError::Io(e.to_string()));
     }
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
     let mut f = open.open(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => SaveError::Exists,
         _ => SaveError::Io(e.to_string()),
@@ -223,15 +223,15 @@ pub fn load(settings: &Path) -> Vec<Material> {
     read(settings).unwrap_or_default()
 }
 
-/// As [`load`], with the code of the refusal (`gcode::config_text`: `utf16` for a file in UTF-16, `nul` for one with a zero byte) instead of an empty library.
+/// As [`load`], with the code of the refusal (`size`, `read`, or from `gcode::config_text`: `utf16` for a file in UTF-16, `nul` for one with a zero byte) instead of an empty library.
 pub fn read(settings: &Path) -> Result<Vec<Material>, &'static str> {
     let path = library_path(settings);
     match std::fs::metadata(&path) {
         Err(_) => Ok(parse_library(SHIPPED)),
-        Ok(m) if m.len() > MAX_FILE_BYTES => Ok(Vec::new()),
+        Ok(m) if m.len() > MAX_FILE_BYTES => Err("size"),
         Ok(_) => match std::fs::read(&path) {
             Ok(bytes) => crate::gcode::config_text(&bytes).map(|t| parse_library(&t)),
-            Err(_) => Ok(Vec::new()),
+            Err(_) => Err("read"),
         },
     }
 }
@@ -461,5 +461,23 @@ mod tests {
             "material = Mine | feed=1,2\n"
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_library_is_replaced_whole_and_one_that_is_too_big_is_said() {
+        let dir = std::env::temp_dir().join(format!("cnc_mat_whole_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        let path = library_path(&settings);
+        std::fs::write(&path, "old\n").unwrap();
+        // a second name of the old file keeps its text when the new one is put in place, and does not when it is emptied and written
+        let second = dir.join("second.txt");
+        let _ = std::fs::remove_file(&second);
+        std::fs::hard_link(&path, &second).unwrap();
+        save(&settings, &[], true).unwrap();
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "old\n");
+        std::fs::write(&path, vec![b'#'; MAX_FILE_BYTES as usize + 1]).unwrap();
+        assert!(read(&settings).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

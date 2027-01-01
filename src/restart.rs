@@ -119,6 +119,13 @@ pub fn plan(program: &[String], line: usize) -> Result<Plan, Why> {
     if let Some(s) = m.speed {
         head.push(format!("S{s}"));
     }
+    // what a reset or a program run since may have left on: no tool compensation, no cycle, feed per minute, no length offset unless there was one
+    head.push("G40".to_string());
+    head.push("G80".to_string());
+    head.push("G94".to_string());
+    if m.tool_length.is_none() {
+        head.push("G49".to_string());
+    }
     for n in &check.notes {
         match *n {
             Note::Tool(t) => head.push(format!("(restart: the tool in use was T{t})")),
@@ -136,8 +143,15 @@ pub fn plan(program: &[String], line: usize) -> Result<Plan, Why> {
         }
     }
     if let Some((x, y)) = check.at {
+        // the height is named only when the lines before said one: it is not supposed
+        let height = program[..index]
+            .iter()
+            .any(|l| crate::gcode::words(l).iter().any(|&(c, _)| c == 'Z'))
+            .then(|| crate::gcode::end_position(&program[..index]))
+            .flatten()
+            .map_or_else(String::new, |p| format!(" Z{:.3}", p.2));
         head.push(format!(
-            "(restart: the tool was at X{x:.3} Y{y:.3} mm before this line, move there at a safe height)"
+            "(restart: the tool was at X{x:.3} Y{y:.3}{height} mm before this line, move there at a safe height)"
         ));
     }
     head.push("M0 (restart: check the machine, then resume)".to_string());
@@ -179,6 +193,16 @@ mod tests {
 
     const JOB: &str =
         "G20 G90 G55\nG18\nT3 M6\nM3 S1200\nM8\nF15\nG0 X1 Y2\nG1 Z-0.1\nG1 X2\nG1 X3\nM30";
+
+    #[test]
+    fn the_comment_of_the_restart_names_the_height_too() {
+        let p = plan(&prog(JOB), 9).unwrap();
+        assert!(
+            p.program.iter().any(|l| l.contains(" Z-2.540 mm before")),
+            "{:?}",
+            p.program
+        );
+    }
 
     #[test]
     fn the_state_the_program_had_is_written_back_before_the_chosen_line() {

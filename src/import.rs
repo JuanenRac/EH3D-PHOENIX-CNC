@@ -25,6 +25,27 @@ pub struct Drawing {
     pub paths: Vec<Path>,
     /// What was not understood or was assumed, once each.
     pub notes: Vec<Note>,
+    /// The kinds of DXF entity that are not read, with how many of each the file holds.
+    pub left_out: std::collections::BTreeMap<String, usize>,
+}
+
+impl Drawing {
+    /// What was left uncut, kind by kind (`ELLIPSE x1, SPLINE x2`); `None` when everything was read.
+    pub fn left_out_text(&self, lang: &str) -> Option<String> {
+        if self.left_out.is_empty() {
+            return None;
+        }
+        let list: Vec<String> = self
+            .left_out
+            .iter()
+            .map(|(kind, n)| format!("{kind} x{n}"))
+            .collect();
+        Some(format!(
+            "{}: {}",
+            crate::notes::left_out_word(lang),
+            list.join(", ")
+        ))
+    }
 }
 
 /// The formats.
@@ -137,6 +158,14 @@ impl<'a> Sink<'a> {
     }
 }
 
+/// The most passes a cut is made in.
+pub const MAX_PASSES: usize = 1000;
+
+/// Whether reaching `depth` in steps of `step` takes more than [`MAX_PASSES`].
+pub fn too_many_passes(depth: f64, step: f64) -> bool {
+    (depth / step - 1e-9).ceil() > MAX_PASSES as f64
+}
+
 /// The choice made for single figures: by the number of the closed shape (from 1, in the order of the file), `true` to clear its inside and
 /// `false` to cut its outline only. A shape that is not named here does what `import_fill` says.
 pub type FillChoices = std::collections::BTreeMap<usize, bool>;
@@ -205,6 +234,9 @@ pub fn read_choosing(
 ) -> Result<Drawing, Fail> {
     if bytes.len() as u64 > cfg.max_bytes {
         return Err(Fail::TooBig);
+    }
+    if too_many_passes(cfg.depth_mm, cfg.pass_mm) {
+        return Err(Fail::TooManyPasses);
     }
     let text = String::from_utf8_lossy(bytes);
     // the mark of a UTF-8 file is not part of the first line
@@ -426,13 +458,49 @@ fn add_fill(d: &mut Drawing, cfg: &ImportCfg, choices: &FillChoices) -> Result<(
 /// A plotter unit is 0.025 mm (40 to the millimetre).
 const HPGL_UNIT_MM: f64 = 0.025;
 
+/// The commands of a plotter file. `;` ends one, so does a new line that starts another (any other new line is a blank among the numbers),
+/// and a command that takes no coordinates ends where the letters of the next one start.
+fn hpgl_commands(text: &str) -> Vec<&str> {
+    let letters = |w: &[u8]| w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic();
+    let mut lines: Vec<&str> = Vec::new();
+    for piece in text.split(';') {
+        let mut from = 0;
+        for (at, _) in piece.match_indices('\n') {
+            let next = piece[at + 1..].trim_start().as_bytes();
+            if next.len() > 1 && letters(next) {
+                lines.push(&piece[from..at]);
+                from = at + 1;
+            }
+        }
+        lines.push(&piece[from..]);
+    }
+    let mut out = Vec::with_capacity(lines.len());
+    for line in lines {
+        let mut cmd = line.trim();
+        while cmd.len() > 2
+            && cmd.is_char_boundary(2)
+            && ["IN", "DF", "SP", "LT", "VS", "FS", "PW"]
+                .iter()
+                .any(|m| cmd[..2].eq_ignore_ascii_case(m))
+        {
+            let Some(k) = cmd.as_bytes()[2..].windows(2).position(letters) else {
+                break;
+            };
+            out.push(&cmd[..2 + k]);
+            cmd = &cmd[2 + k..];
+        }
+        out.push(cmd);
+    }
+    out
+}
+
 fn read_hpgl(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     let mut s = Sink::new(cfg);
     let (mut x, mut y) = (0.0f64, 0.0f64);
     let mut absolute = true;
     let mut down = false;
     let mut run: Vec<(f64, f64)> = Vec::new();
-    for cmd in text.split([';', '\n']) {
+    for cmd in hpgl_commands(text) {
         s.tick()?;
         let cmd = cmd.trim();
         if cmd.len() < 2 || !cmd.is_char_boundary(2) {
@@ -679,6 +747,22 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
     if !said_units {
         s.note(Note::UnitsAssumedMm);
     }
+    // the layers that are off (a negative colour) or frozen: what is on them is not part of the drawing that is seen
+    let mut hidden = std::collections::HashSet::new();
+    for (k, pair) in pairs.iter().enumerate() {
+        if *pair != (0, "LAYER") {
+            continue;
+        }
+        let rest = &pairs[k + 1..];
+        let body = &rest[..rest.iter().position(|p| p.0 == 0).unwrap_or(rest.len())];
+        let off = value(body, 62)?.is_some_and(|c| c < 0.0);
+        let frozen = value(body, 70)?.is_some_and(|f| (f as i64) & 1 == 1);
+        if off || frozen {
+            if let Some(name) = body.iter().find(|p| p.0 == 2) {
+                hidden.insert(name.1.to_ascii_uppercase());
+            }
+        }
+    }
     // only the section of the entities is read
     let mut i = 0;
     let mut in_entities = false;
@@ -706,6 +790,14 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
         // what is drawn on a sheet of paper (a frame, a title) is not part of the work
         if body.iter().any(|p| p.0 == 67 && p.1 == "1") {
             s.note(Note::UnsupportedCommand);
+            i = j;
+            continue;
+        }
+        let unseen = body.iter().any(|p| {
+            (p.0 == 60 && p.1 == "1") || (p.0 == 8 && hidden.contains(&p.1.to_ascii_uppercase()))
+        });
+        if unseen && !matches!(kind, "VERTEX" | "SEQEND") {
+            s.note(Note::HiddenSkipped);
             i = j;
             continue;
         }
@@ -827,8 +919,15 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
                 i = k;
             }
             "VERTEX" | "SEQEND" => i = j,
-            _ => {
+            other => {
                 s.note(Note::UnsupportedCommand);
+                // the name comes from the file: only a short plain one is kept to be said
+                let kind: String = other
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(24)
+                    .collect();
+                *s.out.left_out.entry(kind).or_default() += 1;
                 i = j;
             }
         }
@@ -1517,15 +1616,20 @@ fn read_svg(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
                     })
                     .unwrap_or_default();
                 let w = attr(&a, "width").and_then(length_mm);
-                if vb.len() == 4 && vb[2] > 0.0 {
+                let h = attr(&a, "height").and_then(length_mm);
+                let boxed = vb.len() == 4 && vb[2] > 0.0;
+                if boxed {
                     if let Some(w) = w {
                         scale = w / vb[2];
+                    } else if let Some(h) = h.filter(|_| vb[3] > 0.0) {
+                        scale = h / vb[3];
                     }
                     height_units = vb[1] + vb[3];
-                } else if let Some(h) = attr(&a, "height").and_then(length_mm) {
+                } else if let Some(h) = h {
                     height_units = h / scale;
                 }
-                if w.is_none() && vb.len() != 4 {
+                // a width in percent, or none, is no real size unless the height gives the scale of the box
+                if w.is_none() && !(boxed && h.is_some()) {
                     s.note(Note::UnitsAssumedPixels);
                 }
             }
@@ -1674,7 +1778,10 @@ pub fn to_gcode(d: &Drawing, cfg: &ImportCfg) -> Vec<String> {
         "G21 G90 G17".to_string(),
         format!("G0 Z{}", num(cfg.safe_z_mm)),
     ];
-    let passes = ((cfg.depth_mm / cfg.pass_mm).ceil() as usize).clamp(1, 1000);
+    if cfg.rpm > 0.0 {
+        g.push(format!("M3 S{}", num(cfg.rpm)));
+    }
+    let passes = ((cfg.depth_mm / cfg.pass_mm).ceil() as usize).clamp(1, MAX_PASSES);
     for p in &d.paths {
         let first = p.points[0];
         g.push(format!("G0 X{} Y{}", num(first.0), num(first.1)));
@@ -1698,6 +1805,9 @@ pub fn to_gcode(d: &Drawing, cfg: &ImportCfg) -> Vec<String> {
         }
         g.push(format!("G0 Z{}", num(cfg.safe_z_mm)));
     }
+    if cfg.rpm > 0.0 {
+        g.push("M5".to_string());
+    }
     g
 }
 
@@ -1707,6 +1817,19 @@ mod tests {
 
     fn cfg() -> ImportCfg {
         ImportCfg::default()
+    }
+
+    #[test]
+    fn a_drawing_turns_the_spindle_only_when_a_speed_is_set() {
+        let d = read(Format::Hpgl, b"PU0,0;PD400,0;PU;", &cfg()).unwrap();
+        assert!(!to_gcode(&d, &cfg()).iter().any(|l| l.starts_with('M')));
+        let on = ImportCfg {
+            rpm: 9000.0,
+            ..cfg()
+        };
+        let g = to_gcode(&d, &on);
+        assert_eq!(g[2], "M3 S9000");
+        assert_eq!(g.last().map(String::as_str), Some("M5"));
     }
 
     /// The plot shared with EH3D-BUNGARD-GUI: a square of 20 mm with a square hole of 10 mm in its middle, and one open line.
@@ -1731,6 +1854,27 @@ mod tests {
                 (false, vec![(0.0, 0.0), (5.0, 0.0)]),
             ]
         );
+    }
+
+    #[test]
+    fn a_depth_that_takes_more_passes_than_are_made_is_refused() {
+        let deep = ImportCfg {
+            depth_mm: 20.0,
+            pass_mm: 0.01,
+            ..ImportCfg::default()
+        };
+        assert_eq!(
+            read(Format::Hpgl, COMMON_PLOT.as_bytes(), &deep),
+            Err(Fail::TooManyPasses)
+        );
+        let limit = ImportCfg {
+            depth_mm: 10.0,
+            ..deep
+        };
+        let d = read(Format::Hpgl, COMMON_PLOT.as_bytes(), &limit).unwrap();
+        assert!(to_gcode(&d, &limit)
+            .iter()
+            .any(|l| l.starts_with("G1 Z-10 ")));
     }
 
     fn distance_to_side(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -1935,6 +2079,9 @@ mod tests {
         let a = &d.paths[3];
         assert!((a.points[0].0 - 10.0).abs() < 1e-6 && a.points.last().unwrap().1 > 9.99);
         assert!(d.notes.contains(&Note::UnsupportedCommand));
+        // and it says which kind was left uncut, and how many
+        let said = d.left_out_text("en").unwrap();
+        assert!(said.ends_with(": SPLINE x1"), "{said}");
         assert!(!d.notes.contains(&Note::UnitsAssumedMm));
         // inches say so
         let inches = dxf.replacen("$INSUNITS\n70\n4", "$INSUNITS\n70\n1", 1);
@@ -2303,6 +2450,7 @@ mod tests {
     #[test]
     fn a_drawing_becomes_a_program_that_cuts_pass_by_pass_and_goes_to_the_origin() {
         let mut d = Drawing {
+            left_out: Default::default(),
             paths: vec![
                 Path {
                     points: vec![(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)],
@@ -2423,5 +2571,55 @@ mod tests {
         std::fs::write(&t, "hello").unwrap();
         assert_eq!(read_file(&t, &cfg()), Err(Fail::NotRecognised));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_a_dxf_hides_is_not_cut() {
+        let line = |layer: &str, x: u32, extra: &str| {
+            format!("0\nLINE\n8\n{layer}\n{extra}10\n{x}\n20\n0\n11\n{x}\n21\n10\n")
+        };
+        let dxf = format!(
+            "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\ncut\n70\n0\n62\n7\n0\nLAYER\n2\noff\n70\n0\n62\n-7\n0\nLAYER\n2\nfrozen\n70\n1\n62\n7\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}{}{}0\nENDSEC\n0\nEOF\n",
+            line("cut", 1, ""),
+            line("off", 2, ""),
+            line("frozen", 3, ""),
+            line("cut", 4, "60\n1\n"),
+        );
+        let d = read(Format::Dxf, dxf.as_bytes(), &cfg()).unwrap();
+        assert_eq!(d.paths.len(), 1, "{:?}", d.paths);
+    }
+
+    #[test]
+    fn an_svg_whose_width_is_no_real_length_says_that_its_size_was_supposed() {
+        for head in [
+            r#"<svg viewBox="0 0 100 100">"#,
+            r#"<svg width="100%" viewBox="0 0 100 100">"#,
+        ] {
+            let svg = format!(r#"{head}<line x1="0" y1="0" x2="10" y2="0"/></svg>"#);
+            let d = read(Format::Svg, svg.as_bytes(), &cfg()).unwrap();
+            assert!(d.notes.contains(&Note::UnitsAssumedPixels), "{head}");
+        }
+        let svg = r#"<svg height="200mm" viewBox="0 0 100 100"><line x1="0" y1="0" x2="10" y2="0"/></svg>"#;
+        let d = read(Format::Svg, svg.as_bytes(), &cfg()).unwrap();
+        assert!(!d.notes.contains(&Note::UnitsAssumedPixels));
+        assert!(
+            (d.paths[0].points[1].0 - 20.0).abs() < 1e-9,
+            "{:?}",
+            d.paths
+        );
+    }
+
+    #[test]
+    fn a_plotter_command_cut_over_lines_or_stuck_to_the_pen_is_read_whole() {
+        let same = |a: &str, b: &str| {
+            let a = read(Format::Hpgl, a.as_bytes(), &cfg()).unwrap();
+            let b = read(Format::Hpgl, b.as_bytes(), &cfg()).unwrap();
+            assert_eq!(a.paths, b.paths);
+        };
+        same("PU0,0;PD400,0,\n400,400;PU;", "PU0,0;PD400,0,400,400;PU;");
+        same(
+            "PU0,0;PD400,0;SP1PU1000,1000;PD1400,1000;PU;",
+            "PU0,0;PD400,0;SP1;PU1000,1000;PD1400,1000;PU;",
+        );
     }
 }

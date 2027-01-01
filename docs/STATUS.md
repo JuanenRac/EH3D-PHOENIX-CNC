@@ -22,7 +22,7 @@ The editor colours the G-code, the window chooses among simulated controllers an
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 237 requirements: 229 implemented, 2 prototype, 6 planned and 0 validated. By progress: 229 done, 2 partial, 0 pending and 6 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 238 requirements: 230 implemented, 2 prototype, 6 planned and 0 validated. By progress: 230 done, 2 partial, 0 pending and 6 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -32,13 +32,13 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## What it needs from other repositories
 
-* EH3D-COMMON: the controller interface and the simulated controller, the view, the docking frame, the server client and the project container. The workflows take its tag v0.4.9.
-* EH3D-CORE-LIBS: the readers of Gerber and Excellon files. The workflows take its tag v0.1.9, which holds the notices of what the drill reader supposes.
+* EH3D-COMMON: the controller interface and the simulated controller, the view, the docking frame, the server client and the project container. The workflows take its commit `08bd785`.
+* EH3D-CORE-LIBS: the readers of Gerber and Excellon files. The workflows take its tag v0.2.6.
 * A real machine with GRBL, grblHAL, Marlin or Klipper, a probe, a tool setter and a changer, for the proofs that no simulator can give.
 
 ## Known technical debt and omitted tests
 
-* 1706 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true); all of them run on a computer against simulated machines, with fixed seeds where chance is involved.
+* 1748 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true); all of them run on a computer against simulated machines, with fixed seeds where chance is involved.
 * No test has driven a real controller: the serial port is a build feature (`serial`) that the release packages include and it has never been opened on a machine.
 * The look of the window has been seen on a computer by its pictures only; no operator has used it at a machine.
 * The look-ahead and the time estimates are checked for consistency, never against the time a real machine takes.

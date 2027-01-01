@@ -6,7 +6,8 @@
 //! The EH3D machine-control program.
 //!
 //! Usage: `phoenix-cnc [FILE.NC] [--lang CODE] [--theme NAME]`, or `phoenix-cnc --report FILE.NC` to print what looks wrong in a program
-//! For now it drives the simulated controller: jog, zero, home, the commands of the operator and a G-code program with its path.
+//! It drives a simulated controller unless the operator names a real one (GRBL, grblHAL, Marlin or Klipper): jog, zero, home, the
+//! commands of the operator and a G-code program with its path.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

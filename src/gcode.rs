@@ -4,7 +4,8 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 //! The path of a G-code program, for drawing it before it runs: the straight moves (`G0` rapid and `G1` cutting), absolute or relative,
-//! in millimetres or inches. Arcs and the other codes are not drawn (a controller that cannot take them refuses them when they run).
+//! in millimetres or inches. Arcs (`G2`/`G3`) are drawn as short straight moves; the codes that move nothing are not drawn (a controller
+//! that cannot take a code refuses it when it runs).
 
 /// A point of the machine: X, Y and Z in mm.
 pub type Point = (f64, f64, f64);

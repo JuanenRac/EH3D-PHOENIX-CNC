@@ -146,6 +146,11 @@ pub struct Session {
     live_asked: Option<Instant>,
     /// The controller was opened with the pause that also stops the spindle and the coolant (the safety door of GRBL).
     pub spindle_stop_on_pause: bool,
+    /// The keep-out boxes the way back to a resumed program is tested against, and their margin.
+    pub return_boxes: Vec<crate::boxes::KeepOut>,
+    pub return_margin: f64,
+    /// The safe height of the moves back that wait to be made.
+    resume_safe_z: f64,
     /// The pause lifts the tool and stops the spindle (`grbl_lift_on_pause`); `None`, the default, is the ordinary pause.
     pub lift_on_pause: Option<LiftCfg>,
     /// Where the lift pause is, while there is one.
@@ -190,6 +195,10 @@ pub struct Session {
     pub limits_need_homing: bool,
     /// The machine was homed, and nothing since (reset, alarm, stop, lost link, failed homing) took the homing away.
     homed: bool,
+    /// The homing was there and something took it away: going on after a stop asks for a second Start.
+    homing_lost: bool,
+    /// Something was moved or typed by hand during the pause: going on asks for a second Start.
+    moved_in_pause: bool,
     /// The height map measured with the probe, and the program as it was before the map corrected it (to put it back).
     pub height_map: Option<HeightMap>,
     uncorrected: Option<Vec<String>>,
@@ -332,6 +341,9 @@ impl Session {
             inflight: None,
             live_asked: None,
             spindle_stop_on_pause: false,
+            return_boxes: Vec::new(),
+            return_margin: 0.0,
+            resume_safe_z: 0.0,
             lift_on_pause: None,
             lift: None,
             door_due: None,
@@ -357,6 +369,8 @@ impl Session {
             soft_limits: None,
             limits_need_homing: false,
             homed: false,
+            homing_lost: false,
+            moved_in_pause: false,
             height_map: None,
             uncorrected: None,
             samples: Arc::new(Mutex::new(Vec::new())),
@@ -615,6 +629,7 @@ impl Session {
             }
         }
         self.last_jog = Some(way);
+        self.hand_move();
         let command = Command::Jog {
             axis,
             distance_mm,
@@ -646,6 +661,7 @@ impl Session {
         if self.refuse_busy(what) {
             return;
         }
+        self.hand_move();
         if self.live {
             self.post_order(what, vec![Step::Line(line.to_string())]);
             return;
@@ -703,6 +719,7 @@ impl Session {
             self.own_line("zero", &format!("G10 L20 P0{words}"));
             return;
         }
+        self.hand_move();
         if self.live {
             if !self.refuse_busy("zero") {
                 self.post_order("zero", vec![Step::Order(Command::ZeroWork(axes.to_vec()))]);
@@ -849,6 +866,7 @@ impl Session {
         if self.refuse_busy("home") {
             return;
         }
+        self.hand_move();
         if self.live {
             self.post_order("home", vec![Step::Order(Command::Home(Vec::new()))]);
             return;
@@ -871,9 +889,19 @@ impl Session {
 
     /// Forgets the homing. When the limits of the jog were waiting for it, the log says that they no longer hold.
     pub fn lose_homing(&mut self) {
-        if std::mem::take(&mut self.homed) && self.limits_need_homing && self.soft_limits.is_some()
-        {
+        if !std::mem::take(&mut self.homed) {
+            return;
+        }
+        self.homing_lost = true;
+        if self.limits_need_homing && self.soft_limits.is_some() {
             self.note(Lg::HomingLost);
+        }
+    }
+
+    /// Keeps in mind that the machine was touched by hand while the program waited paused.
+    fn hand_move(&mut self) {
+        if self.paused {
+            self.moved_in_pause = true;
         }
     }
 
@@ -920,6 +948,7 @@ impl Session {
                 return false;
             }
         }
+        self.hand_move();
         self.post_order("mdi", lines.into_iter().map(Step::Line).collect());
         true
     }
@@ -985,6 +1014,7 @@ impl Session {
             self.tell(Lg::SpindleCycle, &["1".to_string(), code.to_string()]);
             return false;
         }
+        self.hand_move();
         if self.live {
             self.post_order("mdi", vec![Step::Line(line.to_string())]);
             return true;
@@ -1225,9 +1255,72 @@ impl Session {
             return false;
         }
         self.resume_at(next);
+        self.resume_safe_z = safe_z_mm;
         self.resume_preamble = self.preamble_for(self.next, safe_z_mm, spindle_wait_s);
         self.resume_descent = self.descent_for(self.next, safe_z_mm);
         true
+    }
+
+    /// Why line `next` cannot be gone back to from where the tool is: up to the safe height, over to the point or down to it, a move would go
+    /// through a keep-out box.
+    pub fn return_refusal(&self, next: usize, safe_z_mm: f64) -> Option<String> {
+        self.way_back_crosses(next, safe_z_mm, true)
+    }
+
+    /// As [`Session::return_refusal`]; with `over` false only the way down is left to be made. A program in another coordinate system than
+    /// `G54` cannot be placed: it was started only with the yes of the operator, and is not tested here.
+    fn way_back_crosses(&self, next: usize, safe_z_mm: f64, over: bool) -> Option<String> {
+        if self.return_boxes.is_empty() {
+            return None;
+        }
+        let next = next.min(self.program.len());
+        let mut m = Modal::default();
+        for line in &self.program[..next] {
+            let t = line.trim();
+            if !t.is_empty() && !t.starts_with(';') {
+                m.apply(t);
+            }
+        }
+        if m.wcs != 54 {
+            return None;
+        }
+        let end = end_position(&self.program[..next]);
+        let now = self.status.machine_mm;
+        let work = self.status.work_mm;
+        let off: [f64; 3] = std::array::from_fn(|i| now[i] - work[i]);
+        // the length of the tool is put back by the moves themselves, after a reset that took it away: both places are tested
+        let (_, offset_in_inches) = crate::startline::units_of_values(&self.program, next);
+        let length = m
+            .tool_length
+            .map_or(0.0, |z| if offset_in_inches { z * 25.4 } else { z });
+        let at = [now[0], now[1], now[2]];
+        for z_off in [off[2], off[2] + length] {
+            let mut way = vec![at];
+            if over {
+                way.push([at[0], at[1], safe_z_mm + z_off]);
+                if let Some(e) = end {
+                    let (x, y) = (e.0 + off[0], e.1 + off[1]);
+                    way.push([x, y, safe_z_mm + z_off]);
+                    if e.2 < safe_z_mm {
+                        way.push([x, y, e.2 + z_off]);
+                    }
+                }
+            } else if let Some(e) = end {
+                way.push([at[0], at[1], e.2 + z_off]);
+            }
+            for b in &self.return_boxes {
+                let grown = b.grown(self.return_margin);
+                if way.windows(2).any(|w| grown.crossed_by(w[0], w[1])) {
+                    return Some(return_text(&self.lang, &b.name));
+                }
+            }
+        }
+        None
+    }
+
+    /// The program runs, nobody paused it and the controller holds: a stop the program itself wrote (`M0`), which is gone on with.
+    pub fn held_by_program(&self) -> bool {
+        self.running && !self.paused && !self.lift_draining() && self.status.state == State::Hold
     }
 
     /// The steps of the lines that put the controller back (a mark of a wait is a wait).
@@ -1441,15 +1534,9 @@ impl Session {
                                 self.say("ok");
                             }
                         }
-                        Then::Program { ends } => {
+                        Then::Program { .. } => {
                             if std::mem::take(&mut self.leave_due) {
                                 self.leave_the_cut();
-                            }
-                            if ends && self.running {
-                                self.running = false;
-                                self.paused = false;
-                                self.lift = None;
-                                self.note(Lg::ProgramDone);
                             }
                         }
                         Then::Drained => self.lift_up(),
@@ -1478,6 +1565,31 @@ impl Session {
         let program = matches!(f.then, Then::Program { .. });
         if program && self.lift_draining() && self.inflight.is_none() && self.running {
             self.lift_drain();
+        } else if f.then == (Then::Program { ends: true }) && self.next >= self.program.len() {
+            self.end_when_still();
+        }
+    }
+
+    /// Calls a program done once every line of it was taken and the machine stands still: the `ok` of the last line only says
+    /// that it was taken, so until then the program counts as running and can still be paused and stopped.
+    fn end_when_still(&mut self) {
+        if !self.running || self.paused || self.inflight.is_some() {
+            return;
+        }
+        if !self.confirm_status() {
+            return;
+        }
+        match self.status.state {
+            State::Run | State::Jog | State::Home | State::Hold | State::Door => {}
+            State::Alarm => {
+                self.running = false;
+                self.lift = None;
+            }
+            _ => {
+                self.running = false;
+                self.lift = None;
+                self.note(Lg::ProgramDone);
+            }
         }
     }
 
@@ -1771,7 +1883,7 @@ impl Session {
         if self.lift_start() {
             return;
         }
-        if self.held_at_door() {
+        if self.held_at_door() || self.held_by_program() {
             if self.inflight.is_some() {
                 self.send_urgent("resume", Urgent::Resume);
             } else {
@@ -1780,6 +1892,21 @@ impl Session {
             return;
         }
         if self.paused {
+            if self.resume_preamble.is_empty()
+                && self.resume_descent.is_none()
+                && std::mem::take(&mut self.moved_in_pause)
+            {
+                self.note(Lg::MovedInPause);
+                return;
+            }
+            // what was stopped or cut short lost the homing: the origin is looked at before the first move
+            if !self.resume_preamble.is_empty()
+                && std::mem::take(&mut self.homing_lost)
+                && !self.homed
+            {
+                self.note(Lg::ResumeNotHomed);
+                return;
+            }
             if self.inflight.is_some() {
                 // the pause came while a line was waiting: the controller is only told to go on (out of turn, it is busy with that line)
                 self.halt.store(false, Ordering::SeqCst);
@@ -1787,6 +1914,18 @@ impl Session {
                     self.paused = false;
                 }
                 return;
+            }
+            // the tool may have been moved by hand since the program was prepared: the way back is tested from where it is now
+            let back = if !self.resume_preamble.is_empty() {
+                Some(true)
+            } else {
+                self.resume_descent.as_ref().map(|_| false)
+            };
+            if let Some(over) = back {
+                if let Some(why) = self.way_back_crosses(self.next, self.resume_safe_z, over) {
+                    self.say(why);
+                    return;
+                }
             }
             // after a failure the controller may have been reset: its state is put back before anything moves
             if !self.resume_preamble.is_empty() {
@@ -1884,6 +2023,7 @@ impl Session {
 
     /// The ordinary pause: the feed hold, with the safety door when the spindle stop is on.
     fn hold_now(&mut self) {
+        self.moved_in_pause = false;
         self.paused = true;
         self.halt.store(true, Ordering::SeqCst);
         if self.pauses_between_lines() {
@@ -2030,11 +2170,13 @@ impl Session {
             if std::mem::take(&mut self.leave_due) {
                 self.leave_the_cut();
             }
-            if ends && !stopped_here {
-                self.running = false;
-                self.note(Lg::ProgramDone);
+            if !ends || stopped_here {
+                self.refresh();
+            } else if self.live_asked.is_none_or(|at| at.elapsed() >= LIVE_EVERY) {
+                // the last lines may still be moving: it is asked again until the machine stands still
+                self.live_asked = Some(Instant::now());
+                self.end_when_still();
             }
-            self.refresh();
             return;
         }
         let mut lead = 0;
@@ -2054,15 +2196,39 @@ impl Session {
     /// Sends the next lines of the running program (at most `max_lines`) and waits until they are sent: like [`Session::pump_async`] for
     /// whoever has nothing else to do meanwhile (a script, the tests).
     pub fn pump(&mut self, max_lines: usize) {
+        let all_sent = self.next >= self.program.len();
         self.pump_async(max_lines);
         self.wait_idle();
         self.refresh();
+        // nothing was left to send: whoever waits here does not wait for the next look of the window to hear that it ended
+        if all_sent {
+            self.end_when_still();
+        }
     }
 }
 
 #[cfg(test)]
 #[path = "session_lift_tests.rs"]
 mod lift_tests;
+
+/// What is said of a program that is not gone on with because the way back to it goes through a keep-out box.
+fn return_text(lang: &str, name: &str) -> String {
+    let row: [&str; 8] = [
+        "Not resumed: the way back to the point goes through the keep-out box {0}. Move the tool clear of it or change the box",
+        "No se reanuda: el camino de vuelta al punto cruza la caja prohibida {0}. Aparta la herramienta de ella o cambia la caja",
+        "Nicht fortgesetzt: Der Rückweg zum Punkt führt durch die Sperrzone {0}. Das Werkzeug davon wegfahren oder die Zone ändern",
+        "Pas de reprise : le retour au point traverse la zone interdite {0}. Éloignez l'outil ou modifiez la zone",
+        "Non ripreso: il ritorno al punto attraversa la zona vietata {0}. Allontana l'utensile o cambia la zona",
+        "再開しません。元の位置へ戻る経路が進入禁止ボックス {0} を通ります。工具を離すか、ボックスを変更してください",
+        "未恢复：返回该点的路径穿过禁入区 {0}。请将刀具移开或修改该区域",
+        "Não retomado: o caminho de volta ao ponto atravessa a caixa proibida {0}. Afaste a ferramenta ou altere a caixa",
+    ];
+    let at = crate::words::LANGS
+        .iter()
+        .position(|l| *l == lang)
+        .unwrap_or(0);
+    row[at].replace("{0}", name)
+}
 
 #[cfg(test)]
 mod tests {
@@ -2302,6 +2468,40 @@ mod tests {
         assert!(!s.alarm());
         s.start();
         assert!(s.running);
+    }
+
+    #[test]
+    fn a_move_by_hand_during_a_pause_asks_for_a_second_start() {
+        let mut s = session();
+        s.load("G0 X1\nG0 X2");
+        s.start();
+        s.pause();
+        s.jog(1, 1.0);
+        s.start();
+        assert!(s.paused, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::MovedInPause), 1, "{:?}", s.log);
+        s.start();
+        assert!(!s.paused, "{:?}", s.log);
+        // a pause with nothing touched goes on at once
+        s.pause();
+        s.start();
+        assert!(!s.paused, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::MovedInPause), 1, "{:?}", s.log);
+    }
+
+    #[test]
+    fn going_on_after_the_homing_was_lost_asks_for_a_second_start() {
+        let mut s = session();
+        s.load("G21 G90 F100\nG0 X1 Y1\nG0 X2\nG0 X3");
+        s.home();
+        s.estop();
+        s.unlock();
+        assert!(s.resume_at_safe(2, 4.0, 0.0), "{:?}", s.log);
+        s.start();
+        assert!(s.paused, "{:?}", s.log);
+        assert_eq!(said(&s, Lg::ResumeNotHomed), 1, "{:?}", s.log);
+        s.start();
+        assert_eq!(said(&s, Lg::ResumeNotHomed), 1, "{:?}", s.log);
     }
 
     #[test]
@@ -2640,6 +2840,26 @@ G0 X2",
             s.pump_async(8);
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn a_program_is_not_done_while_the_machine_still_moves() {
+        let (mut s, _, state, _) = recorder(eh3d_controller::Family::Grbl, Duration::ZERO);
+        *state.lock().unwrap() = State::Run;
+        s.load("G0 X10");
+        s.start();
+        s.pump(10);
+        assert_eq!(s.next, 1);
+        assert!(s.running, "the last line was only taken, not made");
+        assert!(!s.log.iter().any(|l| l.contains("program done")));
+        *state.lock().unwrap() = State::Idle;
+        let t0 = Instant::now();
+        while s.running {
+            assert!(t0.elapsed() < Duration::from_secs(5), "never done");
+            s.pump_async(8);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(s.log.last().unwrap().contains("program done"));
     }
 
     #[test]

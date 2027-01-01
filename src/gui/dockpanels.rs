@@ -205,6 +205,15 @@ impl App {
 
     // ------------------------------------------------------------------------------------------------------------ the files and the program
 
+    /// The box follows the file of the program when that file changes. What is typed in it names nothing until Open is pressed, so the
+    /// editor, the marks and the reports stay on the file the program came from.
+    fn follow_path_box(&mut self) {
+        if self.path_box_of != self.path {
+            self.path_box.clone_from(&self.path);
+            self.path_box_of.clone_from(&self.path);
+        }
+    }
+
     /// The file that is loaded, the recent ones and the queue.
     pub(super) fn panel_files(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
@@ -214,13 +223,14 @@ impl App {
                 self.heading(ui, self.t(Text::McProgram));
                 // the button goes under the box, and is there once a name was typed
                 let room = (ui.available_width() - 8.0).clamp(80.0, 900.0);
+                self.follow_path_box();
                 clipmenu::text_box(
                     ui,
-                    egui::TextEdit::singleline(&mut self.path)
+                    egui::TextEdit::singleline(&mut self.path_box)
                         .desired_width(room)
                         .hint_text("job.nc"),
                 );
-                if !self.path.is_empty()
+                if !self.path_box.is_empty()
                     && ribbonui::panel_button(
                         ui,
                         glyphs::Glyph::OpenFile,
@@ -228,7 +238,7 @@ impl App {
                         self.t(Text::McOpenGcode),
                     )
                 {
-                    let p = PathBuf::from(self.path.clone());
+                    let p = PathBuf::from(self.path_box.clone());
                     self.open(&p);
                 }
                 let recent: Vec<String> = self
@@ -269,12 +279,24 @@ impl App {
                 self.request_start();
             }
             if self.can_pause()
-                && ribbonui::panel_button(ui, Glyph::Pause, Tint::Amber, self.t(Text::Pause))
+                && ribbonui::panel_button_hint(
+                    ui,
+                    Glyph::Pause,
+                    Tint::Amber,
+                    self.t(Text::Pause),
+                    self.w(crate::words::Msg::PauseFamilies),
+                )
             {
                 self.program_pause();
             }
             if self.can_stop()
-                && ribbonui::panel_button(ui, Glyph::Stop, Tint::Red, self.t(Text::Stop))
+                && ribbonui::panel_button_hint(
+                    ui,
+                    Glyph::Stop,
+                    Tint::Red,
+                    self.t(Text::Stop),
+                    self.w(crate::words::Msg::StopFamilies),
+                )
             {
                 self.program_stop();
             }
@@ -1355,6 +1377,24 @@ mod layout_tests {
                 "{at:?}: {label} is cut: {place:?} in {room:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_path_typed_in_the_files_panel_does_not_rename_the_loaded_program() {
+        let mut a = App::isolated();
+        a.path = "job.nc".to_string();
+        a.follow_path_box();
+        assert_eq!(a.path_box, "job.nc");
+        a.path_box = "other.nc".to_string();
+        a.follow_path_box();
+        assert_eq!(
+            (a.path.as_str(), a.path_box.as_str()),
+            ("job.nc", "other.nc")
+        );
+        // a file that is opened or saved fills the box again
+        a.path = "new.nc".to_string();
+        a.follow_path_box();
+        assert_eq!(a.path_box, "new.nc");
     }
 
     #[test]

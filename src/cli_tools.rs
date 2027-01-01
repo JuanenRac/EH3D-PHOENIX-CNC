@@ -173,9 +173,27 @@ pub fn convert(lines: &[String], to_inches: bool, lang: &str) -> Outcome {
 
 /// `--times`: the time of the program by kind of move.
 pub fn times(lines: &[String], s: &Settings, lang: &str) -> Outcome {
+    times_for(lines, s, lang, false)
+}
+
+/// Whether the controller named in the options reads the `P` of `G4` in milliseconds (Marlin and Klipper).
+fn dwell_in_ms(o: &Options) -> bool {
+    let simulated = o.sim.as_deref().and_then(crate::link::Dialect::from_key);
+    o.marlin.is_some()
+        || o.klipper.is_some()
+        || simulated.is_some_and(|d| {
+            matches!(
+                d,
+                crate::link::Dialect::Marlin | crate::link::Dialect::Klipper
+            )
+        })
+}
+
+fn times_for(lines: &[String], s: &Settings, lang: &str, p_in_ms: bool) -> Outcome {
     let eff = Effective::of(lines);
     let change_s = s.tuning.change_seconds(s.rapid_mm_min);
-    let split = crate::timesplit::split(eff.lines(), rates(s), change_s, s.tuning.accel_mm_s2);
+    let accel = s.tuning.accel_mm_s2;
+    let split = crate::timesplit::split_for(eff.lines(), rates(s), change_s, accel, p_in_ms);
     let mut out = split.lines(lang).join("\n");
     out.push('\n');
     Outcome {
@@ -620,6 +638,12 @@ pub fn wizard(kind: crate::wizard::Kind, settings_file: Option<&Path>, lang: &st
     let said = problems_text(&name, &problems, lang);
     let made = crate::wizard::make(kind, &cfg, lang);
     match made.error {
+        // a line that cannot be used may be a size of the piece: no program is made with the usual value in its place
+        None if !problems.is_empty() => Outcome {
+            out: String::new(),
+            err: said,
+            code: 1,
+        },
         None => {
             let mut out = made.lines.join("\n");
             out.push('\n');
@@ -713,6 +737,9 @@ pub fn import_with(
     let mut err = String::new();
     for n in &drawing.notes {
         err.push_str(&format!("{}\n", n.text(lang)));
+    }
+    if let Some(said) = drawing.left_out_text(lang) {
+        err.push_str(&format!("{said}\n"));
     }
     let mut post_said = false;
     if let Some(p) = post {
@@ -1183,6 +1210,19 @@ fn run_tool(o: &Options, s: &Settings, settings_file: Option<&Path>, lang: &str)
             ));
         }
     }
+    // the tools that write a program for the machine make none while a line of the motion file cannot be used
+    if !cfg_problems.is_empty() && (o.import || o.autolevel.is_some()) {
+        let name = settings_file.map_or_else(String::new, |f| {
+            crate::motioncfg::motion_path(f)
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().to_string())
+        });
+        return Outcome {
+            out: String::new(),
+            err: problems_text(&name, &cfg_problems, lang),
+            code: 1,
+        };
+    }
     let mut r = run_on_file(o, s, settings_file, lang, path, &cfg);
     if !cfg_problems.is_empty() {
         let name = settings_file.map_or_else(String::new, |f| {
@@ -1291,7 +1331,7 @@ fn run_on_lines(
         return compare(lines, &other, (&name(path), &name(second)), s, lang);
     }
     if o.times {
-        return times(lines, s, lang);
+        return times_for(lines, s, lang, dwell_in_ms(o));
     }
     if o.offsets {
         return offsets(lines, s, lang);
@@ -2706,6 +2746,25 @@ mod tests {
             None,
         );
         assert_eq!(missing.code, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wizard_and_an_import_make_nothing_while_a_line_of_the_motion_file_cannot_be_used() {
+        let s = Settings::default();
+        let dir = std::env::temp_dir().join(format!("cnc_bad_motion_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("phoenix-cnc.txt");
+        std::fs::write(
+            dir.join("phoenix-cnc-motion.txt"),
+            "pocket_rect = on\nrect_depth = deep\n",
+        )
+        .unwrap();
+        let r = run_with(&options(&["--pocket-rect"]), &s, Some(&settings));
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+        let drawing = Temp::new("drawing.plt", "IN;PU0,0;PD400,0;PU;");
+        let r = run_with(&options(&["--import", &drawing.arg()]), &s, Some(&settings));
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

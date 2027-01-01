@@ -23,7 +23,7 @@ pub(super) fn macros_path(settings: &Path) -> PathBuf {
 }
 
 impl App {
-    /// The macros of the file now (an empty library when the file is not there or is bigger than 1 MiB).
+    /// The macros of the file now (an empty library when the file is not there; with its problem when it cannot be read or is bigger than 1 MiB).
     pub(super) fn macro_library(&self) -> Library {
         Library::read(
             &macros_path(&self.settings_path),

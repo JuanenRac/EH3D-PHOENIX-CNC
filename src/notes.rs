@@ -40,10 +40,30 @@ pub enum Note {
     PcbAssumedDrill,
     /// A drill file left part of its number format out and the format of the motion file was used.
     PcbChosenDrillFormat,
+    /// Something on a layer that is off or frozen, or marked as not seen, was left out.
+    HiddenSkipped,
+    /// Each layer was moved to its own lower left corner (`pcb_zero_origin`), so the layers of one board need not line up.
+    PcbOwnOrigin,
+    /// A side of the grid of the isolation is longer than the distances are exact for: a path may be off by one cell.
+    PcbLongGrid,
+}
+
+/// The words before the list of the kinds of entity that are not cut.
+pub fn left_out_word(lang: &str) -> &'static str {
+    match lang.split('-').next().unwrap_or("") {
+        "es" => "Entidades sin cortar",
+        "de" => "Nicht geschnittene Elemente",
+        "fr" => "Entités non découpées",
+        "it" => "Entità non tagliate",
+        "ja" => "加工されない要素",
+        "zh" => "未切割的图元",
+        "pt" => "Entidades por cortar",
+        _ => "Entities not cut",
+    }
 }
 
 impl Note {
-    pub const ALL: [Note; 12] = [
+    pub const ALL: [Note; 15] = [
         Note::UnsupportedCommand,
         Note::UnitsAssumedMm,
         Note::UnitsAssumedPixels,
@@ -56,10 +76,33 @@ impl Note {
         Note::PcbHoleSkipped,
         Note::PcbAssumedDrill,
         Note::PcbChosenDrillFormat,
+        Note::HiddenSkipped,
+        Note::PcbOwnOrigin,
+        Note::PcbLongGrid,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
         let row: [&str; 8] = match self {
+            Note::PcbLongGrid => [
+                "A side of the board is more than 4096 cells of pcb_res: an isolation path may be off by one cell. A bigger pcb_res avoids it.",
+                "Un lado de la placa pasa de 4096 celdas de pcb_res: una trayectoria de aislamiento puede desviarse una celda. Un pcb_res mayor lo evita.",
+                "Eine Seite der Platine hat mehr als 4096 Zellen von pcb_res: ein Isolationspfad kann um eine Zelle abweichen. Ein größeres pcb_res vermeidet das.",
+                "Un côté de la carte dépasse 4096 cellules de pcb_res : un trajet d'isolation peut être décalé d'une cellule. Un pcb_res plus grand l'évite.",
+                "Un lato della scheda supera 4096 celle di pcb_res: un percorso di isolamento può scostarsi di una cella. Un pcb_res più grande lo evita.",
+                "基板の一辺が pcb_res の 4096 セルを超えています。絶縁の経路が 1 セルずれる可能性があります。pcb_res を大きくすると避けられます。",
+                "电路板的一边超过 4096 个 pcb_res 单元：隔离路径可能偏差一个单元。增大 pcb_res 可避免。",
+                "Um lado da placa passa de 4096 células de pcb_res: um percurso de isolamento pode desviar-se uma célula. Um pcb_res maior evita-o.",
+            ],
+            Note::PcbOwnOrigin => [
+                "This layer was moved to its own lower left corner (pcb_zero_origin): copper, drills and outline line up only if their corners are the same.",
+                "Esta capa se ha llevado a su propia esquina inferior izquierda (pcb_zero_origin): cobre, taladros y contorno solo coinciden si sus esquinas son la misma.",
+                "Diese Lage wurde auf ihre eigene linke untere Ecke verschoben (pcb_zero_origin): Kupfer, Bohrungen und Kontur passen nur aufeinander, wenn ihre Ecken gleich sind.",
+                "Cette couche a été ramenée à son propre coin inférieur gauche (pcb_zero_origin) : cuivre, perçages et contour ne coïncident que si leurs coins sont les mêmes.",
+                "Questo livello è stato portato al proprio angolo inferiore sinistro (pcb_zero_origin): rame, fori e contorno coincidono solo se i loro angoli sono gli stessi.",
+                "このレイヤーは自身の左下の角に移動されました（pcb_zero_origin）。銅箔、穴、外形は角が同じ場合にのみ一致します。",
+                "该层已移到它自己的左下角（pcb_zero_origin）：只有各层的角点相同时，铜层、钻孔和轮廓才会对齐。",
+                "Esta camada foi levada ao seu próprio canto inferior esquerdo (pcb_zero_origin): cobre, furos e contorno só coincidem se os cantos forem os mesmos.",
+            ],
             Note::UnsupportedCommand => [
                 "Some commands or elements of the file are not read.",
                 "Algunos comandos o elementos del archivo no se leen.",
@@ -170,6 +213,16 @@ impl Note {
                 "钻孔文件未完整声明数值格式：缺少的部分按 pcb_drill_format 读取。钻孔前请检查比例。",
                 "O ficheiro de furação não declara todo o seu formato numérico: o que falta foi lido como indica pcb_drill_format. Verifique a escala antes de furar.",
             ],
+            Note::HiddenSkipped => [
+                "What is on a hidden layer of the drawing is not cut.",
+                "Lo que está en una capa oculta del dibujo no se corta.",
+                "Was auf einer ausgeblendeten Ebene der Zeichnung liegt, wird nicht geschnitten.",
+                "Ce qui est sur un calque masqué du dessin n'est pas coupé.",
+                "Ciò che è su un livello nascosto del disegno non viene tagliato.",
+                "図面の非表示レイヤーにある内容は加工しません。",
+                "图纸中隐藏图层上的内容不会被切割。",
+                "O que está numa camada oculta do desenho não é cortado.",
+            ],
             Note::PcbAssumedDrill => [
                 "The drill file does not say its format, zeros or units: they were supposed. Check the positions before drilling.",
                 "El archivo de taladrado no dice su formato, ceros o unidades: se han supuesto. Comprueba las posiciones antes de taladrar.",
@@ -218,10 +271,12 @@ pub enum Fail {
     NoCompensation,
     /// The Gerber layer draws with clear polarity, as a negative image or by step and repeat, which are not drawn.
     NotDrawable,
+    /// The depth over the step of a pass asks for more passes than are made, so the cut would end short of the depth.
+    TooManyPasses,
 }
 
 impl Fail {
-    pub const ALL: [Fail; 15] = [
+    pub const ALL: [Fail; 16] = [
         Fail::TooBig,
         Fail::TooManyPoints,
         Fail::TooSlow,
@@ -237,10 +292,21 @@ impl Fail {
         Fail::Unmeasured,
         Fail::NoCompensation,
         Fail::NotDrawable,
+        Fail::TooManyPasses,
     ];
 
     pub fn text(self, lang: &str) -> &'static str {
         let row: [&str; 8] = match self {
+            Fail::TooManyPasses => [
+                "The depth needs more than 1000 passes of the step set, so the cut would end short of it and no program is made. Use a bigger pass or peck, or a smaller depth.",
+                "La profundidad necesita más de 1000 pasadas del paso puesto, así que el corte se quedaría corto y no se genera el programa. Usa una pasada o picoteo mayor, o menos profundidad.",
+                "Die Tiefe braucht mehr als 1000 Zustellungen der eingestellten Schrittweite, der Schnitt bliebe zu flach, daher wird kein Programm erzeugt. Eine größere Zustellung oder eine kleinere Tiefe verwenden.",
+                "La profondeur demande plus de 1000 passes du pas réglé : la coupe s'arrêterait avant, aucun programme n'est donc créé. Utilisez une passe ou un débourrage plus grands, ou une profondeur moindre.",
+                "La profondità richiede più di 1000 passate del passo impostato, il taglio resterebbe corto e non si crea il programma. Usa una passata o un passo di foratura maggiore, o meno profondità.",
+                "設定した切り込み量では 1000 回を超えるパスが必要で、指定の深さに届かないため、プログラムは作成しません。切り込み量を大きくするか、深さを小さくしてください。",
+                "按设定的每刀深度需要超过 1000 刀，切不到指定深度，因此不生成程序。请增大每刀深度或减小总深度。",
+                "A profundidade precisa de mais de 1000 passagens do passo definido, o corte ficaria aquém e não é criado nenhum programa. Use uma passagem maior ou uma profundidade menor.",
+            ],
             Fail::NoCompensation => [
                 "The outline cannot be moved by the radius of the tool: the tool does not fit somewhere, so no program is made. Use a smaller tool (pcb_profile_tool).",
                 "El contorno no se puede desplazar el radio de la herramienta: en algún sitio no cabe, así que no se genera el programa. Usa una fresa menor (pcb_profile_tool).",
