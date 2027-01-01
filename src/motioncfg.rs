@@ -726,6 +726,14 @@ impl MotionCfg {
                 problems.push(Problem::new(n, why, detail));
             }
         }
+        // a setting past the last line that is read is not used, and that is said
+        let past = text.lines().enumerate().skip(MAX_LINES).find(|(_, l)| {
+            let l = l.trim();
+            !(l.is_empty() || l.starts_with('#') || l.starts_with(';'))
+        });
+        if let Some((i, _)) = past {
+            problems.push(Problem::new(i + 1, Why::TooBig, ""));
+        }
         // what no single key can say: the address, and that a script is not cut off before the controller gives up on it
         if let Err(p) = c.klipper.http(None) {
             let line = |key: &str| seen.get(key).copied().unwrap_or(0);
@@ -752,7 +760,14 @@ impl MotionCfg {
     /// Reads the file at a path (nothing is wrong with one that is not there: the defaults stay), refusing one bigger than the limit.
     pub fn read(path: &Path) -> (MotionCfg, Vec<Problem>) {
         match std::fs::metadata(path) {
-            Err(_) => (MotionCfg::default(), Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                (MotionCfg::default(), Vec::new())
+            }
+            // a file that is there and cannot be looked at is not the same as no file
+            Err(_) => (
+                MotionCfg::default(),
+                vec![Problem::new(0, Why::Unreadable, "")],
+            ),
             Ok(m) if m.len() > MAX_FILE_BYTES => {
                 (MotionCfg::default(), vec![Problem::new(0, Why::TooBig, "")])
             }
@@ -1521,6 +1536,15 @@ mod tests {
         assert!(c == MotionCfg::default());
         assert_eq!(p, vec![Problem::new(0, Why::Utf16, "")]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_setting_past_the_last_line_that_is_read_is_said() {
+        let full = "# c\n".repeat(MAX_LINES);
+        assert!(MotionCfg::parse(&format!("{full}# more\n\n")).1.is_empty());
+        let (c, p) = MotionCfg::parse(&format!("{full}\npcb_rpm = 12000\n"));
+        assert_eq!(c, MotionCfg::default());
+        assert_eq!(p, vec![Problem::new(MAX_LINES + 2, Why::TooBig, "")]);
     }
 
     #[test]
