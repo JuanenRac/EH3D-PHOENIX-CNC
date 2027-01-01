@@ -738,6 +738,9 @@ pub fn import_with(
     for n in &drawing.notes {
         err.push_str(&format!("{}\n", n.text(lang)));
     }
+    if let Some(said) = drawing.left_out_text(lang) {
+        err.push_str(&format!("{said}\n"));
+    }
     let mut post_said = false;
     if let Some(p) = post {
         let (l, said) = match post_apply(p, cfg, &lines, lang) {

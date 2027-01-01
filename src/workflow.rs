@@ -404,6 +404,7 @@ fn program_of(
         .iter()
         .map(|n| n.text(lang).to_string())
         .collect();
+    notes.extend(drawing.left_out_text(lang));
     if let Some(p) = post {
         lines = posted(p, lines, cfg, lang, &mut notes)?;
     }

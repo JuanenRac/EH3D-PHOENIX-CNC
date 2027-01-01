@@ -48,6 +48,20 @@ pub enum Note {
     PcbLongGrid,
 }
 
+/// The words before the list of the kinds of entity that are not cut.
+pub fn left_out_word(lang: &str) -> &'static str {
+    match lang.split('-').next().unwrap_or("") {
+        "es" => "Entidades sin cortar",
+        "de" => "Nicht geschnittene Elemente",
+        "fr" => "Entités non découpées",
+        "it" => "Entità non tagliate",
+        "ja" => "加工されない要素",
+        "zh" => "未切割的图元",
+        "pt" => "Entidades por cortar",
+        _ => "Entities not cut",
+    }
+}
+
 impl Note {
     pub const ALL: [Note; 15] = [
         Note::UnsupportedCommand,

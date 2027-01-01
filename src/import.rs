@@ -25,6 +25,27 @@ pub struct Drawing {
     pub paths: Vec<Path>,
     /// What was not understood or was assumed, once each.
     pub notes: Vec<Note>,
+    /// The kinds of DXF entity that are not read, with how many of each the file holds.
+    pub left_out: std::collections::BTreeMap<String, usize>,
+}
+
+impl Drawing {
+    /// What was left uncut, kind by kind (`ELLIPSE x1, SPLINE x2`); `None` when everything was read.
+    pub fn left_out_text(&self, lang: &str) -> Option<String> {
+        if self.left_out.is_empty() {
+            return None;
+        }
+        let list: Vec<String> = self
+            .left_out
+            .iter()
+            .map(|(kind, n)| format!("{kind} x{n}"))
+            .collect();
+        Some(format!(
+            "{}: {}",
+            crate::notes::left_out_word(lang),
+            list.join(", ")
+        ))
+    }
 }
 
 /// The formats.
@@ -898,8 +919,15 @@ fn read_dxf(text: &str, cfg: &ImportCfg) -> Result<Drawing, Fail> {
                 i = k;
             }
             "VERTEX" | "SEQEND" => i = j,
-            _ => {
+            other => {
                 s.note(Note::UnsupportedCommand);
+                // the name comes from the file: only a short plain one is kept to be said
+                let kind: String = other
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(24)
+                    .collect();
+                *s.out.left_out.entry(kind).or_default() += 1;
                 i = j;
             }
         }
@@ -2032,6 +2060,9 @@ mod tests {
         let a = &d.paths[3];
         assert!((a.points[0].0 - 10.0).abs() < 1e-6 && a.points.last().unwrap().1 > 9.99);
         assert!(d.notes.contains(&Note::UnsupportedCommand));
+        // and it says which kind was left uncut, and how many
+        let said = d.left_out_text("en").unwrap();
+        assert!(said.ends_with(": SPLINE x1"), "{said}");
         assert!(!d.notes.contains(&Note::UnitsAssumedMm));
         // inches say so
         let inches = dxf.replacen("$INSUNITS\n70\n4", "$INSUNITS\n70\n1", 1);
@@ -2400,6 +2431,7 @@ mod tests {
     #[test]
     fn a_drawing_becomes_a_program_that_cuts_pass_by_pass_and_goes_to_the_origin() {
         let mut d = Drawing {
+            left_out: Default::default(),
             paths: vec![
                 Path {
                     points: vec![(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)],
