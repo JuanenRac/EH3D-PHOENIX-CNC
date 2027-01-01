@@ -327,10 +327,7 @@ pub fn import_file_with(
         let mut notes: Vec<String> = job.notes.iter().map(|n| n.text(lang).to_string()).collect();
         let mut lines = job.lines;
         if let Some(p) = post {
-            notes.extend(p.problems.iter().cloned());
-            let (out, said) = p.post.apply_scripted(&lines, &script_env(cfg, lang));
-            notes.extend(said);
-            lines = out;
+            lines = posted(p, lines, cfg, lang, &mut notes)?;
         }
         return Ok(Imported {
             lines,
@@ -347,13 +344,25 @@ pub fn import_file_with(
     }
     let drawing =
         crate::import::read_file(path, &cfg.import).map_err(|e| e.text(lang).to_string())?;
-    Ok(program_of(
-        drawing,
-        cfg,
-        post,
-        lang,
-        &crate::import::FillChoices::new(),
-    ))
+    program_of(drawing, cfg, post, lang, &crate::import::FillChoices::new())
+}
+
+/// The program as the post-processor writes it; what it has to say goes into `notes`. A script that fails is the failure of the whole
+/// import: without it the program would go to the machine with none of the rules the post-processor is there for.
+fn posted(
+    p: &LoadedPost,
+    lines: Vec<String>,
+    cfg: &MotionCfg,
+    lang: &str,
+    notes: &mut Vec<String>,
+) -> Result<Vec<String>, String> {
+    notes.extend(p.problems.iter().cloned());
+    let engine = crate::postscript::engine();
+    let (out, said) = p
+        .post
+        .apply_checked(engine.as_deref(), &lines, &script_env(cfg, lang))?;
+    notes.extend(said);
+    Ok(out)
 }
 
 /// A drawing already read from its bytes (the name says its format) and turned into the program that cuts along it, with the choice
@@ -371,7 +380,7 @@ pub fn import_drawing(
         .ok_or_else(|| fail(crate::notes::Fail::NotRecognised))?;
     let drawing =
         crate::import::read_choosing(format, bytes, &cfg.import, choices).map_err(fail)?;
-    Ok(program_of(drawing, cfg, post, lang, choices))
+    program_of(drawing, cfg, post, lang, choices)
 }
 
 fn program_of(
@@ -380,7 +389,7 @@ fn program_of(
     post: Option<&LoadedPost>,
     lang: &str,
     choices: &crate::import::FillChoices,
-) -> Imported {
+) -> Result<Imported, String> {
     let figures = crate::import::figures(&drawing)
         .into_iter()
         .enumerate()
@@ -396,19 +405,16 @@ fn program_of(
         .map(|n| n.text(lang).to_string())
         .collect();
     if let Some(p) = post {
-        notes.extend(p.problems.iter().cloned());
-        let (out, said) = p.post.apply_scripted(&lines, &script_env(cfg, lang));
-        notes.extend(said);
-        lines = out;
+        lines = posted(p, lines, cfg, lang, &mut notes)?;
     }
-    Imported {
+    Ok(Imported {
         lines,
         paths: drawing.paths.len(),
         size_mm,
         notes,
         board: None,
         figures,
-    }
+    })
 }
 
 /// Whether the machine may be sent to the tool setter now: the machine is free, it has a probe input, the numbers of the setter are sound, and
@@ -718,6 +724,29 @@ mod tests {
         let got = import_file(&svg, &cfg, Some(&post), "en").unwrap();
         assert!(!got.notes.is_empty(), "the script that is not run is said");
         assert!(got.notes.iter().all(|n| !n.is_empty()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(feature = "scripts")]
+    #[test]
+    fn a_post_processor_whose_script_fails_gives_no_program() {
+        let d = dir("post_fails");
+        let settings = d.join("phoenix-cnc.cfg");
+        let path = d.join("mine.txt");
+        std::fs::write(&path, "drop = M6\nscript = not_there.lua\n").unwrap();
+        let post = load_post(&path.to_string_lossy(), &settings, "en").unwrap();
+        let mut cfg = MotionCfg::default();
+        cfg.import.post_scripts = true;
+        let none = crate::import::FillChoices::new();
+        let got = import_drawing(
+            "part.svg",
+            SQUARE_SVG.as_bytes(),
+            &cfg,
+            Some(&post),
+            "en",
+            &none,
+        );
+        assert!(got.is_err(), "{got:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 
