@@ -43,6 +43,8 @@ pub struct Item {
     /// How many times the program runs, and the run it is at (from 1) while it is the loaded one.
     pub repeat: u32,
     pub round: u32,
+    /// The file was not there when the queue was read again.
+    gone: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -62,6 +64,7 @@ impl Queue {
                     state: State::Waiting,
                     repeat: 1,
                     round: 1,
+                    gone: false,
                 })
                 .collect(),
             active: false,
@@ -281,6 +284,7 @@ impl Queue {
                 state: State::Waiting,
                 repeat: runs.trim().parse::<u32>().ok()?.clamp(1, repeat_max.max(1)),
                 round: 1,
+                gone: false,
             });
         }
         (!q.items.is_empty()).then_some(q)
@@ -306,7 +310,11 @@ impl Queue {
         if std::fs::metadata(file).ok()?.len() > 1024 * 1024 {
             return None;
         }
-        Queue::from_state(&std::fs::read_to_string(file).ok()?, repeat_max)
+        let mut q = Queue::from_state(&std::fs::read_to_string(file).ok()?, repeat_max)?;
+        for item in &mut q.items {
+            item.gone = !item.path.is_file();
+        }
+        Some(q)
     }
 
     /// The name of a program of the queue, for the list.
@@ -316,10 +324,11 @@ impl Queue {
                 || it.path.display().to_string(),
                 |n| n.to_string_lossy().to_string(),
             );
-            if it.path.is_file() {
-                name
-            } else {
+            // the mark goes away when the drive is connected again
+            if it.gone && !it.path.is_file() {
                 format!("{name} (!)")
+            } else {
+                name
             }
         })
     }
@@ -600,6 +609,9 @@ mod tests {
         let c = Queue::load_state(&state, 100).unwrap();
         assert_eq!(c.items.len(), 2);
         assert!(c.name_of(0).ends_with("(!)") && !c.name_of(1).ends_with("(!)"));
+        std::fs::write(&files[0], "G0 X0\n").unwrap();
+        assert!(!c.name_of(0).ends_with("(!)"));
+        std::fs::remove_file(&files[0]).unwrap();
         std::fs::remove_file(&files[1]).unwrap();
         assert_eq!(Queue::load_state(&state, 100).unwrap().items.len(), 2);
         // a queue with nothing to run takes the file away, and taking it away twice is not an error
