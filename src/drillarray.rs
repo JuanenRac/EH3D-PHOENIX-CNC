@@ -102,7 +102,7 @@ pub fn make(c: &ArrayCfg) -> Result<Vec<String>, Fail> {
     let mut out = vec![
         format!("(drill array {} x {}, {} holes)", c.columns, c.rows, total),
         "G21".to_string(),
-        "G90".to_string(),
+        "G90 G17".to_string(),
         format!("G0 Z{safe}"),
     ];
     let spindle = c.rpm > 0.0;
@@ -169,7 +169,7 @@ mod tests {
         // the header, the units, the distances, the safe height, then three lines for each of the twelve holes
         assert_eq!(p.len(), 4 + 12 * 3);
         assert_eq!(p[0], "(drill array 4 x 3, 12 holes)");
-        assert_eq!(&p[1..4], ["G21", "G90", "G0 Z5"]);
+        assert_eq!(&p[1..4], ["G21", "G90 G17", "G0 Z5"]);
         let at: Vec<&str> = p
             .iter()
             .map(String::as_str)

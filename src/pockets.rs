@@ -136,7 +136,8 @@ fn header(what: &str, c: &Common) -> Vec<String> {
     let mut out = vec![
         format!("({what}, depth {})", num(c.depth)),
         "G21".to_string(),
-        "G90".to_string(),
+        // the plane of the arcs is said: a G18 left from before would turn the circle of a round pocket
+        "G90 G17".to_string(),
         format!("G0 Z{}", num(c.safe)),
     ];
     if c.rpm > 0.0 {
@@ -353,7 +354,8 @@ mod tests {
         // 40 x 25, tool 6, stepover 3, depth 3 in passes of 1: rings at 3 mm from the walls, then 6 and 9 and 12, and the middle line
         let p = make_rect(&rect()).unwrap();
         assert_eq!(p[0], "(rectangular pocket 40 x 25 at 0, 0, depth 3)");
-        assert_eq!(&p[1..4], ["G21", "G90", "G0 Z5"]);
+        assert_eq!(&p[1..4], ["G21", "G90 G17", "G0 Z5"]);
+        assert_eq!(make_round(&round()).unwrap()[2], "G90 G17");
         let plunges: Vec<&str> = p
             .iter()
             .map(String::as_str)
