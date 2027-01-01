@@ -265,6 +265,9 @@ pub struct App {
     /// The codes that fit what was typed in the command box when Tab found several (shown beside the box).
     mdi_options: Vec<&'static str>,
     path: String,
+    /// What the box of the Files panel holds, and the path it was last filled from. Typing in the box does not move `path`.
+    path_box: String,
+    path_box_of: String,
     path_toolpath: Vec<Segment>,
     /// The length of the arcs and the tool changes of the program, which the estimate of time adds to the path.
     path_extras: crate::sim::Extras,
@@ -482,6 +485,8 @@ impl App {
             mdi: String::new(),
             mdi_options: Vec::new(),
             path: String::new(),
+            path_box: String::new(),
+            path_box_of: String::new(),
             path_toolpath: Vec::new(),
             path_extras: crate::sim::Extras::default(),
             path_g53: None,

@@ -37,6 +37,8 @@ All notable changes to this project are documented here.
 - **A post-processor whose script fails makes the import of a drawing or a board fail (changes behaviour),** instead of giving the program with none of its rules.
 - With `pcb_zero_origin` on, the import of each layer of a board says that it was moved to its own corner and may not line up with the others.
 - A setting past line 512 of the motion file is said to be left out, and a motion file that cannot be looked at is no longer taken for one that is not there.
+- Typing in the box of the Files panel no longer renames the loaded program: saving in the editor, the marks and the reports stay on its file
+  until another one is opened.
 - The start summary is measured again when the program, the zero or the travel changed under it.
 - A program stopped by its own `M0` can be gone on with from the window.
 - A lost order to pause or to go on says what the job may still be doing.
