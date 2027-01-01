@@ -2158,9 +2158,14 @@ impl Session {
     /// Sends the next lines of the running program (at most `max_lines`) and waits until they are sent: like [`Session::pump_async`] for
     /// whoever has nothing else to do meanwhile (a script, the tests).
     pub fn pump(&mut self, max_lines: usize) {
+        let all_sent = self.next >= self.program.len();
         self.pump_async(max_lines);
         self.wait_idle();
         self.refresh();
+        // nothing was left to send: whoever waits here does not wait for the next look of the window to hear that it ended
+        if all_sent {
+            self.end_when_still();
+        }
     }
 }
 

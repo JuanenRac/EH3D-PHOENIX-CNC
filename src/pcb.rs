@@ -1096,6 +1096,13 @@ mod tests {
         p.zero_origin = true;
         let moved = import_bytes("a.gbr", shifted.as_bytes(), &i, &p, &Ask::default()).unwrap();
         assert!(values(&moved.lines, 'X').iter().all(|x| *x < 15.0));
+        // moved to its own corner, and it is said
+        assert!(
+            moved.notes.contains(&Note::PcbOwnOrigin),
+            "{:?}",
+            moved.notes
+        );
+        assert!(!kept.notes.contains(&Note::PcbOwnOrigin));
     }
 
     #[test]
@@ -1122,8 +1129,6 @@ mod tests {
             (y0 + 0.5).abs() < 0.01 && (y1 - 30.5).abs() < 0.01,
             "{y0} {y1}"
         );
-        // moved to its own corner, and it is said
-        assert!(job.notes.contains(&Note::PcbOwnOrigin), "{:?}", job.notes);
         // 1.7 mm in passes of 0.6 is three passes
         let plunges = job.lines.iter().filter(|l| l.starts_with("G1 Z-")).count();
         assert_eq!(plunges, 3);
